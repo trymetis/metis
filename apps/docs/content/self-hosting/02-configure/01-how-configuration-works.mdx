@@ -73,15 +73,9 @@ sudo metis config set GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com GOOGL
 - **History shows it.** The change appears under **System**, **History** as a **Server** version, by "Preflight", with the cards it changed.
 - **Quote a value that holds spaces or JSON** in single quotes, so your shell passes it as one piece, for example `sudo metis config set 'METIS_IMAP_SERVERS=[{"name":"Office mail","imap":{"host":"imap.example.com"},"smtp":{"host":"smtp.example.com"}}]'`. The value is written to `.env` exactly as the shell passes it.
 
-<img
-  src="/images/self-hosting/terminal-config-set.webp"
+<Shot
+  name="self-hosting/terminal-config-set"
   alt="The metis config set command setting METIS_SIGNUP_DISABLED to false, with progress lines, the list of changes that recreate the app and the worker and run preflight, and the line Stored in /opt/metis-suite/.env and applied"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/terminal-config-set-dark.webp"
-  alt="The metis config set command setting METIS_SIGNUP_DISABLED to false, with progress lines, the list of changes that recreate the app and the worker and run preflight, and the line Stored in /opt/metis-suite/.env and applied"
-  class="hidden dark:block"
 />
 
 If a stored card fails its checks, preflight fails and nothing is stored in the database. The command shows "Preflight failed:" with lines that name the card and the field, and the app keeps running. The change stays in `.env`, though. Fix the value and run `metis config set` or `metis config unset` again. A later `metis apply` alone starts the app on the new `.env` without storing the card, so the dashboard keeps its value and **Deploy checks** shows that the environment differs.

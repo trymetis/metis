@@ -1,4 +1,7 @@
-import { defineConfig } from "blume";
+import { type ComponentMarkdown, defineConfig } from "blume";
+
+const shot: ComponentMarkdown = ({ props }) =>
+  typeof props.alt === "string" ? `*Screenshot: ${props.alt}*` : null;
 
 export default defineConfig({
   title: "Metis Suite Docs",
@@ -18,6 +21,11 @@ export default defineConfig({
       display: "inter",
       body: "inter",
       mono: "jetbrains-mono",
+    },
+  },
+  agents: {
+    markdownComponents: {
+      Shot: shot,
     },
   },
   navigation: {

@@ -105,7 +105,7 @@ The Metis Cloud tab (`cloud/`) is for customers of the hosted service: the conso
 
 - `.md` for prose; `.mdx` only when the page uses a built-in component or a `:::` callout (callouts are MDX-only and show as literal text in `.md`). Components need no imports.
 - Frontmatter is limited to Blume's documented schema (`title`, `description`, `type`, `date`, `authors`, `slug`, `draft`, `lastModified`, and the `sidebar` / `seo` / `search` / `changelog` objects). Reference: `node_modules/blume/docs/reference/frontmatter.mdx`.
-- Never write outside `apps/docs/content/` and `apps/docs/public/images/`; never reorder or rename pages without updating the folder's `meta.ts`.
+- Never write outside `apps/docs/content/`; never reorder or rename pages without updating the folder's `meta.ts`.
 - Run `bun run validate` before calling a page done.
 
 ## Briefing the docs agents

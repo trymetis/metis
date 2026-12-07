@@ -8,7 +8,8 @@
     "typecheck": "blume check",
     "validate": "blume validate --strict",
     "doctor": "blume doctor",
-    "screenshots": "node scripts/screenshots.ts"
+    "screenshots": "node scripts/screenshots.ts",
+    "images:publish": "node scripts/publish.ts"
   },
   "dependencies": {
     "@metis/releases": "workspace:*",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@astrojs/compiler-rs": "^0.5.2",
+    "@aws-sdk/client-s3": "catalog:",
     "@metis/e2e": "workspace:*",
     "@metis/e2e-cli": "workspace:*",
     "@metis/screenshots": "workspace:*",

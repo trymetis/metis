@@ -694,7 +694,7 @@
         "click": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"Read later\"]"
       },
       {
-        "waitFor": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"Saved\"]"
+        "waitFor": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"Remove from Read later\"]"
       },
       {
         "wait": 800

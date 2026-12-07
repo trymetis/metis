@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Browser, Page } from "@playwright/test";
 
-import { writeWebp } from "./browser.ts";
+import { type Written, writeWebp } from "./browser.ts";
 import type { TerminalEntry, TerminalStep } from "./entries.ts";
 
 const ORIGIN = "http://terminal.local";
@@ -330,7 +330,7 @@ async function drawTerminal(
   cols: number,
   theme: Theme,
   file: string,
-) {
+): Promise<Written> {
   const fontSize = Math.floor((WIDTH - 2 * (MARGIN + SIDE)) / (cols * 0.6));
   const rowHeight = Math.round(fontSize * 1.25);
   const height = MARGIN * 2 + BAR + BOTTOM + rows * rowHeight;
@@ -343,7 +343,7 @@ async function drawTerminal(
       ([text, c, r, t, size, row, backdrop]) => window.replay(text, c, r, t, size, row, backdrop),
       [ansi, cols, rows, theme, fontSize, rowHeight, BACKDROP[theme]] as const,
     );
-    await writeWebp(await page.locator("#shot").screenshot({ type: "png" }), file);
+    return await writeWebp(await page.locator("#shot").screenshot({ type: "png" }), file);
   } finally {
     await page.close();
   }
@@ -355,7 +355,7 @@ export async function captureTerminal(
   host: TerminalHost,
   files: Partial<Record<Theme, string>>,
   values: Record<string, string> = {},
-) {
+): Promise<Partial<Record<Theme, Written>>> {
   const cols = entry.cols ?? LIVE_COLS;
   host.start(entry.terminal === "cli-host" ? entry.prompt : undefined);
   await waitForTtyd(host.port);
@@ -383,8 +383,11 @@ export async function captureTerminal(
     await page.close();
   }
   if (screen.rows === 0) throw new Error("the terminal showed nothing");
+  const written: Partial<Record<Theme, Written>> = {};
   for (const theme of ["light", "dark"] as const) {
     const file = files[theme];
-    if (file) await drawTerminal(browser, screen.ansi, screen.rows, cols, theme, file);
+    if (file)
+      written[theme] = await drawTerminal(browser, screen.ansi, screen.rows, cols, theme, file);
   }
+  return written;
 }

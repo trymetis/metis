@@ -2,6 +2,8 @@
 import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
 
+import { shotUrl } from "../components/shots.ts";
+
 const { config } = data;
 const product = config.logo?.text || config.title;
 
@@ -126,6 +128,15 @@ const cloud = [
     href: "/cloud/account/sign-in-and-passwords",
   },
 ];
+
+const hero = { light: await shotUrl("mail/inbox"), dark: await shotUrl("mail/inbox-dark") };
+const cards = await Promise.all(
+  features.map(async (feature) => ({
+    ...feature,
+    light: await shotUrl(feature.image),
+    dark: await shotUrl(`${feature.image}-dark`),
+  })),
+);
 ---
 
 <PageLayout
@@ -169,12 +180,12 @@ const cloud = [
     </div>
     <div class="overflow-hidden rounded-xl border border-border shadow-lg">
       <img
-        src="/images/mail/inbox.webp"
+        src={hero.light}
         alt="The inbox with an open message and its summary"
         class="block w-full dark:hidden"
       />
       <img
-        src="/images/mail/inbox-dark.webp"
+        src={hero.dark}
         alt="The inbox with an open message and its summary"
         class="hidden w-full dark:block"
       />
@@ -187,19 +198,19 @@ const cloud = [
       Each guide walks through one part of the app, step by step.
     </p>
     <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-      {features.map((feature) => (
+      {cards.map((feature) => (
         <a
           href={feature.href}
           class="group flex flex-col overflow-hidden rounded-xl border border-border no-underline transition-colors hover:border-accent"
         >
           <div class="aspect-video overflow-hidden border-b border-border">
             <img
-              src={`/images/${feature.image}.webp`}
+              src={feature.light}
               alt={feature.alt}
               class="block h-full w-full object-cover object-left-top dark:hidden"
             />
             <img
-              src={`/images/${feature.image}-dark.webp`}
+              src={feature.dark}
               alt={feature.alt}
               class="hidden h-full w-full object-cover object-left-top dark:block"
             />

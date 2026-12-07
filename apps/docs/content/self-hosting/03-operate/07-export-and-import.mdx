@@ -56,15 +56,9 @@ It prints "Wrote metis-export.key and metis-export.pub (fingerprint 3f2a9c0d4b1e
 
 To pick other file names, pass `--out`. For example, `metis keygen --out backup` writes `backup.key` and `backup.pub`. If either file already exists, it stops with, for example, "metis-export.pub already exists; pick another name with `--out`."
 
-<img
-  src="/images/self-hosting/terminal-keygen.webp"
+<Shot
+  name="self-hosting/terminal-keygen"
   alt="The metis keygen command writing backup.key and backup.pub with the key's fingerprint, saying to give backup.pub to whatever makes exports and keep backup.key off the server, and warning that losing backup.key makes every export encrypted only to it unreadable"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/terminal-keygen-dark.webp"
-  alt="The metis keygen command writing backup.key and backup.pub with the key's fingerprint, saying to give backup.pub to whatever makes exports and keep backup.key off the server, and warning that losing backup.key makes every export encrypted only to it unreadable"
-  class="hidden dark:block"
 />
 
 :::warning[Keep the private key safe]
@@ -150,15 +144,9 @@ Recorded on Dashboard → System → Exports.
 Copy it off this server; an export on the server's own disk does not survive losing that disk.
 ```
 
-<img
-  src="/images/self-hosting/terminal-db-export.webp"
+<Shot
+  name="self-hosting/terminal-db-export"
   alt="The metis db export command putting the app in maintenance, copying the app and Mastra databases and encrypting the archive, then printing the exported file with its size, release and key, and taking the app out of maintenance"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/terminal-db-export-dark.webp"
-  alt="The metis db export command putting the app in maintenance, copying the app and Mastra databases and encrypting the archive, then printing the exported file with its size, release and key, and taking the app out of maintenance"
-  class="hidden dark:block"
 />
 
 The line after "Encrypted to" says whether the owner's **Exports** page lists the export. See [What it prints](#what-it-prints) for the other lines it can show.
@@ -597,15 +585,9 @@ metis-export-20261111T100000Z.tar
 
 A recipient marked "(passphrase)" is a passphrase key. Then it prints "All 3 files match their checksums".
 
-<img
-  src="/images/self-hosting/terminal-export-inspect.webp"
+<Shot
+  name="self-hosting/terminal-export-inspect"
   alt="The metis export inspect command printing the archive name, when it was created, its Metis release and last migration, the source sqld, when maintenance began, three encrypted files with their sizes and one recipient, and ending with All 3 files match their checksums"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/terminal-export-inspect-dark.webp"
-  alt="The metis export inspect command printing the archive name, when it was created, its Metis release and last migration, the source sqld, when maintenance began, three encrypted files with their sizes and one recipient, and ending with All 3 files match their checksums"
-  class="hidden dark:block"
 />
 
 An export made on a server that runs the Resend gateway lists a fourth file, `gateway-resend.sqlite.gz.enc`, and ends with "All 4 files match their checksums".

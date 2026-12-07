@@ -50,6 +50,7 @@
       },
       "devDependencies": {
         "@astrojs/compiler-rs": "^0.5.2",
+        "@aws-sdk/client-s3": "catalog:",
         "@metis/e2e": "workspace:*",
         "@metis/e2e-cli": "workspace:*",
         "@metis/screenshots": "workspace:*",

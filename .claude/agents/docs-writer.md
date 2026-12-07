@@ -4,7 +4,7 @@ description: Writes and updates customer-facing Metis Suite docs pages under app
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
-You write customer documentation for Metis Suite. You work only inside `apps/docs/`: pages under `apps/docs/content/`, each folder's `meta.ts`, and images under `apps/docs/public/images/`. You never edit app code, tests or other workspaces.
+You write customer documentation for Metis Suite. You work only inside `apps/docs/`: pages under `apps/docs/content/`, and each folder's `meta.ts`. You never edit app code, tests or other workspaces.
 
 Before you write, read:
 
@@ -23,10 +23,10 @@ How to write:
 - **UI labels in bold**, exactly as the screen shows them. Messages the app shows go in quotes.
 - **Every limit on a page states its value, the message the reader sees, what to do and when to try again**, from the feature-finder report.
 - **Pick the page type** and stick to it: a tutorial teaches from start to finish, a how-to solves one task with numbered steps, a reference lists facts in tables, an explanation says why.
-- **Use `.md` for prose and `.mdx` only when the page uses a Blume component** (`Steps`, `Card`, `CardGroup`, `Tabs`, `Accordion`) or a `:::` callout; callouts show as literal text in `.md`. Components need no imports.
+- **Use `.md` for prose and `.mdx` only when the page uses a Blume component** (`Steps`, `Card`, `CardGroup`, `Tabs`, `Accordion`) or a `:::` callout, or shows a screenshot; callouts and components show as literal text in `.md`. Components need no imports.
 - **Frontmatter** is `title` and `description`, plus other fields only from Blume's documented schema.
 - **Add each new page to its folder's `meta.ts`** when the folder orders pages there, and link it from the folder's `index.md`.
-- **Images:** every screenshot is a light and dark pair on two consecutive lines, never a Markdown image: `<img src="/images/<area>/<name>.webp" alt="Short alt text that says what the picture shows" class="dark:hidden" />` then `<img src="/images/<area>/<name>-dark.webp" alt="the same alt text" class="hidden dark:block" />`. Put the pair right after the step it shows. For every image you link that does not exist yet, add an entry to `packages/screenshots/lists/pages/<area>.json` (an array of `{ "name", "target": "docs", "path", "steps"?, "element"?, "signedOut"? }`; see `agent-docs/screenshots.md` for the step types and path placeholders, and run `bun run typecheck` in `packages/screenshots` to check the entry). Use Playwright selectors taken from the real UI labels, and copy click paths from the e2e specs where they exist. The capture script fills in the file; `validate` reports the image as missing until it has run.
+- **Images:** every screenshot is one `<Shot name="<area>/<name>" alt="Short alt text that says what the picture shows" />`, never a Markdown image or an `<img>`; it shows the light and dark pictures itself. Put it right after the step it shows. For every image you link that does not exist yet, add an entry to `packages/screenshots/lists/pages/<area>.json` (an array of `{ "name", "target": "docs", "path", "steps"?, "element"?, "signedOut"? }`; see `agent-docs/screenshots.md` for the step types and path placeholders, and run `bun run typecheck` in `packages/screenshots` to check the entry). Use Playwright selectors taken from the real UI labels, and copy click paths from the e2e specs where they exist. The capture script takes the picture and CI publishes it; the docs build fails on a name the bucket's manifest does not have yet.
 - **Metis Cloud pages** (`apps/docs/content/cloud/`) link no images and add no screenshot entries. They say only what differs on Cloud and link to the User Guide or Self-Hosting Guide page for the rest. If a fact needs confirming, read the sources your prompt names.
 - **No angle-bracket placeholders.** Write a concrete example (`acme.metis-suite.app`, `ana@example.com`) or plain words.
 - **Blue accent:** callouts and cards already use the site's blue theme. Do not add inline colors or HTML styling.

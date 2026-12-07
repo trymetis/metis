@@ -1,0 +1,15 @@
+---
+import { shotUrl } from "./shots.ts";
+
+interface Props {
+  name: string;
+  alt: string;
+}
+
+const { name, alt } = Astro.props;
+const light = await shotUrl(name);
+const dark = await shotUrl(`${name}-dark`);
+---
+
+<img src={light} alt={alt} class="dark:hidden" />
+<img src={dark} alt={alt} class="hidden dark:block" />

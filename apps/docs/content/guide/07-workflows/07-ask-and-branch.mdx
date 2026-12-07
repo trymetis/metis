@@ -52,8 +52,7 @@ An **If** step needs a rule you can write as a condition. When the rule is harde
 
     All the questions in one Ask step are asked together, in one go for each item. Each question gets its own output on the right of the Ask step: **Q1**, **Q2** and so on. The card lists the first two questions.
 
-    <img src="/images/workflows/ask-step.webp" alt="The Inspector for an Ask step with a Yes/No question, a Pick one question with three answers and a Rate question with three levels" class="dark:hidden" />
-    <img src="/images/workflows/ask-step-dark.webp" alt="The Inspector for an Ask step with a Yes/No question, a Pick one question with three answers and a Rate question with three levels" class="hidden dark:block" />
+    <Shot name="workflows/ask-step" alt="The Inspector for an Ask step with a Yes/No question, a Pick one question with three answers and a Rate question with three levels" />
 
   </Step>
 
@@ -84,8 +83,7 @@ Each question needs its own **Branch** step to act on the answer. An Ask output 
 
     An answer that is not sure enough goes to **Unsure**. The Inspector says: "Anything below goes to Unsure." Higher values for **Yes when at least** and **Take the top answer at** send fewer items down **Yes** or an answer path, and more to **Unsure**. A higher value for **No when at most** sends more items to **No** and fewer to **Unsure**.
 
-    <img src="/images/workflows/branch-step.webp" alt="The Inspector for a Branch step connected to a Pick one question, with its Take the top answer at slider" class="dark:hidden" />
-    <img src="/images/workflows/branch-step-dark.webp" alt="The Inspector for a Branch step connected to a Pick one question, with its Take the top answer at slider" class="hidden dark:block" />
+    <Shot name="workflows/branch-step" alt="The Inspector for a Branch step connected to a Pick one question, with its Take the top answer at slider" />
 
   </Step>
 
@@ -112,15 +110,9 @@ Before you save, you can see how the model answers your questions on real mail. 
 3. The first mailbox with AI turned on is already picked. Pick another mailbox from the list next to **Ask** if you like, then click **Ask**. Only mailboxes with AI turned on are listed. If there are none, the tab says "No mailbox in this workspace has AI turned on." Each mailbox shows its email address. Under it, in smaller text, are the provider and the server's name when there is one.
 4. The tab lists up to 10 of the newest messages in that mailbox's inbox. Under each subject (or "(no subject)") and sender, it shows a line for each question. For a **Yes/No** question, it shows how likely the answer is Yes, for example "Q1: Yes 92%". A low number, such as "Yes 8%", means No. For **Pick one** and **Rate**, it shows the most likely answer and how sure the model was. For each connected Branch step, the line adds "→" and the path the message would take. "Refused" means the model declined to answer.
 
-<img
-  src="/images/workflows/try-on-recent-mail.webp"
+<Shot
+  name="workflows/try-on-recent-mail"
   alt="The Preview tab under the canvas, listing recent messages with each answer and its path"
-  class="dark:hidden"
-/>
-<img
-  src="/images/workflows/try-on-recent-mail-dark.webp"
-  alt="The Preview tab under the canvas, listing recent messages with each answer and its path"
-  class="hidden dark:block"
 />
 
 The **Preview** tab shows only after you click **Try on recent mail**, and it stays while you keep the editor open. It has no close button. To hide it, click the **Collapse** icon (a down arrow) at the right end of the dock, or click another tab.

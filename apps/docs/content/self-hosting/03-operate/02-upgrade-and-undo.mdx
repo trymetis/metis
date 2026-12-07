@@ -41,15 +41,9 @@ Open **Dashboard**, **System**, **Updates**.
 - **Releases** lists the releases that are newer than the one you run, up to 10, newest first. The newest one is marked **Latest**. Each one has an **Upgrade** button, and a **Release notes** toggle when the release has notes.
   - If no newer release exists, the card says "No newer release is published."
 
-<img
-  src="/images/self-hosting/dashboard-updates.webp"
+<Shot
+  name="self-hosting/dashboard-updates"
   alt="The Updates page with the running release and the list of newer releases"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/dashboard-updates-dark.webp"
-  alt="The Updates page with the running release and the list of newer releases"
-  class="hidden dark:block"
 />
 
 ## Read the release notes first
@@ -74,8 +68,7 @@ If you skip releases, read the notes of every release between yours and the one 
     authenticator app, the dialog opens on **Use your passkey** instead. See
     [Switch between them](/guide/account/two-factor-authentication#switch-between-them).
 
-    <img src="/images/self-hosting/upgrade-dialog.webp" alt="The Upgrade dialog for a newer release, asking you to confirm it's you" class="dark:hidden" />
-    <img src="/images/self-hosting/upgrade-dialog-dark.webp" alt="The Upgrade dialog for a newer release, asking you to confirm it's you" class="hidden dark:block" />
+    <Shot name="self-hosting/upgrade-dialog" alt="The Upgrade dialog for a newer release, asking you to confirm it's you" />
 
   </Step>
 
@@ -119,15 +112,9 @@ Without a domain, the app shows its own maintenance page, pictured below. It has
 
 If you reload the **Updates** page during maintenance, you see the maintenance page too.
 
-<img
-  src="/images/self-hosting/maintenance-page.webp"
+<Shot
+  name="self-hosting/maintenance-page"
   alt="The app's own maintenance page with the heading Down for maintenance, how long maintenance has lasted and when it began"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/maintenance-page-dark.webp"
-  alt="The app's own maintenance page with the heading Down for maintenance, how long maintenance has lasted and when it began"
-  class="hidden dark:block"
 />
 
 Apps, scripts and health checks can tell maintenance from a failure: every maintenance answer, from Caddy or from the app, carries a `Metis-Maintenance` header. See [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode).
@@ -150,15 +137,9 @@ It installs the newest release. To install a given release, name it, for example
 
 The command prints the move, such as "1.3.2 → 1.4.0", then each step as it starts: "Pulling the images", "Putting the app in maintenance and snapshotting the database", "Running preflight", "Switching releases" and "Waiting for the app to answer". When it is done, it prints "Now running 1.4.0".
 
-<img
-  src="/images/self-hosting/terminal-update.webp"
+<Shot
+  name="self-hosting/terminal-update"
   alt="The metis update command moving to a newer release, with progress lines under each step from pulling the images to waiting for the app to answer, and ending with Now running and the new release"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/terminal-update-dark.webp"
-  alt="The metis update command moving to a newer release, with progress lines under each step from pulling the images to waiting for the app to answer, and ending with Now running and the new release"
-  class="hidden dark:block"
 />
 
 If you press Ctrl+C while it downloads, it stops with "Stopping before anything changed". After that, it keeps going and says "The upgrade continues and can no longer be stopped. Follow it with metis status." The same applies to `sudo metis undo`. Closing the terminal has the same effect as Ctrl+C.
@@ -215,8 +196,7 @@ To undo:
     **Use your passkey** instead. See
     [Switch between them](/guide/account/two-factor-authentication#switch-between-them).
 
-    <img src="/images/self-hosting/undo-dialog.webp" alt="The Undo last upgrade dialog asking you to confirm it's you" class="dark:hidden" />
-    <img src="/images/self-hosting/undo-dialog-dark.webp" alt="The Undo last upgrade dialog asking you to confirm it's you" class="hidden dark:block" />
+    <Shot name="self-hosting/undo-dialog" alt="The Undo last upgrade dialog asking you to confirm it's you" />
 
   </Step>
 
@@ -251,15 +231,9 @@ sudo metis undo
 
 It prints its steps as `metis update` does, including "Restoring the previous release", and ends with "Now running" and the previous version. If there is nothing to undo, it says "There is no upgrade to undo."
 
-<img
-  src="/images/self-hosting/terminal-undo.webp"
+<Shot
+  name="self-hosting/terminal-undo"
   alt="The metis undo command moving back to the previous release, with the steps pulling the images, restoring the previous release, switching releases and waiting for the app to answer, and ending with Now running and the previous release"
-  class="dark:hidden"
-/>
-<img
-  src="/images/self-hosting/terminal-undo-dark.webp"
-  alt="The metis undo command moving back to the previous release, with the steps pulling the images, restoring the previous release, switching releases and waiting for the app to answer, and ending with Now running and the previous release"
-  class="hidden dark:block"
 />
 
 Undo works once. After it, the **Undo** row reads **None** until your next upgrade.

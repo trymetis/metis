@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
 import { sentInviteLink } from "@metis/e2e/lib/invites";
 import {
@@ -16,23 +17,18 @@ import {
 } from "@metis/screenshots/app";
 import { pageRegion } from "@metis/screenshots/box";
 import { contextOptions, launch, shoot } from "@metis/screenshots/browser";
-import { capturedBy, namePicker, type PageEntry, readLists } from "@metis/screenshots/entries";
+import { namePicker, type PageEntry } from "@metis/screenshots/entries";
 import { resolve, runStep } from "@metis/screenshots/steps";
 import { captureTerminal } from "@metis/screenshots/terminal";
 import type { Browser, Page, PageScreenshotOptions } from "@playwright/test";
 import * as OTPAuth from "otpauth";
 import { z } from "zod";
 
+import { CaptureState, docsEntries, OUT, STACKS, THEMES } from "./capture.ts";
 import { cliHost, hostShell, releaseValues } from "./terminal.ts";
 
 const CLI_APP = process.env.DOCS_CLI_APP_URL ?? "http://localhost:30050";
-const ROOT = join(import.meta.dirname, "..");
-const OUT = join(ROOT, "public", "images");
 const PAD = 24;
-const THEMES = [
-  { theme: "light", suffix: "" },
-  { theme: "dark", suffix: "-dark" },
-] as const;
 
 const docsAccountSchema = accountSchema.extend({
   member: z.object({ email: z.string(), password: z.string(), totpURI: z.string() }),
@@ -138,7 +134,7 @@ async function capture(page: Page, shot: PageEntry, path: string) {
   if (shot.clip) options = { clip: shot.clip };
   else if (shot.element)
     options = { fullPage: true, clip: await pageRegion(page, shot.element, shot.pad ?? PAD) };
-  await shoot(page, path, options);
+  return shoot(page, path, options);
 }
 
 async function switchTheme(page: Page, theme: "light" | "dark") {
@@ -176,12 +172,16 @@ function setMaintenance(on: boolean) {
 }
 
 async function main() {
-  const picked = namePicker(process.argv.slice(2));
-  const lists = readLists();
-  const all = lists.pages.filter((s) => capturedBy(s.target, "docs") && picked(s.name));
-  const shots = all.filter((s) => !s.maintenance);
-  const frozen = all.filter((s) => s.maintenance);
-  const terminals = lists.terminals.filter((s) => capturedBy(s.target, "docs") && picked(s.name));
+  const { values: flags, positionals } = parseArgs({
+    options: { stack: { type: "string" } },
+    allowPositionals: true,
+  });
+  const stack = z.enum(["web", "cli"]).optional().parse(flags.stack);
+  const web = stack !== "cli";
+  const cli = stack !== "web";
+  const stacks = STACKS.filter((s) => (s === "web" ? web : cli));
+  const { shots, frozen, terminals } = docsEntries(stacks, namePicker(positionals));
+  const captured = new CaptureState();
   const account =
     shots.length > 0
       ? docsAccountSchema.parse(await (await harness("/account")).json())
@@ -215,7 +215,13 @@ async function main() {
       await page.waitForTimeout(400);
       for (const { theme, suffix } of THEMES) {
         if (theme !== "light") await switchTheme(page, theme);
-        await capture(page, shot, join(OUT, `${shot.name}${suffix}.webp`));
+        const file = join(OUT, `${shot.name}${suffix}.webp`);
+        captured.record(
+          shot.maintenance ? "cli" : "web",
+          `${shot.name}${suffix}`,
+          file,
+          await capture(page, shot, file),
+        );
       }
       console.log(`[docs-shots] ok ${shot.name}`);
     } catch (error) {
@@ -256,16 +262,15 @@ async function main() {
     const values = releaseValues();
     for (const shot of terminals) {
       try {
-        await captureTerminal(
-          browser,
-          shot,
-          cliHost,
-          {
-            light: join(OUT, `${shot.name}.webp`),
-            dark: join(OUT, `${shot.name}-dark.webp`),
-          },
-          values,
-        );
+        const files = {
+          light: join(OUT, `${shot.name}.webp`),
+          dark: join(OUT, `${shot.name}-dark.webp`),
+        };
+        const written = await captureTerminal(browser, shot, cliHost, files, values);
+        for (const { theme, suffix } of THEMES) {
+          const image = written[theme];
+          if (image) captured.record("cli", `${shot.name}${suffix}`, files[theme], image);
+        }
         console.log(`[docs-shots] ok ${shot.name}`);
       } catch (error) {
         failed.push(shot.name);
@@ -284,12 +289,13 @@ async function main() {
       console.error(`[docs-shots] failed the maintenance shots: ${String(error)}`);
     }
   }
-  if (await inMaintenance()) {
+  if (cli && (await inMaintenance())) {
     setMaintenance(false);
     await waitFor(async () => !(await inMaintenance()), "the app stayed in maintenance");
   }
 
   await browser.close();
+  await captured.write(stacks, positionals.length > 0);
   if (failed.length > 0) {
     console.error(`[docs-shots] ${failed.length} failed: ${failed.join(", ")}`);
     process.exit(1);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -33,11 +34,28 @@ export function contextOptions(baseURL: string) {
   };
 }
 
-export async function writeWebp(png: Buffer, file: string) {
-  await mkdir(dirname(file), { recursive: true });
-  await sharp(png).webp({ quality: 80 }).toFile(file);
+export interface Written {
+  hash: string;
+  width: number;
+  height: number;
+  bytes: number;
 }
 
-export async function shoot(page: Page, file: string, options: PageScreenshotOptions = {}) {
-  await writeWebp(await page.screenshot({ ...options, type: "png" }), file);
+export async function writeWebp(png: Buffer, file: string): Promise<Written> {
+  await mkdir(dirname(file), { recursive: true });
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const hash = createHash("sha256")
+    .update(`${info.width}x${info.height}x${info.channels}\n`)
+    .update(data)
+    .digest("hex");
+  const out = await sharp(png).webp({ quality: 80 }).toFile(file);
+  return { hash, width: out.width, height: out.height, bytes: out.size };
+}
+
+export async function shoot(
+  page: Page,
+  file: string,
+  options: PageScreenshotOptions = {},
+): Promise<Written> {
+  return writeWebp(await page.screenshot({ ...options, type: "png" }), file);
 }
