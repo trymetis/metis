@@ -1,3 +1,5 @@
+import type { Route } from "@playwright/test";
+
 import { expect, test } from "../fixtures";
 import { calendarPath, drivePath, mailPath, workspacePath } from "../harness";
 import { messageHeading } from "../mail";
@@ -160,6 +162,44 @@ test("Go to members opens Settings → Members, which lists the workspace's memb
   const list = page.getByRole("list", { name: "Members" });
   await expect(list.getByText(account.email, { exact: false })).toBeVisible();
   await expect(list.getByRole("link")).toHaveCount(0);
+});
+
+test("a search answer that arrives after the query changed does not take the highlight from Go to members", async ({
+  page,
+  account,
+}) => {
+  const held: Route[] = [];
+  let holding = true;
+  await page.route("**/rpc/search/mail", async (route) => {
+    const request = route.request();
+    const asked = `${decodeURIComponent(request.url())} ${request.postData() ?? ""}`;
+    if (holding && !asked.includes("members")) {
+      holding = false;
+      held.push(route);
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto(mailPath(account));
+  await openSearch(page);
+  await expect.poll(() => held.length).toBe(1);
+  const [stale] = held;
+  if (!stale) throw new Error("the search for the prefilled mailbox was not sent");
+  await typeQuery(page, "Go to members");
+  const command = searchDialog(page)
+    .getByRole("group", { name: "Commands" })
+    .getByRole("option", { name: /Go to members/ });
+  await expect(command).toHaveAttribute("aria-selected", "true");
+  await stale
+    .fetch()
+    .then((response) => stale.fulfill({ response }))
+    .catch(() => undefined);
+  await page.evaluate(
+    "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null))))",
+  );
+  expect(await command.getAttribute("aria-selected")).toBe("true");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/w/${account.workspaceSlug}/settings/members$`));
 });
 
 test("the old members page is gone", async ({ page, account }) => {

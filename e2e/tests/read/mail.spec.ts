@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { PEOPLE, SUBJECTS } from "@metis/e2e/lib/cast";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 
 import { expect, test } from "../fixtures";
@@ -10,6 +10,7 @@ import {
   anyRowLabel,
   expandSummary,
   folders,
+  mailAgent,
   mailList,
   mailRow,
   messageHeading,
@@ -295,4 +296,98 @@ test("j and k move between messages", async ({ page, account }) => {
   await expect(detail).not.toHaveText(first);
   await page.keyboard.press("k");
   await expect(detail).toHaveText(first);
+});
+
+const ICON_ONLY_WIDTH = 30;
+const ROW_DATE = /^(\d{1,2}:\d{2} [AP]M|Yesterday|[A-Z][a-z]{2} \d{1,2}|\d{2}\/\d{2}\/\d{2})$/;
+
+async function boxOf(
+  locator: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("the element is not on screen");
+  return box;
+}
+
+async function expectUnobstructed(element: Locator, container: Locator): Promise<void> {
+  const box = await boxOf(element);
+  const bounds = await boxOf(container);
+  expect(box.x).toBeGreaterThanOrEqual(bounds.x - 1);
+  expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+  const center: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
+  const onTop = await element.evaluate((el, [x, y]) => {
+    const top = el.ownerDocument.elementFromPoint(x, y);
+    return top !== null && el.contains(top);
+  }, center);
+  expect(onTop).toBe(true);
+}
+
+test("with a message open, a row's compact card keeps its buttons in the row, as icons, clear of the date", async ({
+  page,
+  account,
+}) => {
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await openMail(page, SUBJECTS.shipment);
+  await page.mouse.move(0, 0);
+  const row = mailRow(page, SUBJECTS.shipment);
+  const track = row.getByRole("link", { name: "Track" });
+  await expect(track).toBeVisible();
+  await expect(row.getByRole("button", { name: "Copy tracking" })).toBeHidden();
+  expect((await boxOf(track)).width).toBeLessThan(ICON_ONLY_WIDTH);
+  const date = row.getByText(ROW_DATE);
+  await expectUnobstructed(track, row);
+  await expectUnobstructed(date, row);
+  const trackBox = await boxOf(track);
+  expect(trackBox.x + trackBox.width).toBeLessThanOrEqual((await boxOf(date)).x);
+});
+
+test("with a message open, a row's compact card shows the whole amount", async ({
+  page,
+  account,
+}) => {
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await openMail(page, SUBJECTS.bank);
+  await page.mouse.move(0, 0);
+  const row = mailRow(page, SUBJECTS.bank);
+  const amount = row.getByText(/₹1,250\.00$/);
+  await expect(amount).toBeVisible();
+  await expectUnobstructed(amount, row);
+  expect(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("with no message open, a row's compact card shows its buttons with their words", async ({
+  page,
+  account,
+}) => {
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await openMail(page, SUBJECTS.shipment);
+  await messageToolbar(page).getByRole("button", { name: "Back" }).click();
+  await expect(messageToolbar(page)).toBeHidden();
+  await page.mouse.move(0, 0);
+  const row = mailRow(page, SUBJECTS.shipment);
+  const track = row.getByRole("link", { name: "Track" });
+  await expect(track).toBeVisible();
+  await expect(row.getByRole("button", { name: "Copy tracking" })).toBeVisible();
+  expect((await boxOf(track)).width).toBeGreaterThan(ICON_ONLY_WIDTH);
+  await expectUnobstructed(track, row);
+});
+
+test("with Mail AI open, the compact card above the message keeps its buttons inside the summary", async ({
+  page,
+  account,
+}) => {
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await openMail(page, SUBJECTS.shipment);
+  await page.getByRole("main").getByRole("button", { name: "Mail AI" }).click();
+  await expect(mailAgent(page)).toBeVisible();
+  await page.mouse.move(0, 0);
+  const summary = summaryCard(page);
+  const track = summary.getByRole("link", { name: "Track" });
+  await expect(track).toBeVisible();
+  await expectUnobstructed(track, summary);
+  await expectUnobstructed(summary.getByRole("button", { name: "Show summary" }), summary);
 });

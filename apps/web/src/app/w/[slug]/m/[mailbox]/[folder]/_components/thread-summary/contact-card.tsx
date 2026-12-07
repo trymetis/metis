@@ -32,6 +32,7 @@ import {
   Detail,
   Details,
   Title,
+  CompactOptional,
   CompactShell,
 } from "./card-parts";
 import { directionsUrl, hostOf } from "./format";
@@ -189,18 +190,26 @@ export function ContactCompact({ props }: { props: ContactProps }) {
     <CompactShell>
       <PersonAvatar name={props.name} email={email ?? null} className="size-5.5 text-[9px]" />
       <span className="min-w-0 truncate font-medium">{props.name}</span>
-      {role && <span className="min-w-0 truncate text-[12px] text-faint">{role}</span>}
+      {role && (
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate text-[12px] text-faint">{role}</span>
+        </CompactOptional>
+      )}
       {email && (
-        <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
-          <Mail aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{email}</span>
-        </span>
+        <CompactOptional from="sm">
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+            <Mail aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{email}</span>
+          </span>
+        </CompactOptional>
       )}
       {phone && (
-        <span className="flex shrink-0 items-center gap-1 text-[12px] text-faint">
-          <Phone aria-hidden className="size-3" />
-          {phone}
-        </span>
+        <CompactOptional from="xl">
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+            <Phone aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{phone}</span>
+          </span>
+        </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         <ContactActions props={props} />

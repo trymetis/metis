@@ -98,20 +98,20 @@ export function useSearch(workspaceSlug: string, query: string, enabled: boolean
   const kinds = useMemo(() => (ast ? kindsFor(ast) : []), [ast]);
 
   const [ran, setRan] = useState("");
+  const current = ast ? query.trim() : "";
 
   useEffect(() => {
     if (!enabled) return;
-    const text = ast ? query.trim() : "";
-    const timer = setTimeout(() => setRan(text), DEBOUNCE_MS);
+    const timer = setTimeout(() => setRan(current), DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [enabled, ast, query]);
+  }, [enabled, current]);
 
   const ranKinds = useMemo(() => {
     const ranParsed = parseSearch(ran, timeZone);
     return ranParsed.ok && !isEmptySearch(ranParsed.ast) ? kindsFor(ranParsed.ast) : [];
   }, [ran, timeZone]);
   const remote: readonly SearchKind[] = REMOTE_KINDS;
-  const live = enabled && Boolean(ran);
+  const live = enabled && Boolean(ran) && ran === current;
   const wantsMail = live && ranKinds.includes("mail");
   const wantsEvent = live && ranKinds.includes("event");
   const wantsFile = live && ranKinds.includes("file");
@@ -176,10 +176,9 @@ export function useSearch(workspaceSlug: string, query: string, enabled: boolean
   }, [wantsMail, wantsEvent, wantsFile, wantsLocal]);
 
   const runNow = useCallback(() => {
-    const text = ast ? query.trim() : "";
-    if (text === ran) refresh();
-    else setRan(text);
-  }, [ast, query, ran, refresh]);
+    if (current === ran) refresh();
+    else setRan(current);
+  }, [current, ran, refresh]);
 
   const loadMore = useCallback(
     (kind: "mail" | "file") => {

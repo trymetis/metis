@@ -10,6 +10,8 @@ import {
   Detail,
   Details,
   Title,
+  CompactOptional,
+  CompactLead,
   CompactShell,
   CopyButton,
 } from "./card-parts";
@@ -73,24 +75,32 @@ export function BillCompact({ props }: { props: SummaryCardProps<"Bill"> }) {
   return (
     <CompactShell>
       <Receipt aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">{props.payee}</span>
-      {amount && <span className="shrink-0 text-[14px] font-medium">{amount}</span>}
-      {due && props.status !== "paid" && (
-        <span className="flex shrink-0 items-center gap-1 text-[12px] text-faint">
-          <CalendarClock aria-hidden className="size-3" />
-          due {formatWhen(props.dueDate)}
-        </span>
-      )}
-      {props.reference && (
-        <>
-          <span className="shrink-0 font-mono text-[11px] text-faint">{props.reference}</span>
-          <CopyButton text={props.reference} label="Copy reference" iconOnly />
-        </>
-      )}
+      <CompactLead>
+        <span className="min-w-0 truncate font-medium">{props.payee}</span>
+        {due && props.status !== "paid" && (
+          <CompactOptional from="sm">
+            <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+              <CalendarClock aria-hidden className="size-3 shrink-0" />
+              <span className="truncate">due {formatWhen(props.dueDate)}</span>
+            </span>
+          </CompactOptional>
+        )}
+        {props.reference && (
+          <CompactOptional from="xl">
+            <span className="min-w-0 truncate font-mono text-[11px] text-faint">
+              {props.reference}
+            </span>
+            <CopyButton text={props.reference} label="Copy reference" iconOnly />
+          </CompactOptional>
+        )}
+      </CompactLead>
+      {amount && <span className="min-w-0 truncate text-[14px] font-medium">{amount}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        <Badge variant={overdue ? "destructive" : "outline"}>
-          {overdue ? "Overdue" : humanize(props.status)}
-        </Badge>
+        <CompactOptional from="sm" keep={overdue}>
+          <Badge variant={overdue ? "destructive" : "outline"}>
+            {overdue ? "Overdue" : humanize(props.status)}
+          </Badge>
+        </CompactOptional>
         {props.status !== "paid" && <RemindButton date={props.dueDate} daysBefore={1} />}
         {props.status !== "paid" && props.payUrl && (
           <CardLink href={props.payUrl} intent="primary" icon={CreditCard}>

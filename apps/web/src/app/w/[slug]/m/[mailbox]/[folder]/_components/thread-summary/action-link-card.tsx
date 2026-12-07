@@ -29,6 +29,7 @@ import {
   Detail,
   Details,
   Title,
+  CompactOptional,
   CompactShell,
 } from "./card-parts";
 import { ExpiryBadge, useExpiry } from "./expiry";
@@ -141,15 +142,19 @@ export function ActionLinkCompact({ props }: { props: ActionLinkProps }) {
   return (
     <CompactShell>
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="shrink-0 text-[10px] font-medium uppercase tracking-[1.5px] text-primary">
+      <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[1.5px] text-primary">
         {purpose.label}
       </span>
       {props.service && <span className="min-w-0 truncate font-medium">{props.service}</span>}
       {props.account && (
-        <span className="min-w-0 truncate text-[12px] text-faint">for {props.account}</span>
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate text-[12px] text-faint">for {props.account}</span>
+        </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        <ExpiryBadge expiry={expiry} />
+        <CompactOptional from="sm" keep={expiry.expired}>
+          <ExpiryBadge expiry={expiry} />
+        </CompactOptional>
         {!expiry.expired && props.url && (
           <CardLink href={props.url} intent="primary" icon={Icon}>
             {props.label}

@@ -13,6 +13,8 @@ import { IconButton } from "@/components/icon-button";
 
 const CompactActionsContext = createContext(false);
 
+const CompactRowContext = createContext(false);
+
 export const CollapseContext = createContext<(() => void) | null>(null);
 
 export function CompactActions({ children }: { children: ReactNode }) {
@@ -127,6 +129,7 @@ export function CardAction({
   loading = false,
   iconOnly = false,
   disabled,
+  className,
   children,
   ...props
 }: Omit<ComponentProps<typeof Button>, "variant" | "size"> & {
@@ -136,7 +139,29 @@ export function CardAction({
   iconOnly?: boolean;
 }) {
   const compact = useContext(CompactActionsContext);
+  const row = useContext(CompactRowContext);
   const iconNode = loading ? <Spinner /> : Icon && <Icon />;
+  if (row && !iconOnly && Icon) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              {...props}
+              disabled={disabled || loading}
+              variant={INTENT_VARIANTS[intent]}
+              size="xs"
+              className={cn(className, "@max-lg:w-6 @max-lg:px-0")}
+            />
+          }
+        >
+          {iconNode}
+          <span className="sr-only @lg:not-sr-only">{children}</span>
+        </TooltipTrigger>
+        <TooltipContent>{children}</TooltipContent>
+      </Tooltip>
+    );
+  }
   if (iconOnly && Icon) {
     const label = typeof children === "string" ? children : undefined;
     return (
@@ -146,6 +171,7 @@ export function CardAction({
             <Button
               {...props}
               aria-label={label}
+              className={className}
               disabled={disabled || loading}
               variant={INTENT_VARIANTS[intent]}
               size={compact ? "icon-xs" : "icon-sm"}
@@ -161,6 +187,7 @@ export function CardAction({
   return (
     <Button
       {...props}
+      className={className}
       disabled={disabled || loading}
       variant={INTENT_VARIANTS[intent]}
       size={compact ? "xs" : "sm"}
@@ -173,9 +200,9 @@ export function CardAction({
 
 export function CardLink({
   href,
-  intent,
-  icon = ExternalLink,
-  iconOnly,
+  intent = "secondary",
+  icon: Icon = ExternalLink,
+  iconOnly = false,
   children,
 }: {
   href: string;
@@ -184,24 +211,41 @@ export function CardLink({
   iconOnly?: boolean;
   children: ReactNode;
 }) {
+  const compact = useContext(CompactActionsContext);
+  const row = useContext(CompactRowContext);
   const external = /^https?:/i.test(href);
+  const variant = INTENT_VARIANTS[intent];
+  const target = external ? "_blank" : undefined;
+  const rel = external ? "noopener noreferrer" : undefined;
+  if (iconOnly || row) {
+    const label = iconOnly && typeof children === "string" ? children : undefined;
+    const className = iconOnly
+      ? buttonVariants({ variant, size: compact ? "icon-xs" : "icon-sm" })
+      : cn(buttonVariants({ variant, size: "xs" }), "@max-lg:w-6 @max-lg:px-0");
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <a href={href} target={target} rel={rel} aria-label={label} className={className} />
+          }
+        >
+          <Icon />
+          {!iconOnly && <span className="sr-only @lg:not-sr-only">{children}</span>}
+        </TooltipTrigger>
+        <TooltipContent>{children}</TooltipContent>
+      </Tooltip>
+    );
+  }
   return (
-    <CardAction
-      intent={intent}
-      icon={icon}
-      iconOnly={iconOnly}
-      nativeButton={false}
-      render={
-        // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Base UI renders the CardAction children inside this anchor
-        <a
-          href={href}
-          target={external ? "_blank" : undefined}
-          rel={external ? "noopener noreferrer" : undefined}
-        />
-      }
+    <a
+      href={href}
+      target={target}
+      rel={rel}
+      className={buttonVariants({ variant, size: compact ? "xs" : "sm" })}
     >
+      <Icon />
       {children}
-    </CardAction>
+    </a>
   );
 }
 
@@ -239,8 +283,34 @@ export function CopyButton({
 
 export function CompactShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2.5 text-[13px] text-foreground">
-      <CompactActions>{children}</CompactActions>
+    <div className="@container min-w-0 flex-1 overflow-x-clip">
+      <div className="flex min-w-0 items-center gap-2.5 text-[13px] text-foreground">
+        <CompactActions>
+          <CompactRowContext value={true}>{children}</CompactRowContext>
+        </CompactActions>
+      </div>
     </div>
   );
+}
+
+export function CompactLead({ children }: { children: ReactNode }) {
+  return <span className="flex min-w-0 flex-[1_1_0] items-center gap-2.5">{children}</span>;
+}
+
+const OPTIONAL_FROM = {
+  sm: "hidden @sm:contents",
+  xl: "hidden @xl:contents",
+} as const;
+
+export function CompactOptional({
+  from,
+  keep = false,
+  children,
+}: {
+  from: keyof typeof OPTIONAL_FROM;
+  keep?: boolean;
+  children: ReactNode;
+}) {
+  if (keep) return children;
+  return <span className={OPTIONAL_FROM[from]}>{children}</span>;
 }

@@ -2,7 +2,15 @@ import { Clock, MapPin, MonitorSmartphone, Network, ShieldAlert } from "lucide-r
 
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
-import { CardLink, CardShell, Detail, Details, Title, CompactShell } from "./card-parts";
+import {
+  CardLink,
+  CardShell,
+  Detail,
+  Details,
+  Title,
+  CompactOptional,
+  CompactShell,
+} from "./card-parts";
 import { formatWhen } from "./format";
 
 export function SecurityAlertCard({ props }: { props: SummaryCardProps<"SecurityAlert"> }) {
@@ -54,20 +62,30 @@ export function SecurityAlertCompact({ props }: { props: SummaryCardProps<"Secur
         <span className="font-normal text-muted-foreground"> · {props.service}</span>
       </span>
       {props.device && (
-        <span className="min-w-0 truncate text-[12px] text-faint">{props.device}</span>
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate text-[12px] text-faint">{props.device}</span>
+        </CompactOptional>
       )}
       {props.location && (
-        <span className="flex shrink-0 items-center gap-1 text-[12px] text-faint">
-          <MapPin aria-hidden className="size-3" />
-          {props.location}
-        </span>
+        <CompactOptional from="sm">
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+            <MapPin aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{props.location}</span>
+          </span>
+        </CompactOptional>
       )}
       {props.ipAddress && (
-        <span className="shrink-0 font-mono text-[11px] text-faint">{props.ipAddress}</span>
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate font-mono text-[11px] text-faint">
+            {props.ipAddress}
+          </span>
+        </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {props.occurredAt && (
-          <span className="text-[12px] text-faint">{formatWhen(props.occurredAt)}</span>
+          <CompactOptional from="sm">
+            <span className="text-[12px] text-faint">{formatWhen(props.occurredAt)}</span>
+          </CompactOptional>
         )}
         {props.reviewUrl && (
           <CardLink href={props.reviewUrl} icon={ShieldAlert}>

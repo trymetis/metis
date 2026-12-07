@@ -14,7 +14,15 @@ import {
 
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
-import { CardLink, CardShell, Detail, Details, Title, CompactShell } from "./card-parts";
+import {
+  CardLink,
+  CardShell,
+  Detail,
+  Details,
+  Title,
+  CompactOptional,
+  CompactShell,
+} from "./card-parts";
 import { humanize } from "./format";
 
 type DevNotificationProps = SummaryCardProps<"DevNotification">;
@@ -88,17 +96,26 @@ export function DevNotificationCompact({ props }: { props: DevNotificationProps 
   const where = [props.repository, props.number && `#${props.number.replace(/^#/, "")}`]
     .filter(Boolean)
     .join(" ");
+  const failing = props.state ? BAD_STATES.test(props.state) : false;
   return (
     <CompactShell>
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />
-      {where && <span className="shrink-0 font-mono text-[12px] text-faint">{where}</span>}
+      {where && (
+        <CompactOptional from="sm">
+          <span className="min-w-0 truncate font-mono text-[12px] text-faint">{where}</span>
+        </CompactOptional>
+      )}
       <span className="min-w-0 truncate font-medium">{props.title}</span>
-      {props.actor && <span className="shrink-0 text-[12px] text-faint">by {props.actor}</span>}
+      {props.actor && (
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate text-[12px] text-faint">by {props.actor}</span>
+        </CompactOptional>
+      )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {props.state && (
-          <Badge variant={BAD_STATES.test(props.state) ? "destructive" : "outline"}>
-            {props.state}
-          </Badge>
+          <CompactOptional from="sm" keep={failing}>
+            <Badge variant={failing ? "destructive" : "outline"}>{props.state}</Badge>
+          </CompactOptional>
         )}
         {props.url && (
           <CardLink href={props.url}>Open on {PLATFORM_LABELS[props.platform]}</CardLink>

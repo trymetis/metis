@@ -77,6 +77,7 @@ See also [AGENTS.md](../AGENTS.md), [mail.md](mail.md), [calendar.md](calendar.m
 ## How it works
 
 - **One query, four requests.** `use-search.ts` debounces the query, then calls `search.mail`, `search.events`, `search.files` and `search.local` in parallel for the kinds `kindsFor` allows, and filters commands, settings pages and workspaces in the browser.
+  - Server results show only while the query they answer (`ran`) is the text in the box (`live` needs `ran === current`): during the debounce an older answer would sit above the commands for the new text, and since the highlight falls back to the first row, a late answer would move it just before Enter.
   - Each request carries the viewer's IANA time zone, so `today`, `7d` and ISO dates mean the viewer's day.
 - **Mail.** `searchMail` runs `searchAst` on the aggregate mail adapter, which binds `mailbox:` per mailbox, fans out and packs the per-mailbox cursors as `listMessages` does.
   - Gmail gets a `q` string; Outlook gets KQL in `$search`, against the folder endpoint when the query has a top-level `mail-folder:`.

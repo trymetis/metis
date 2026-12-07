@@ -21,6 +21,8 @@ import {
   Detail,
   Details,
   Title,
+  CompactOptional,
+  CompactLead,
   CompactShell,
   CopyButton,
 } from "./card-parts";
@@ -103,15 +105,40 @@ export function TransactionCompact({ props }: { props: TransactionProps }) {
   const amount = formatMoney(props.amount);
   const balance = formatMoney(props.balance);
   const incoming = props.direction === "credit" || props.direction === "refund";
+  const failed = props.direction === "failed";
   const Icon = direction.icon;
   return (
     <CompactShell>
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">{props.counterparty ?? direction.label}</span>
+      <CompactLead>
+        <span className="min-w-0 truncate font-medium">
+          {props.counterparty ?? direction.label}
+        </span>
+        {(props.account || props.institution) && (
+          <CompactOptional from="sm">
+            <span className="min-w-0 truncate text-[12px] text-faint">
+              {[props.account, props.institution].filter(Boolean).join(" · ")}
+            </span>
+          </CompactOptional>
+        )}
+        {balance && (
+          <CompactOptional from="xl">
+            <span className="min-w-0 truncate text-[12px] text-faint">Balance {balance}</span>
+          </CompactOptional>
+        )}
+        {props.reference && (
+          <CompactOptional from="xl">
+            <span className="min-w-0 truncate font-mono text-[11px] text-faint">
+              {props.reference}
+            </span>
+            <CopyButton text={props.reference} label="Copy reference" iconOnly />
+          </CompactOptional>
+        )}
+      </CompactLead>
       {amount && (
         <span
           className={cn(
-            "shrink-0 text-[14px] font-medium",
+            "min-w-0 truncate text-[14px] font-medium",
             incoming ? "text-primary" : "text-foreground",
           )}
         >
@@ -119,22 +146,10 @@ export function TransactionCompact({ props }: { props: TransactionProps }) {
           {amount}
         </span>
       )}
-      {(props.account || props.institution) && (
-        <span className="min-w-0 truncate text-[12px] text-faint">
-          {[props.account, props.institution].filter(Boolean).join(" · ")}
-        </span>
-      )}
-      {balance && <span className="shrink-0 text-[12px] text-faint">Balance {balance}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        {props.reference && (
-          <>
-            <span className="font-mono text-[11px] text-faint">{props.reference}</span>
-            <CopyButton text={props.reference} label="Copy reference" iconOnly />
-          </>
-        )}
-        <Badge variant={props.direction === "failed" ? "destructive" : "outline"}>
-          {direction.label}
-        </Badge>
+        <CompactOptional from="sm" keep={failed}>
+          <Badge variant={failed ? "destructive" : "outline"}>{direction.label}</Badge>
+        </CompactOptional>
         {props.detailsUrl && (
           <CardLink href={props.detailsUrl}>
             {props.direction === "request" ? "Review request" : "View details"}

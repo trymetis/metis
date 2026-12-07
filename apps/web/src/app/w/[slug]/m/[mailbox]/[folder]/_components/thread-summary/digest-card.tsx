@@ -4,7 +4,7 @@ import { MailX, Newspaper } from "lucide-react";
 
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
-import { CardAction, CardShell, CompactShell } from "./card-parts";
+import { CardAction, CardShell, CompactOptional, CompactShell } from "./card-parts";
 import { useSummaryActions } from "./summary-context";
 
 const UNSUBSCRIBE_LABELS = {
@@ -61,13 +61,17 @@ export function DigestCompact({ props }: { props: SummaryCardProps<"Digest"> }) 
   return (
     <CompactShell>
       <Newspaper aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="shrink-0 font-medium">{props.publication}</span>
-      <span className="shrink-0 text-[12px] text-faint">
-        {props.items.length} {props.items.length === 1 ? "story" : "stories"}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-[12px] text-faint">
-        {props.items.map((item) => item.title).join(" · ")}
-      </span>
+      <span className="min-w-0 truncate font-medium">{props.publication}</span>
+      <CompactOptional from="sm">
+        <span className="shrink-0 text-[12px] text-faint">
+          {props.items.length} {props.items.length === 1 ? "story" : "stories"}
+        </span>
+      </CompactOptional>
+      <CompactOptional from="xl">
+        <span className="min-w-0 flex-1 truncate text-[12px] text-faint">
+          {props.items.map((item) => item.title).join(" · ")}
+        </span>
+      </CompactOptional>
       {unsubscribe?.available && (
         <span className="ml-auto shrink-0">
           <CardAction

@@ -24,6 +24,7 @@ import {
   Detail,
   Details,
   Title,
+  CompactOptional,
   CompactShell,
 } from "./card-parts";
 import { directionsUrl, formatRange, humanize } from "./format";
@@ -135,21 +136,27 @@ export function ReservationCompact({ props }: { props: SummaryCardProps<"Reserva
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />
       <span className="min-w-0 truncate font-medium">{props.title}</span>
       {when && (
-        <span className="flex shrink-0 items-center gap-1 text-[12px] text-faint">
-          <Clock aria-hidden className="size-3" />
-          {when}
-        </span>
+        <CompactOptional from="sm">
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+            <Clock aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{when}</span>
+          </span>
+        </CompactOptional>
       )}
       {props.details[0] && (
-        <span className="min-w-0 truncate text-[12px] text-faint">{props.details[0]}</span>
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate text-[12px] text-faint">{props.details[0]}</span>
+        </CompactOptional>
+      )}
+      {props.confirmationCode && (
+        <CompactOptional from="sm">
+          <span className="min-w-0 truncate font-mono text-[12px] font-medium">
+            {props.confirmationCode}
+          </span>
+          <CopyButton text={props.confirmationCode} label="Copy confirmation" iconOnly />
+        </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        {props.confirmationCode && (
-          <>
-            <span className="font-mono text-[12px] font-medium">{props.confirmationCode}</span>
-            <CopyButton text={props.confirmationCode} label="Copy confirmation" iconOnly />
-          </>
-        )}
         {props.manageUrl && <CardLink href={props.manageUrl}>Manage booking</CardLink>}
       </span>
     </CompactShell>

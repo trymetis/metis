@@ -3,7 +3,15 @@ import { ShoppingBag } from "lucide-react";
 
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
-import { CardLink, CardShell, Title, CompactActions, CompactShell, CopyButton } from "./card-parts";
+import {
+  CardLink,
+  CardShell,
+  Title,
+  CompactActions,
+  CompactOptional,
+  CompactShell,
+  CopyButton,
+} from "./card-parts";
 import { formatMoney } from "./format";
 
 export function OrderCard({ props }: { props: SummaryCardProps<"Order"> }) {
@@ -69,19 +77,27 @@ export function OrderCompact({ props }: { props: SummaryCardProps<"Order"> }) {
       <ShoppingBag aria-hidden className="size-3.5 shrink-0 text-primary" />
       <span className="min-w-0 truncate font-medium">{props.merchant}</span>
       {props.orderNumber && (
-        <>
-          <span className="shrink-0 font-mono text-[11px] text-faint">#{props.orderNumber}</span>
+        <CompactOptional from="xl">
+          <span className="min-w-0 truncate font-mono text-[11px] text-faint">
+            #{props.orderNumber}
+          </span>
           <CopyButton text={props.orderNumber} label="Copy order number" iconOnly />
-        </>
+        </CompactOptional>
       )}
       {props.items.length > 0 && (
-        <span className="shrink-0 text-[12px] text-faint">
-          {props.items.length} {props.items.length === 1 ? "item" : "items"}
-        </span>
+        <CompactOptional from="xl">
+          <span className="shrink-0 text-[12px] text-faint">
+            {props.items.length} {props.items.length === 1 ? "item" : "items"}
+          </span>
+        </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {total && <span className="font-medium">{total}</span>}
-        {props.status && <Badge variant="outline">{props.status}</Badge>}
+        {props.status && (
+          <CompactOptional from="sm">
+            <Badge variant="outline">{props.status}</Badge>
+          </CompactOptional>
+        )}
         {props.orderUrl && <CardLink href={props.orderUrl}>View order</CardLink>}
       </span>
     </CompactShell>

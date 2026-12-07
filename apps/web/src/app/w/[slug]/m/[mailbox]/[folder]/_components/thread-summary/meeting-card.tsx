@@ -37,6 +37,7 @@ import {
   Detail,
   Details,
   Title,
+  CompactOptional,
   CompactShell,
 } from "./card-parts";
 import { directionsUrl, formatRange, hostOf, humanize } from "./format";
@@ -218,24 +219,30 @@ export function MeetingCompact({ props }: { props: SummaryCardProps<"Meeting"> }
         {props.title}
       </span>
       {when && (
-        <span className="flex shrink-0 items-center gap-1 text-[12px] text-faint">
-          <Clock aria-hidden className="size-3" />
-          {when}
-        </span>
+        <CompactOptional from="sm">
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+            <Clock aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{when}</span>
+          </span>
+        </CompactOptional>
       )}
       {props.location && (
-        <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
-          <MapPin aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{props.location}</span>
-        </span>
+        <CompactOptional from="xl">
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
+            <MapPin aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{props.location}</span>
+          </span>
+        </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {props.status !== "scheduled" ? (
-          <Badge variant={cancelled ? "destructive" : "outline"}>{humanize(props.status)}</Badge>
+          <CompactOptional from="sm" keep={cancelled}>
+            <Badge variant={cancelled ? "destructive" : "outline"}>{humanize(props.status)}</Badge>
+          </CompactOptional>
         ) : onCalendar ? (
           <Badge variant="outline">
             <CalendarCheck />
-            On your calendar
+            <span className="sr-only @lg:not-sr-only">On your calendar</span>
           </Badge>
         ) : null}
         {!cancelled && !onCalendar && <AddToCalendar props={props} />}
