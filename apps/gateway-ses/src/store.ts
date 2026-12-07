@@ -65,6 +65,11 @@ const tokenRowSchema = z.object({
   created_at: z.string(),
 });
 const nameRowSchema = z.object({ name: z.string() });
+const pushRowSchema = z.object({
+  url: z.string(),
+  secret: z.string(),
+  failing_since: z.string().nullable(),
+});
 const idRowSchema = z.object({ id: z.string() });
 const totalRowSchema = z.object({ total: z.number() });
 const attachmentsRowSchema = z.object({ attachments_json: z.string() });
@@ -274,7 +279,35 @@ export const store: GatewayStore = {
     await runBatch([
       { sql: "DELETE FROM tokens WHERE address = ?", args: [address] },
       { sql: "DELETE FROM sender_names WHERE address = ?", args: [address] },
+      { sql: "DELETE FROM push_subscription WHERE address = ?", args: [address] },
     ]);
+  },
+
+  async getPush(address) {
+    const rows = await query(
+      pushRowSchema,
+      "SELECT url, secret, failing_since FROM push_subscription WHERE address = ?",
+      [address],
+    );
+    const row = rows[0];
+    return row ? { url: row.url, secret: row.secret, failingSince: row.failing_since } : null;
+  },
+
+  async putPush(address, { url, secret }) {
+    await run(
+      `INSERT INTO push_subscription (address, url, secret) VALUES (?, ?, ?)
+       ON CONFLICT (address) DO UPDATE SET
+         url = excluded.url, secret = excluded.secret, failing_since = NULL`,
+      [address, url, secret],
+    );
+  },
+
+  async deletePush(address) {
+    await run("DELETE FROM push_subscription WHERE address = ?", [address]);
+  },
+
+  async setPushFailing(address, since) {
+    await run("UPDATE push_subscription SET failing_since = ? WHERE address = ?", [since, address]);
   },
 
   async senderName(address) {
@@ -309,15 +342,17 @@ export const store: GatewayStore = {
     return row ? toStored(row) : null;
   },
 
-  async listMessages(address, { folder, limit, after }) {
+  async listMessages(address, { folder, limit, after, since }) {
     const { where, args } = folderCondition(address, folder);
     const keyset = after ? " AND (date < ? OR (date = ? AND id < ?))" : "";
     const keysetArgs = after ? [after.date, after.date, after.id] : [];
+    const sinceClause = since ? " AND date >= ?" : "";
+    const sinceArgs = since ? [since] : [];
     const [rows, count] = await Promise.all([
       query(
         messageRowSchema,
-        `SELECT * FROM messages WHERE ${where}${keyset} ORDER BY date DESC, id DESC LIMIT ?`,
-        [...args, ...keysetArgs, limit],
+        `SELECT * FROM messages WHERE ${where}${keyset}${sinceClause} ORDER BY date DESC, id DESC LIMIT ?`,
+        [...args, ...keysetArgs, ...sinceArgs, limit],
       ),
       query(totalRowSchema, `SELECT COUNT(*) AS total FROM messages WHERE ${where}`, args),
     ]);

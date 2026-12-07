@@ -7,6 +7,19 @@ export async function sha256Hex(value: string): Promise<string> {
   return hex(new Uint8Array(digest));
 }
 
+export async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return hex(new Uint8Array(signature));
+}
+
 export async function sameSecret(a: string, b: string): Promise<boolean> {
   const [ha, hb] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
   let diff = 0;

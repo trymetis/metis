@@ -458,6 +458,7 @@ services:
       - ./tls/resend-gateway:/usr/local/etc/haproxy/tls/resend-gateway:ro
       - ./tls/ses-gateway:/usr/local/etc/haproxy/tls/ses-gateway:ro
       - ./tls/s3-amazonaws:/usr/local/etc/haproxy/tls/s3-amazonaws:ro
+      - ./tls/app:/usr/local/etc/haproxy/tls/app:ro
     mem_limit: 128m
     cpus: 0.5
     pids_limit: 64
@@ -474,6 +475,7 @@ services:
           - resend-gateway.localhost
           - ses-gateway.localhost
           - s3.us-east-1.amazonaws.com
+          - metis.demo.trymetis.email
       egress: {}
     ports:
       - 127.0.0.1:3000:3000

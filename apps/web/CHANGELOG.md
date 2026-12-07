@@ -6,6 +6,17 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Upgrade notes
+
+- Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
+- Gateway push needs Cloudflare Email, Resend and Amazon SES gateway releases with push; with an older gateway, its mailboxes keep being scanned as before.
+
+### Added
+
+- Workflow mail triggers on Cloudflare Email, Resend and Amazon SES mailboxes on Inbox, Spam and Sent are told about new mail by their gateway instead of listing the mailbox on every check, once the workflow public URL is set. Metis registers each watched mailbox on its gateway itself, and mail that arrived while Metis was unreachable starts its workflows when the gateway's next push succeeds.
+- Cloudflare Email, Resend and Amazon SES server entries take an optional `pushReregisterSec`, which repeats each mailbox's push registration that often so a gateway that lost it gets it back.
+- When a gateway refuses a push registration, the workflow trigger shows why in the editor and the dashboard's System overview counts the failing triggers; a workflow public URL that is not `https://` gets a warning on save and on the System overview.
+
 ## Releases
 
 - [0.4.2](../../releases/app-v0.4.2.md) - 2026-11-25

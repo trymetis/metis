@@ -5,7 +5,7 @@ description: Run a gateway on AWS Lambda that receives mail through Amazon SES, 
 
 The Amazon SES gateway is an AWS Lambda function you run for one domain. Amazon SES receives mail for the domain and writes each message to an S3 bucket you own. Amazon SES then calls the function, which records the message in a libSQL database. libSQL is an open-source database built on SQLite.
 
-The same function serves the gateway on its function URL. A function URL is the web address AWS gives a Lambda function. It is the gateway endpoint you register in Metis Suite. The function sends mail through Amazon SES. Metis Suite talks only to the gateway, never to AWS.
+The same function serves the gateway on its function URL. A function URL is the web address AWS gives a Lambda function. It is the gateway endpoint you register in Metis Suite. The function sends mail through Amazon SES. Metis Suite talks only to the gateway, never to AWS. The function can also push new mail to your instance for workflows, including mail it puts in **Spam**. See [Push to workflows](/self-hosting/mail-gateways/what-is-a-gateway-mailbox#push-to-workflows).
 
 ## How it handles mail
 

@@ -125,12 +125,39 @@ removes it, and creating a token again keeps it. With the `metis` CLI:
 `metis gateway token create you@yourdomain.com --name "Your Name"` and
 `metis gateway token name you@yourdomain.com "Your Name"`.
 
+## Push to Metis
+
+The gateway tells Metis about each new message the moment it is stored (and
+about each Sent copy and each restored message), so Metis no longer lists the
+mailbox on every check for the workflow mail triggers watching it. Nothing needs configuring here: Metis registers its
+own callback for each mailbox that has an armed mail trigger, with that
+mailbox's token (`PUT /v1/push`), and removes it when the last trigger goes
+(`DELETE /v1/push`). `GET /v1/health` answers `push: true`.
+
+- Metis registers only when it has a public URL (its workflow public URL), and
+  the callback must be `https`.
+- Before storing a callback, the gateway sends it a signed challenge and keeps
+  it only if the answer carries the matching signature, so a callback can only
+  be an instance that holds the secret it registered with. Pushes follow no
+  redirects and time out after 5 seconds.
+- Each push carries only the address, folder and message id, signed with the
+  registration's secret; Metis reads the message itself with the mailbox token.
+- A push that fails (Metis down or in maintenance) marks the address. The next
+  push that succeeds tells Metis when the failures began, and Metis lists the
+  mailbox from shortly before that time, so mail that arrived meanwhile still
+  starts its workflows. Mail whose `Date` header is more than 10 minutes
+  before the first push that failed can be missed after an outage.
+- Revoking an address's token also removes its registration.
+- The server entry's optional `pushReregisterSec` makes Metis repeat the
+  registration that often, which restores it if the gateway lost it and picks
+  up the mail that arrived meanwhile.
+
 ## API
 
 `/v1/*` is the contract `apps/web/src/mail/providers/gateway-client.ts` speaks,
 shared with the Cloudflare Worker. Its types, routes and helpers live once in
 `packages/gateway-contract`; this service only supplies the libSQL and blob
-store behind them, Resend sending, and the webhook. `GET /v1/health` echoes `{ ok, backend: "resend",
+store behind them, Resend sending, and the webhook. `GET /v1/health` echoes `{ ok, backend: "resend", push,
 domain, address }`; Metis's `verify()` cross-checks the echoed domain and token
 address against the configured server entry and the address being connected.
 

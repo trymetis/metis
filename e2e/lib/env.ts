@@ -62,6 +62,7 @@ const envSchema = z
     E2E_SES_GATEWAY_ADMIN_TOKEN: text,
     E2E_SES_CONTROL_URL: z.url(),
     E2E_SES_BUCKET: text,
+    E2E_PUBLIC_URL: z.url(),
 
     E2E_REDIS_URL: text,
     E2E_UPSTASH_URL: z.url(),
@@ -163,6 +164,7 @@ const envSchema = z
       controlUrl: e.E2E_SES_CONTROL_URL.replace(/\/+$/, ""),
       bucket: e.E2E_SES_BUCKET,
     },
+    publicUrl: e.E2E_PUBLIC_URL.replace(/\/+$/, ""),
     cache: {
       redisUrl: e.E2E_REDIS_URL,
       upstashUrl: e.E2E_UPSTASH_URL,

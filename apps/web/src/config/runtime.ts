@@ -25,6 +25,7 @@ interface Snapshot {
   version: number;
   config: InstanceConfig;
   hashes: Record<InstanceSection, string>;
+  gatewayPushSecret: string | null;
 }
 
 interface State {
@@ -47,6 +48,7 @@ function initialState(): State {
       version: 0,
       config: Object.freeze({ ...instanceSeed }),
       hashes: hashSections(instanceSeed),
+      gatewayPushSecret: null,
     },
     listeners: new Set(),
     poll: null,
@@ -64,6 +66,10 @@ function state(): State {
 
 export function getInstanceConfig(): InstanceConfig {
   return state().snapshot.config;
+}
+
+export function gatewayPushSecret(): string | null {
+  return state().snapshot.gatewayPushSecret;
 }
 
 export function aiEnabled(): boolean {
@@ -136,6 +142,7 @@ function install(row: InstanceConfigRow): void {
     version: row.version,
     config: Object.freeze(instance),
     hashes: hashSections(instance),
+    gatewayPushSecret: row.gatewayPushSecret ?? null,
   };
   current.snapshot = next;
 

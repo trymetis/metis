@@ -14,6 +14,7 @@ export type InstanceConfigSettings = Omit<
   | "revertedFromVersion"
   | "createdByUserId"
   | "createdAt"
+  | "gatewayPushSecret"
 >;
 
 interface StoredServers {

@@ -5,7 +5,7 @@ import { auth } from "@googleapis/gmail";
 import { Client } from "@microsoft/microsoft-graph-client";
 
 import { getInstanceConfig } from "@/config/runtime";
-import { oauthToken } from "@/connections/types";
+import { gatewayCredentials, isGatewayProvider, oauthToken } from "@/connections/types";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import { errorStatus } from "@/lib/token-map";
 
@@ -26,6 +26,7 @@ import {
   upsertEndpoint,
 } from "../store";
 import { endpointUrl, newSecret } from "./endpoints";
+import { gatewayRenewalDue, renewGateway, stopGateway } from "./gateway";
 
 const RENEW_BEFORE_MS = 24 * 3_600_000;
 const RENEWALS_PER_TICK = 10;
@@ -125,7 +126,12 @@ async function renewGraph(
   }
 }
 
-async function subscribe(due: DueTrigger, existing: EndpointRow | undefined): Promise<boolean> {
+async function subscribe(
+  due: DueTrigger,
+  existing: EndpointRow | undefined,
+  gatewayRow: EndpointRow | undefined,
+  now: Date,
+): Promise<boolean> {
   const principal = await resolvePrincipal(due.definition);
   if (!principal.ok) return false;
   const resource = resourceOf(due);
@@ -137,6 +143,16 @@ async function subscribe(due: DueTrigger, existing: EndpointRow | undefined): Pr
   });
   if (!access.ok) return false;
   const { provider, email } = access.value;
+  if (resource.kind === "mailbox" && isGatewayProvider(provider)) {
+    return renewGateway({
+      due,
+      endpoint: gatewayRow,
+      mailboxId: resource.id,
+      credentials: gatewayCredentials(access.value.auth),
+      now,
+    });
+  }
+  if (gatewayRow) await stopGateway(gatewayRow, due);
   if (provider !== "google" && provider !== "microsoft") return false;
   const token = oauthToken(access.value.auth);
 
@@ -244,6 +260,10 @@ async function subscribe(due: DueTrigger, existing: EndpointRow | undefined): Pr
 }
 
 async function unsubscribe(endpoint: EndpointRow, due: DueTrigger | null): Promise<void> {
+  if (endpoint.kind === "gateway") {
+    await stopGateway(endpoint, due);
+    return;
+  }
   try {
     if (due && endpoint.externalId) {
       const principal = await resolvePrincipal(due.definition);
@@ -310,12 +330,21 @@ export async function renewEndpoints(now: Date): Promise<void> {
     let budget = RENEWALS_PER_TICK;
     for (const due of armed) {
       if (budget <= 0) break;
-      const existing = push.find((endpoint) => endpoint.triggerId === due.trigger.id);
-      if (existing?.expiresAt && existing.expiresAt.getTime() - now.getTime() > RENEW_BEFORE_MS)
+      const rows = push.filter((endpoint) => endpoint.triggerId === due.trigger.id);
+      const existing = rows.find((endpoint) => endpoint.kind !== "gateway");
+      const gatewayRow = rows.find((endpoint) => endpoint.kind === "gateway");
+      if (gatewayRow) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one mailbox lookup per gateway trigger, bounded by the armed triggers
+        if (!(await gatewayRenewalDue(gatewayRow, resourceOf(due)?.id ?? "", now))) continue;
+      } else if (
+        existing?.expiresAt &&
+        existing.expiresAt.getTime() - now.getTime() > RENEW_BEFORE_MS
+      ) {
         continue;
+      }
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- renewals call providers one at a time, bounded per tick
-        if (await subscribe(due, existing)) budget -= 1;
+        if (await subscribe(due, existing, gatewayRow, now)) budget -= 1;
       } catch (err) {
         if (existing) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- one endpoint row per failed renewal

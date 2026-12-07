@@ -46,6 +46,7 @@ See also [AGENTS.md](../AGENTS.md), [connections.md](connections.md), [configura
   - At runtime through `resolveConnectionAuth`; at connect time through `createCredential`; in `reconcileQuarantine` and `backfillServerIds`.
   - At runtime a missing entry resolves to null, so the connection's calls fail until quarantine marks it.
 - **A credential provider serves exactly one resource** (`credentialResourceFor` is the first entry of `PROVIDER_RESOURCES`), so CalDAV and CardDAV are separate server lists and separate connections even when one server and login serve both.
+- **A gateway entry's optional `pushReregisterSec` repeats each mailbox's push registration that often**; unset or 0 means no timed repeat ([workflow-graph.md](workflow-graph.md)). The CLI writes entries without it.
 - **A credential driver has only `verify(credentials, email)` over an already-resolved entry.** `ProviderDriver` is a union on `kind`, and both connection routes reject the wrong kind.
 
 ## How it works

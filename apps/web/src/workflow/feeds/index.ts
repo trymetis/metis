@@ -28,7 +28,7 @@ export async function pollFeed(opts: Omit<FeedContext, "cursors"> & { token: str
     nextDueAt: polled.nextDueAt,
     error: polled.error,
     async commit() {
-      await putCursor(opts.trigger.id, opts.token, polled.cursor);
+      await putCursor(opts.trigger.id, opts.token, polled.cursor, cursors.get(polled.cursor.scope));
     },
   };
 }

@@ -3,7 +3,7 @@ title: Set up the Resend gateway
 description: Run a gateway that receives mail through Resend, keeps it in your own database, and sends through Resend.
 ---
 
-The Resend gateway is a small service you run for one domain. It receives mail through Resend's inbound webhook and sends through Resend. It stores messages in a libSQL database. libSQL is an open-source database built on SQLite. It keeps raw mail and attachments in a folder or in S3-compatible storage. Resend deletes received mail after 30 days, so the gateway keeps its own permanent copy.
+The Resend gateway is a small service you run for one domain. It receives mail through Resend's inbound webhook and sends through Resend. It stores messages in a libSQL database. libSQL is an open-source database built on SQLite. It keeps raw mail and attachments in a folder or in S3-compatible storage. Resend deletes received mail after 30 days, so the gateway keeps its own permanent copy. The gateway can also push new mail to your instance for workflows. See [Push to workflows](/self-hosting/mail-gateways/what-is-a-gateway-mailbox#push-to-workflows).
 
 Mail for an address with no mailbox token is dropped. Creating a token for an address is what turns it on.
 
@@ -186,7 +186,8 @@ Write the tag without the leading `v`: `0.1.0`, not `v0.1.0`.
       ```
 
     Serve it over `https://` on an address Resend and your Metis Suite
-    instance can both reach.
+    instance can both reach. For push, the gateway must also reach the
+    address in **Public URL for webhooks and push**.
 
   </Step>
 

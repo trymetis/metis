@@ -5,6 +5,7 @@ import {
   GatewaySendError,
   type GatewayStore,
   handleRequest,
+  pushStored,
   type StoredMessage,
 } from "@metis/gateway-contract/router";
 import {
@@ -197,7 +198,37 @@ function d1Store(env: Env): GatewayStore {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM tokens WHERE address = ?").bind(address),
         env.DB.prepare("DELETE FROM sender_names WHERE address = ?").bind(address),
+        env.DB.prepare("DELETE FROM push_subscription WHERE address = ?").bind(address),
       ]);
+    },
+
+    async getPush(address) {
+      const row = await env.DB.prepare(
+        "SELECT url, secret, failing_since FROM push_subscription WHERE address = ?",
+      )
+        .bind(address)
+        .first<{ url: string; secret: string; failing_since: string | null }>();
+      return row ? { url: row.url, secret: row.secret, failingSince: row.failing_since } : null;
+    },
+
+    async putPush(address, { url, secret }) {
+      await env.DB.prepare(
+        `INSERT INTO push_subscription (address, url, secret) VALUES (?, ?, ?)
+         ON CONFLICT(address) DO UPDATE SET
+           url = excluded.url, secret = excluded.secret, failing_since = NULL`,
+      )
+        .bind(address, url, secret)
+        .run();
+    },
+
+    async deletePush(address) {
+      await env.DB.prepare("DELETE FROM push_subscription WHERE address = ?").bind(address).run();
+    },
+
+    async setPushFailing(address, since) {
+      await env.DB.prepare("UPDATE push_subscription SET failing_since = ? WHERE address = ?")
+        .bind(since, address)
+        .run();
     },
 
     async senderName(address) {
@@ -230,15 +261,17 @@ function d1Store(env: Env): GatewayStore {
       return row ? toStored(row) : null;
     },
 
-    async listMessages(address, { folder, limit, after }) {
+    async listMessages(address, { folder, limit, after, since }) {
       const { where, params } = folderCondition(address, folder);
       const keyset = after ? " AND (date < ? OR (date = ? AND id < ?))" : "";
       const keysetParams = after ? [after.date, after.date, after.id] : [];
+      const sinceClause = since ? " AND date >= ?" : "";
+      const sinceParams = since ? [since] : [];
       const [rows, count] = await Promise.all([
         env.DB.prepare(
-          `SELECT * FROM messages WHERE ${where}${keyset} ORDER BY date DESC, id DESC LIMIT ?`,
+          `SELECT * FROM messages WHERE ${where}${keyset}${sinceClause} ORDER BY date DESC, id DESC LIMIT ?`,
         )
-          .bind(...params, ...keysetParams, limit)
+          .bind(...params, ...keysetParams, ...sinceParams, limit)
           .all<MessageRow>(),
         env.DB.prepare(`SELECT COUNT(*) AS total FROM messages WHERE ${where}`)
           .bind(...params)
@@ -431,12 +464,15 @@ function d1Store(env: Env): GatewayStore {
   };
 }
 
-function gateway(env: Env): Gateway {
+function gateway(env: Env, ctx: ExecutionContext): Gateway {
   return {
     tag: TAG,
     domain: env.MAIL_DOMAIN,
     apiToken: env.API_TOKEN,
     store: d1Store(env),
+    defer(task) {
+      ctx.waitUntil(task);
+    },
     async send(mail) {
       const params: EmailSendParams = {
         from: mail.fromName ? { name: mail.fromName, email: mail.from } : mail.from,
@@ -473,7 +509,11 @@ function incomingMessageId(message: ForwardableEmailMessage): string | null {
   return value ? value.slice(0, 998) : null;
 }
 
-async function storeIncoming(message: ForwardableEmailMessage, env: Env): Promise<void> {
+async function storeIncoming(
+  message: ForwardableEmailMessage,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<void> {
   const toAddress = normalizeAddress(message.to);
   const messageIdHeader = incomingMessageId(message);
 
@@ -491,8 +531,9 @@ async function storeIncoming(message: ForwardableEmailMessage, env: Env): Promis
   const rawKey = `raw/${id}`;
   await env.RAW.put(rawKey, rawBuffer);
 
+  let inserted: boolean;
   try {
-    await indexIncoming(message, env, {
+    inserted = await indexIncoming(message, env, {
       id,
       rawKey,
       rawBuffer,
@@ -502,6 +543,9 @@ async function storeIncoming(message: ForwardableEmailMessage, env: Env): Promis
   } catch (err) {
     console.error(`[${TAG}] raw email stored at ${rawKey}, but indexing it failed`, err);
     throw err;
+  }
+  if (inserted) {
+    await pushStored(gateway(env, ctx), { address: toAddress, folder: "inbox", id });
   }
 }
 
@@ -515,7 +559,7 @@ async function indexIncoming(
     toAddress: string;
     messageIdHeader: string | null;
   },
-): Promise<void> {
+): Promise<boolean> {
   const { id, rawKey, rawBuffer, toAddress, messageIdHeader } = args;
   const parsed: ParsedEmail = await PostalMime.parse(rawBuffer);
 
@@ -581,15 +625,17 @@ async function indexIncoming(
 
   if (inserted.meta.changes === 0) {
     await deleteObjects(env, [rawKey, ...attachments.map((meta) => attachmentKey(id, meta.id))]);
+    return false;
   }
+  return true;
 }
 
 export default {
-  async email(message, env): Promise<void> {
-    await storeIncoming(message, env);
+  async email(message, env, ctx): Promise<void> {
+    await storeIncoming(message, env, ctx);
   },
 
-  async fetch(request, env): Promise<Response> {
-    return handleRequest(request, gateway(env));
+  async fetch(request, env, ctx): Promise<Response> {
+    return handleRequest(request, gateway(env, ctx));
   },
 } satisfies ExportedHandler<Env>;

@@ -1,3 +1,4 @@
+import { pushMessage } from "@metis/gateway-contract/push";
 import { attachmentKey } from "@metis/gateway-contract/router";
 import {
   firstMessageId,
@@ -11,6 +12,7 @@ import { z } from "zod";
 
 import { blobs, deleteBlobs } from "./blob";
 import { query, run } from "./db";
+import { pushStore } from "./push";
 import { download, getReceived, getReceivedAttachment, type ReceivedEmail } from "./resend";
 
 function headerValue(
@@ -141,5 +143,6 @@ export async function ingestReceived(
     return "duplicate";
   }
 
+  void pushMessage(pushStore, { address: toAddress, folder: "inbox", id }, "metis-resend");
   return "stored";
 }

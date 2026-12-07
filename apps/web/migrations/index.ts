@@ -13,6 +13,7 @@ import mailSignatures from "./0009_mail_signatures";
 import exportRecords from "./0010_export_records";
 import themes from "./0011_themes";
 import twoFactorMethods from "./0012_two_factor_methods";
+import gatewayPushSecret from "./0013_gateway_push_secret";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -28,4 +29,5 @@ export const MIGRATIONS: readonly Migration[] = [
   exportRecords,
   themes,
   twoFactorMethods,
+  gatewayPushSecret,
 ];

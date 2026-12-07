@@ -1,3 +1,4 @@
+import { pushMessage } from "@metis/gateway-contract/push";
 import { attachmentKey } from "@metis/gateway-contract/router";
 import {
   firstMessageId,
@@ -21,6 +22,7 @@ import {
   putObject,
   query,
   run,
+  store,
 } from "./store";
 
 const verdictSchema = z.object({ status: z.string() }).optional();
@@ -109,7 +111,7 @@ async function ingestRecord(record: SesRecord): Promise<IngestOutcome> {
     mimeType: attachment.mimeType || "application/octet-stream",
   }));
 
-  let inserted = 0;
+  const landed: { address: string; id: string }[] = [];
   /* oxlint-disable eslint/no-await-in-loop -- each recipient's attachments are written before its row, and a skipped row deletes exactly what it wrote */
   for (const toAddress of pending) {
     const id = crypto.randomUUID();
@@ -164,15 +166,20 @@ async function ingestRecord(record: SesRecord): Promise<IngestOutcome> {
     if (changes === 0) {
       await deleteObjects(attachments.map((meta) => attachmentKey(id, meta.id)));
     } else {
-      inserted += 1;
+      landed.push({ address: toAddress, id });
     }
   }
   /* oxlint-enable eslint/no-await-in-loop */
 
-  if (inserted === 0) {
+  if (landed.length === 0) {
     await deleteUnreferencedRaw([rawKey]);
     return "duplicate";
   }
+  await Promise.all(
+    landed.map((row) =>
+      pushMessage(store, { address: row.address, folder, id: row.id }, "metis-ses"),
+    ),
+  );
   return "stored";
 }
 

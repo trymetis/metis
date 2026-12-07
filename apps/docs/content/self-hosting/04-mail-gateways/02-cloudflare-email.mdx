@@ -3,7 +3,7 @@ title: Set up the Cloudflare Email gateway
 description: Deploy a Cloudflare Worker that receives, stores and sends mail for one of your domains.
 ---
 
-The Cloudflare Email gateway is a Cloudflare Worker. It receives mail through Email Routing, stores messages in D1 with raw mail and attachments in R2, and sends through Cloudflare Email Sending. You deploy one Worker per domain.
+The Cloudflare Email gateway is a Cloudflare Worker. It receives mail through Email Routing, stores messages in D1 with raw mail and attachments in R2, and sends through Cloudflare Email Sending. You deploy one Worker per domain. The Worker can also push new mail to your instance for workflows. See [Push to workflows](/self-hosting/mail-gateways/what-is-a-gateway-mailbox#push-to-workflows).
 
 You can set it up in one command with the `metis` CLI, or by hand.
 

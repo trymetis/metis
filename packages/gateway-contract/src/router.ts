@@ -3,6 +3,15 @@ import type { z } from "zod";
 import { base64ToBytes, newToken, sameSecret, sha256Hex } from "./crypto";
 import { type Cursor, decodeCursor, encodeCursor } from "./cursor";
 import {
+  type PushMessage,
+  type PushStore,
+  pushBodySchema,
+  pushMessage,
+  pushStoreOf,
+  runChallenge,
+  validPushUrl,
+} from "./push";
+import {
   firstMessageId,
   likePattern,
   normalizeAddress,
@@ -80,11 +89,12 @@ export interface ListQuery {
   folder: Folder;
   limit: number;
   after: Cursor | null;
+  since: string | null;
 }
 
 export type BlobBody = ReadableStream | Uint8Array<ArrayBuffer>;
 
-export interface GatewayStore {
+export interface GatewayStore extends Partial<PushStore> {
   tokenAddress(tokenHash: string): Promise<string | null>;
   listTokens(): Promise<TokenRow[]>;
   saveToken(address: string, tokenHash: string): Promise<void>;
@@ -135,6 +145,16 @@ export interface Gateway {
   health?: Record<string, string>;
   store: GatewayStore;
   send(mail: OutgoingMail): Promise<{ messageIdHeader: string | null }>;
+  defer?(task: Promise<void>): void;
+}
+
+export async function pushStored(
+  gateway: Pick<Gateway, "tag" | "store" | "defer">,
+  message: { address: string; folder: PushMessage["folder"]; id: string },
+): Promise<void> {
+  const task = pushMessage(gateway.store, message, gateway.tag);
+  if (gateway.defer) gateway.defer(task);
+  else await task;
 }
 
 type Auth = { kind: "admin" } | { kind: "mailbox"; address: string };
@@ -333,6 +353,7 @@ async function handleSend(gateway: Gateway, address: string, body: DraftBody): P
       messageIdHeader,
       fromName,
     );
+    await pushStored(gateway, { address, folder: "sent", id });
     return json({ id });
   } catch (err) {
     console.error(`[${gateway.tag}] message was sent but the Sent copy could not be stored`, err);
@@ -387,10 +408,14 @@ async function listMessages(gateway: Gateway, address: string, url: URL): Promis
     MAX_LIST_LIMIT,
   );
   const after = decodeCursor(url.searchParams.get("cursor"));
+  const sinceParam = url.searchParams.get("since");
+  const sinceDate = sinceParam ? new Date(sinceParam) : null;
+  if (sinceDate && Number.isNaN(sinceDate.getTime())) return error("Invalid since", 400);
   const { messages, total } = await gateway.store.listMessages(address, {
     folder,
     limit,
     after,
+    since: sinceDate ? sinceDate.toISOString() : null,
   });
   const last = messages.at(-1);
   return json({
@@ -405,6 +430,35 @@ async function searchMessages(gateway: Gateway, address: string, url: URL): Prom
   if (query.length === 0) return json({ emails: [] });
   const messages = await gateway.store.searchMessages(address, likePattern(query));
   return json({ emails: messages.map((message) => toWire(message, false)) });
+}
+
+async function handlePush(
+  request: Request,
+  gateway: Gateway,
+  address: string,
+  method: string,
+): Promise<Response> {
+  const push = pushStoreOf(gateway.store);
+  if (!push) return error("This gateway does not support push", 404);
+  if (method === "DELETE") {
+    await push.deletePush(address);
+    return json({ ok: true });
+  }
+  if (method !== "PUT") return error("Method not allowed", 405);
+  const body = await readBody(request, pushBodySchema);
+  if (!body) return error(INVALID_BODY, 400);
+  if (!validPushUrl(body.url)) {
+    return error("The callback must be an https URL without credentials", 400);
+  }
+  const current = await push.getPush(address);
+  if (current?.url === body.url && current.secret === body.secret) {
+    return json({ ok: true, changed: false });
+  }
+  if (!(await runChallenge(body.url, body.secret))) {
+    return error("The callback did not answer the challenge", 422);
+  }
+  await push.putPush(address, { url: body.url, secret: body.secret });
+  return json({ ok: true, changed: true });
 }
 
 const SINGLE_MESSAGE =
@@ -432,6 +486,7 @@ export async function handleApi(request: Request, gateway: Gateway): Promise<Res
     return json({
       ok: true,
       ...gateway.health,
+      push: pushStoreOf(gateway.store) !== null,
       domain: gateway.domain,
       address: auth.kind === "mailbox" ? auth.address : undefined,
     });
@@ -450,6 +505,9 @@ export async function handleApi(request: Request, gateway: Gateway): Promise<Res
   }
   if (method === "GET" && path === "/v1/search") {
     return searchMessages(gateway, address, url);
+  }
+  if (path === "/v1/push") {
+    return handlePush(request, gateway, address, method);
   }
 
   const folderIds = path.match(/^\/v1\/folders\/([a-z]+)\/ids$/);
@@ -573,6 +631,7 @@ export async function handleApi(request: Request, gateway: Gateway): Promise<Res
         ? previous
         : "inbox";
     await store.restore(id, target);
+    await pushStored(gateway, { address, folder: target, id });
     return json({ ok: true });
   }
 

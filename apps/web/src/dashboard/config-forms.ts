@@ -44,6 +44,9 @@ const LLM_KEYED = ["openai", "anthropic", "openai-compatible"];
 
 const DECISION_KEYED = ["systemone", "openai"];
 
+const PUSH_REREGISTER_DESCRIPTION =
+  "How often to repeat each mailbox's push registration. A repeat restores a registration the gateway lost and picks up the mail that arrived meanwhile. Leave empty or 0 for no timed repeat.";
+
 const PLAIN_DESCRIPTION =
   "Without implicit TLS, the connection must upgrade with STARTTLS or it fails. Turn this on only for a local server that has no TLS.";
 
@@ -283,16 +286,28 @@ const LIST_FIELDS: Partial<Record<ListSection, DashboardConfigField[]>> = {
     field("name", "Name", "text"),
     field("domain", "Domain", "text"),
     field("endpoint", "Worker endpoint", "url"),
+    field("pushReregisterSec", "Repeat push registration (seconds)", "number", {
+      optional: true,
+      description: PUSH_REREGISTER_DESCRIPTION,
+    }),
   ],
   resendServers: [
     field("name", "Name", "text"),
     field("domain", "Domain", "text"),
     field("endpoint", "Gateway endpoint", "url"),
+    field("pushReregisterSec", "Repeat push registration (seconds)", "number", {
+      optional: true,
+      description: PUSH_REREGISTER_DESCRIPTION,
+    }),
   ],
   sesServers: [
     field("name", "Name", "text"),
     field("domain", "Domain", "text"),
     field("endpoint", "Gateway endpoint", "url"),
+    field("pushReregisterSec", "Repeat push registration (seconds)", "number", {
+      optional: true,
+      description: PUSH_REREGISTER_DESCRIPTION,
+    }),
   ],
   s3Servers: [
     field("name", "Name", "text"),

@@ -6,6 +6,7 @@ import {
   idResponseSchema,
   idsResponseSchema,
   listResponseSchema,
+  pushResponseSchema,
   unsubscribeResponseSchema,
   type WireEmail,
   wireEmailSchema,
@@ -35,6 +36,7 @@ export function gatewayMail(target: GatewayTarget, from: string): MailAdapter {
   return bind<MailAdapter, GatewayTarget>(
     {
       listMessages,
+      listSince,
       getMessage,
       sendMessage: (t, payload) => sendMessage(t, payload, from),
       deleteMessage,
@@ -165,6 +167,7 @@ export async function gatewayHealth(target: GatewayTarget): Promise<{
   backend: string | null;
   domain: string | null;
   address: string | null;
+  push: boolean;
 }> {
   const body = await gatewayJson(healthResponseSchema.partial(), target, "/health");
   if (body.ok !== true) {
@@ -174,7 +177,69 @@ export async function gatewayHealth(target: GatewayTarget): Promise<{
     backend: body.backend ?? null,
     domain: body.domain ?? null,
     address: body.address ?? null,
+    push: body.push === true,
   };
+}
+
+export type PushRegistration =
+  | { kind: "registered"; changed: boolean }
+  | { kind: "unsupported" }
+  | { kind: "refused"; status: number }
+  | { kind: "unreachable" };
+
+async function pushCall(
+  target: GatewayTarget,
+  path: string,
+  init?: RequestInit,
+): Promise<Response | null> {
+  try {
+    return await fetch(`${target.endpoint}/v1${path}`, {
+      ...init,
+      headers: mergeHeaders(
+        {
+          Authorization: `Bearer ${target.token}`,
+          ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        },
+        init?.headers,
+      ),
+      cache: "no-store",
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function registerPush(
+  target: GatewayTarget,
+  registration: { url: string; secret: string },
+): Promise<PushRegistration> {
+  const health = await pushCall(target, "/health");
+  if (!health) return { kind: "unreachable" };
+  if (!health.ok) return { kind: "refused", status: health.status };
+  const supported = healthResponseSchema.partial().safeParse(await health.json().catch(() => null));
+  if (supported.data?.push !== true) return { kind: "unsupported" };
+  const put = await pushCall(target, "/push", {
+    method: "PUT",
+    body: JSON.stringify(registration),
+  });
+  if (!put) return { kind: "unreachable" };
+  if (!put.ok) return { kind: "refused", status: put.status };
+  const body = pushResponseSchema.safeParse(await put.json().catch(() => null));
+  return { kind: "registered", changed: body.data?.changed ?? true };
+}
+
+export async function unregisterPush(target: GatewayTarget): Promise<void> {
+  await gatewayFetch(target, "/push", { method: "DELETE" });
+}
+
+function listSince(
+  target: GatewayTarget,
+  folder: MailFolder,
+  since: Date,
+  pageToken?: string,
+  max?: number,
+): Promise<MessagesResponse> {
+  return listMessages(target, folder, pageToken, max, since);
 }
 
 async function listMessages(
@@ -182,12 +247,14 @@ async function listMessages(
   folder: MailFolder,
   pageToken?: string,
   max?: number,
+  since?: Date,
 ): Promise<MessagesResponse> {
   const params = new URLSearchParams({
     folder,
     limit: String(max ?? DEFAULT_PAGE_SIZE),
   });
   if (pageToken) params.set("cursor", pageToken);
+  if (since) params.set("since", since.toISOString());
   const body = await gatewayJson(listResponseSchema, target, `/messages?${params}`);
   return {
     emails: body.emails.map((wire) => toEmail(target, wire)),

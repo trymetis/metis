@@ -39,5 +39,6 @@ issue registry ghcr.io \
 issue sh sh.trymetis.email "DNS:sh.trymetis.email"
 issue github-raw raw.githubusercontent.com "DNS:raw.githubusercontent.com"
 issue cloudflare api.cloudflare.com "DNS:api.cloudflare.com"
+issue app metis.demo.trymetis.email "DNS:metis.demo.trymetis.email"
 
 echo "[tls] issued certificates under $(cat tls/ca.crt | openssl x509 -noout -subject)"

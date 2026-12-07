@@ -240,6 +240,13 @@ async function sourceStates(
     feeds.map(async (node) => {
       const row = byNode.get(node.id);
       const cursors = row ? await getCursors(row.id) : new Map();
+      const gateway = endpoints.find(
+        (endpoint) => endpoint.triggerId === row?.id && endpoint.kind === "gateway",
+      );
+      const registrationError =
+        gateway && gateway.externalId === null && gateway.lastError
+          ? `Push registration failed, so this trigger checks for changes and tries again within an hour: ${gateway.lastError}`
+          : null;
       return {
         triggerNodeId: node.id,
         resource:
@@ -250,9 +257,12 @@ async function sourceStates(
         paused: !definition.enabled || !row?.armed,
         baselined: [...cursors.values()].some((cursor) => cursor.baselined),
         lastScanAt: row?.lastRunAt?.toISOString() ?? null,
-        error: row?.lastError ?? null,
+        error: row?.lastError ?? registrationError,
         push: endpoints.some(
-          (endpoint) => endpoint.triggerId === row?.id && endpoint.kind !== "webhook",
+          (endpoint) =>
+            endpoint.triggerId === row?.id &&
+            endpoint.kind !== "webhook" &&
+            (endpoint.kind !== "gateway" || endpoint.externalId !== null),
         ),
       };
     }),

@@ -52,6 +52,12 @@ export interface MailAdapter {
     attachmentId: string,
   ): Promise<{ buffer: Buffer; mimeType?: string } | null>;
   changes?(folder: MailFolder, cursor: string | null): Promise<MailChanges | null>;
+  listSince?(
+    folder: MailFolder,
+    since: Date,
+    pageToken?: string,
+    max?: number,
+  ): Promise<MessagesResponse>;
 }
 
 function credentialEmail(auth: ConnectionAuth): string {

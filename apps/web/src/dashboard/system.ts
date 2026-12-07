@@ -26,6 +26,7 @@ import type {
   DashboardSystemRunner,
   SystemVendor,
 } from "@/server/schema";
+import { failedGatewayRegistrations } from "@/workflow/store";
 
 import { secretSummary } from "./config-forms";
 import { dashboardRunner } from "./stats";
@@ -525,6 +526,14 @@ const RUNNER_BADGES: Record<DashboardSystemRunner["status"]["status"], Dashboard
   idle: badge("Idle", "ok"),
 };
 
+async function gatewayPushWarnings(): Promise<string[]> {
+  const failed = await failedGatewayRegistrations();
+  if (failed === 0) return [];
+  return [
+    `Push registration with a mail gateway failed for ${failed} workflow trigger${failed === 1 ? "" : "s"}. They keep checking for changes, and your instance tries again within an hour. Each trigger shows the reason in the workflow editor.`,
+  ];
+}
+
 export async function systemOverview(): Promise<DashboardSystemOverview> {
   const [counts, runner, setupCode] = await Promise.all([
     loadConnectionCounts(),
@@ -606,7 +615,7 @@ export async function systemOverview(): Promise<DashboardSystemOverview> {
   return {
     drivers,
     providers,
-    warnings: configWarnings(),
+    warnings: [...configWarnings(), ...(await gatewayPushWarnings())],
     instance: {
       badge:
         setupCode === "live"

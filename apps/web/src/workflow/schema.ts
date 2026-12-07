@@ -56,7 +56,7 @@ export type WaitStatus = (typeof WAIT_STATUSES)[number];
 export const BLOB_KINDS = ["draft", "bytes"] as const;
 export type BlobKind = (typeof BLOB_KINDS)[number];
 
-export const ENDPOINT_KINDS = ["webhook", "graph", "google-channel"] as const;
+export const ENDPOINT_KINDS = ["webhook", "graph", "google-channel", "gateway"] as const;
 export type EndpointKind = (typeof ENDPOINT_KINDS)[number];
 
 export const NODE_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;

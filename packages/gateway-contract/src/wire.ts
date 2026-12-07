@@ -72,6 +72,7 @@ export type WireUnsubscribe = z.infer<typeof wireUnsubscribeSchema>;
 export const healthResponseSchema = z.object({
   ok: z.boolean(),
   backend: z.string().optional(),
+  push: z.boolean().optional(),
   domain: z.string().optional(),
   address: z.string().optional(),
 });
@@ -86,6 +87,9 @@ export type ListResponse = z.infer<typeof listResponseSchema>;
 
 export const emailsResponseSchema = z.object({ emails: z.array(wireEmailSchema) });
 export type EmailsResponse = z.infer<typeof emailsResponseSchema>;
+
+export const pushResponseSchema = z.object({ ok: z.boolean(), changed: z.boolean() });
+export type PushResponse = z.infer<typeof pushResponseSchema>;
 
 export const idsResponseSchema = z.object({ ids: z.array(z.string()) });
 export type IdsResponse = z.infer<typeof idsResponseSchema>;

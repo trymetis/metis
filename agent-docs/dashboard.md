@@ -86,6 +86,7 @@ See also [AGENTS.md](../AGENTS.md), [auth.md](auth.md), [configuration.md](confi
 
 - **The System pages show the instance config from the snapshot and the boot config from `config`, each for the settings it owns** ([configuration.md](configuration.md)). Once a row exists the dashboard is the only place the instance config changes.
 - **Configuration warnings (`instanceConfigWarnings`) are shown, not enforced**: on the System overview (`configWarnings`) and after a save or restore.
+- **The System overview also warns when gateway push registrations are failing** (`gatewayPushWarnings` in `src/dashboard/system.ts`, counted by `failedGatewayRegistrations`): a count only, since each trigger's reason is workspace data and shows in its workflow editor ([workflow-graph.md](workflow-graph.md)).
 - **Every database-backed section is edited inline on the System page that shows it.**
   - Drivers on their driver page, the decision model on the LLM page; sign-up, legal, relay and the mail image proxy on Instance; an OAuth pair or a server list on its provider page.
   - The card shows the editable value itself; a page shows each config value once.

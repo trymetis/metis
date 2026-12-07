@@ -42,6 +42,11 @@ The e2e stack is a seeded environment that two suites drive: Vitest in `api/` fo
 - **Video and HEIC previews:** committed binaries or an encoder.
 - **System mail flows beyond invites and sign-in alerts:** the mailer chain sends workspace invites under each driver and sign-in alerts under `console`; magic links, password resets and verification mail under `smtp` would read the same `system` mailbox.
 - **A signature in an Outlook or Zoho draft:** the stack has only IMAP and gateway mailboxes, which store a draft's HTML as sent, so a provider that rewrites draft HTML and drops the signature marker on save is never exercised; `tests/write/signatures.spec.ts` checks the reopened IMAP draft only.
+- **Gateway push beyond a working registration:** `api/gateway/push.test.ts` covers the gateways refusing bad registrations and pushed mail starting runs on all three gateways. Not covered:
+  - the red reason line on a trigger whose registration failed, and the System overview count of failing triggers; both need a registration that fails on demand, such as an `http://` public URL or a gateway that cannot reach the app;
+  - the warning for a public URL that is not `https://`, on save and on the System overview;
+  - a **Repeat push registration (seconds)** value set after a mailbox is registered reaching that mailbox at the next tick;
+  - a gateway release without push showing no reason and no warning, which needs a gateway image built from before push.
 - **A failed scheduled send:** every send reaches Postfix, so `retryScheduled` is covered only for a send with no run yet; resuming a failed send needs an SMTP that refuses on demand.
 
 ## 3. Not trivial

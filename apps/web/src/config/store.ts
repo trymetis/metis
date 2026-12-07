@@ -1,4 +1,6 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
+
 import { and, desc, eq } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -103,10 +105,16 @@ export async function insertConfigVersion(input: NewConfigVersion): Promise<numb
           throw new ConfigVersionConflictError(null);
         }
       }
+      const [current] = await tx
+        .select({ gatewayPushSecret: instanceConfig.gatewayPushSecret })
+        .from(instanceConfig)
+        .orderBy(desc(instanceConfig.version))
+        .limit(1);
       const [row] = await tx
         .insert(instanceConfig)
         .values({
           ...input.settings,
+          gatewayPushSecret: current?.gatewayPushSecret ?? randomBytes(32).toString("base64url"),
           isCurrent: true,
           changedKeys: input.changedKeys,
           kind: input.kind,

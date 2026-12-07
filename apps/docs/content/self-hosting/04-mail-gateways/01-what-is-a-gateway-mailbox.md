@@ -29,3 +29,7 @@ Gateway mailboxes work like IMAP mailboxes, with a few limits:
 - Conversations are put together from the message headers.
 - Folders exist only in Metis Suite.
 - Only mail received after you set up the gateway is there. Older mail is not imported.
+
+## Push to workflows
+
+A gateway can tell your instance about new mail as it arrives. Workflow triggers that watch the **Inbox**, **Sent** or **Spam** folder of a gateway mailbox then get push instead of checking every few minutes. You set nothing on the gateway: your instance registers each watched mailbox by itself. Push needs a gateway release that has it, and **Public URL for webhooks and push** set to an `https://` address the gateway can reach. See [Push from mail gateways](/self-hosting/configure/background-work#push-from-mail-gateways).

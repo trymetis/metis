@@ -1190,6 +1190,7 @@ export const instanceConfig = sqliteTable(
     zohoClientSecret: encryptedText("zoho_client_secret"),
     zohoRegion: text("zoho_region").notNull(),
     servers: encryptedText("servers").notNull(),
+    gatewayPushSecret: encryptedText("gateway_push_secret"),
   },
   (table) => [
     uniqueIndex("instance_config_current_idx")

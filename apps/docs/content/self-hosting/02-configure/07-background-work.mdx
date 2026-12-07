@@ -225,7 +225,7 @@ Keep in mind:
 Workflows can start from outside your instance in two ways:
 
 - **Webhooks**: another service sends a request to a workflow's webhook address.
-- **Push**: Google Calendar, Google Drive and Microsoft tell your instance about changes as they happen, instead of your instance checking every few minutes.
+- **Push**: Google Calendar, Google Drive, Microsoft and the Cloudflare Email, Resend and Amazon SES gateways tell your instance about changes as they happen, instead of your instance checking every few minutes.
 
 Both need your instance to be reachable from the internet. Two optional fields control this:
 
@@ -237,10 +237,19 @@ Both need your instance to be reachable from the internet. Two optional fields c
 How they work together:
 
 - **Webhook addresses** use the public URL when you set it. Without it, they use the app's own address, `BETTER_AUTH_URL`.
-- **Push** is used only while a public URL is set. Google Calendar, Google Drive and Microsoft mailboxes, calendars and drives need nothing else. Every other trigger checks for changes every few minutes.
+- **Push** is used only while a public URL is set, and it must start with `https://`. Google Calendar, Google Drive and Microsoft mailboxes, calendars and drives need nothing else. Mail gateway mailboxes need a few more things: see [Push from mail gateways](#push-from-mail-gateways). Every other trigger checks for changes every few minutes.
 - **Gmail mailboxes are checked every few minutes.** Gmail does not use push.
 - **The inbound path must be open.** Requests for webhooks and push arrive under `/api/inbound/` on the public URL (or the app's address). Your firewall and reverse proxy must let `POST` requests from the internet reach that path.
 - **Trusted proxies** matter only for webhooks that accept requests from certain addresses (the **Only from these IPs** setting of a webhook trigger). Each entry must be an IP address or CIDR range. See [Webhooks that only accept some addresses](#webhooks-that-only-accept-some-addresses).
+
+If you save a public URL that does not start with `https://`, the dashboard saves it and warns: "The workflow public URL is not an https:// address, so Microsoft, Google and mail gateway push cannot reach it and their workflow triggers keep checking for changes." You see this warning:
+
+- as a message after you click **Save changes** on any settings page, or after you restore a version under **History**;
+- in the **Reset to environment** dialog, when the reset would leave such an address;
+- above the cards on **Dashboard**, **System**;
+- in preflight's output and on [Deploy checks](/self-hosting/operate/owner-dashboard#deploy-checks), when a deploy stores such an address from the environment, for example at the first start or after `metis config set`.
+
+To clear it, enter an address that starts with `https://` and save.
 
 ### Webhooks that only accept some addresses
 
@@ -258,6 +267,71 @@ This list is only for webhooks. Rate limits, sign-in limits and the IP addresses
 If your proxy does not pass on the caller's address, a webhook with **Only from these IPs** refuses the request with `403`.
 
 Users see which way each trigger is watched in the workflow editor: "Changes are pushed by the provider." or "Checks for changes every few minutes."
+
+### Push from mail gateways
+
+On a mailbox of the [Cloudflare Email, Resend or Amazon SES gateway](/self-hosting/mail-gateways), these workflow triggers can be pushed:
+
+- **Mail arrives**, with **Folder** set to **Inbox**, **Sent** or **Spam**.
+- **Mail is sent**.
+
+**Mail arrives** on any other folder, and **Mail is starred**, keep checking for changes every few minutes.
+
+Your instance registers each watched mailbox on its gateway by itself, with that mailbox's own token. You set nothing on the gateway. The gateway refuses a public URL that does not lead to your instance.
+
+Push only starts workflows. The mail list in the app keeps checking for new mail on its own, as for any other mailbox. See [Check for new mail](/guide/mail/read-your-mail#check-for-new-mail).
+
+Push from a gateway needs all of these:
+
+- **Public URL for webhooks and push** is set, and starts with `https://`. It must not hold a username, a password or a `#` part. The gateway refuses any other address, and the workflow editor shows why (see [When push does not start](#when-push-does-not-start)).
+- **The public URL answers directly.** The gateway follows no redirects, such as from `www.` to the bare domain. Each request it sends times out after 5 seconds.
+- **The certificate is one the gateway trusts.** A self-signed certificate fails.
+- **Your server's clock is right.** Your server's clock and the gateway's clock must be within 5 minutes of each other. Keep your server's clock set with NTP.
+- **The gateway can reach the public URL over the internet.** It sends its requests from where it runs: the Cloudflare Worker, the machine that runs the Resend gateway, or the Amazon SES function. They arrive as `POST` requests under `/api/inbound/`. This also applies when the gateway runs on the same server as your instance: it reaches your instance only through the public URL.
+- **The gateway runs a release that has push.** An older release keeps working, and its mailboxes are checked every few minutes. The workflow editor then shows "Checks for changes every few minutes." with no reason under it, and the dashboard shows no warning. After you upgrade the gateway, push starts within an hour. Any gateway release works with any Metis Suite release, so you can upgrade the two in either order. The first release with push is the one whose notes say the gateway pushes new mail to your instance. See the **Cloudflare Email gateway**, **Resend gateway** or **Amazon SES gateway** tab in the [changelog](/changelog).
+
+When you clear the public URL, your instance removes the registrations it holds. When you change it, your instance registers the new address on its own.
+
+#### When push does not start
+
+When a gateway refuses a registration, or cannot be reached, the trigger keeps checking for changes every few minutes. Your instance tries again within an hour. The app's log also records the failure.
+
+**Dashboard**, **System** shows a warning above the cards with the number of triggers, for example: "Push registration with a mail gateway failed for 2 workflow triggers. They keep checking for changes, and your instance tries again within an hour. Each trigger shows the reason in the workflow editor." It counts only triggers in workflows that are turned on. The owner, admins and observers all see it.
+
+The dashboard shows only the number. The reason shows in the workflow editor, to the people who can open the workflow. When they click the trigger, the status line "Checks for changes every few minutes." has this under it in red: "Push registration failed, so this trigger checks for changes and tries again within an hour: " followed by one of these reasons:
+
+| Reason                                                                                                                                                                                                                    | What to do                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The gateway cannot be reached."                                                                                                                                                                                          | Check that the gateway runs, and that **Worker endpoint** or **Gateway endpoint** on its [server entry](/self-hosting/configure/server-lists#cloudflare-email-resend-and-amazon-ses) is right.                                           |
+| "The gateway refused the mailbox token. Reconnect the account with a current token."                                                                                                                                      | The gateway no longer accepts the mailbox's token, for example because it was revoked. [Create a new token](/self-hosting/mail-gateways/mailbox-tokens) for the address and give it to the user, who connects the account again with it. |
+| "The gateway accepts only a public URL that starts with https:// and has no username, password or # part."                                                                                                                | Fix **Public URL for webhooks and push** (see the list above).                                                                                                                                                                           |
+| "The gateway could not confirm this instance at its public URL. The URL must reach this instance directly over https, with no redirect, a certificate the gateway trusts, and a clock within 5 minutes of the gateway's." | Check that the public URL answers directly, with a certificate the gateway trusts, and that your server's clock is right (see the list above).                                                                                           |
+| "The gateway answered 503." (with the number the gateway answered)                                                                                                                                                        | The gateway answered with another error. Check the gateway itself.                                                                                                                                                                       |
+
+When a later try works, the red line goes away and the status line changes to "Changes are pushed by the provider." The mail that arrived since the trigger last checked then starts its workflows.
+
+If users see "Checks for changes every few minutes." on a gateway mailbox with no reason under it, check that the public URL is set and that the gateway runs a release with push (see the list above).
+
+#### When pushes fail
+
+A push does not get through while your instance is down, in maintenance or cannot be reached, or while the two clocks are more than 5 minutes apart (see the list above).
+
+Pushes count against the `workflowInbound` rate limit: by default 120 a minute for each mailbox, counted separately from webhook calls. A push over the limit does not get through either. See [Rate limits](/self-hosting/reference/environment-variables#rate-limits).
+
+The gateway does not send a push that did not get through again. Once the next push to the same address gets through, the mail that arrived in the meantime starts its workflows.
+
+This catch-up goes by each message's `Date` header. **Mail whose `Date` header is more than 10 minutes earlier than the first push that failed can be missed.**
+
+#### When a gateway loses its registrations
+
+After you restore or recreate a gateway's database, or undo an upgrade of a Resend gateway that uses `--database stack`, your instance registers its mailboxes again in two ways:
+
+- **On a timer:** set **Repeat push registration (seconds)** on the gateway's server entry, and your instance repeats each registration at that interval. This keeps registrations current. See [Server lists](/self-hosting/configure/server-lists#cloudflare-email-resend-and-amazon-ses).
+- **The public URL changes.**
+
+Each one brings pushes back for every workflow on the address, and picks up the mail that arrived in the meantime.
+
+Revoking an address's mailbox token also removes its registration. After the user connects again with a new token, push comes back on the next timed repeat, when the public URL changes, or when a workflow starts watching that mailbox. The timed repeat and a public URL change also pick up the mail that arrived in the meantime. See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens#what-list-and-revoke-show).
 
 ## Check that it runs
 

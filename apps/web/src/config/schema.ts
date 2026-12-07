@@ -240,6 +240,7 @@ const gatewayServerSchema = z.object({
     .refine((value) => /^https:\/\//i.test(value), "The gateway endpoint must be an https:// URL")
     .refine((value) => URL.canParse(value), "That is not a valid URL")
     .transform((value) => value.replace(/\/+$/, "")),
+  pushReregisterSec: z.coerce.number().int().min(0).max(31_536_000).optional(),
 });
 
 const s3ServerSchema = z

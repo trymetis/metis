@@ -133,7 +133,7 @@ ADMIN_TOKEN=your-admin-token bun run token https://resend-gateway.example.com re
 
 ## What list and revoke show
 
-`list` shows which addresses have a token, the sender name of each, and when the first token for each address was created. Creating a new token for an address does not change this date. `revoke` stops the token for an address at once, and removes its sender name.
+`list` shows which addresses have a token, the sender name of each, and when the first token for each address was created. Creating a new token for an address does not change this date. `revoke` stops the token for an address at once, and removes its sender name. It also removes the address's push registration, so the gateway stops telling your instance about that address's new mail. See [When a gateway loses its registrations](/self-hosting/configure/background-work#when-a-gateway-loses-its-registrations).
 
 If a command fails, it prints the reason. With the `metis` CLI, the reason follows the gateway's address and status, for example "https://resend-gateway.example.com/v1/tokens answered 400: The name must be one line of at most 100 characters." With Bun, the reason follows the status, for example "404: No token exists for alice@example.com".
 

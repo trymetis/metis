@@ -11,7 +11,8 @@
     "./wire": "./src/wire.ts",
     "./text": "./src/text.ts",
     "./router": "./src/router.ts",
-    "./crypto": "./src/crypto.ts"
+    "./crypto": "./src/crypto.ts",
+    "./push": "./src/push.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

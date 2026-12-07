@@ -86,6 +86,7 @@ See also [AGENTS.md](../AGENTS.md), [servers.md](servers.md), [database.md](data
   - Seeding warns and stores it anyway, so a first deploy (the default `internal` runner on Vercel, for example) never fails on them.
   - They cannot run at boot, because the LLM and server lists a process boots with are not the stored ones.
 - **No provider at all is a warning** (`instanceConfigWarnings`): preflight logs it when seeding, a save returns it, and the System overview shows it.
+- **A workflow public URL that is not `https://` is a warning the same way**, not a refusal: webhooks on a private network may use `http://`, but Microsoft, Google and gateway push need `https`.
 
 ### Maintenance
 
@@ -155,6 +156,9 @@ See also [AGENTS.md](../AGENTS.md), [servers.md](servers.md), [database.md](data
 - **Structured outputs on `openai-compatible`.** Off, the endpoint gets `json_object` mode and the schema goes into the prompt (`structuredOutput` in `src/services/llm/structured-output.ts`, decided per call), so summaries need a much larger context window. Turn it on only when the endpoint supports `json_schema`.
 - **The runner section also carries workflow retention and inbound settings**: `stepDataDays` and `historyDays` ([workflow-runs.md](workflow-runs.md)), and `publicUrl` and `trustedProxies` ([workflow-graph.md](workflow-graph.md)).
   - Webhook and push addresses use `publicUrl`, else `BETTER_AUTH_URL` (`inboundBase`); push subscriptions start only while `publicUrl` is set.
+- **The gateway push secret is a sealed `instance_config` column (`gateway_push_secret`) outside every section**, so no form, seed, reset, forced key or drift check sees it, and it never changes once made.
+  - `insertConfigVersion` (`src/config/store.ts`) copies it from the newest row into every new version and generates it when there is none, so seeding makes it and a row from before the column gets it from preflight's seed (`fillUnstoredSections`), which stores one `seed` version for it.
+  - Read it through `gatewayPushSecret()` (`@/config/runtime`), which the snapshot loads with the row; it signs and verifies gateway pushes ([workflow-graph.md](workflow-graph.md), [gateways.md](gateways.md)).
   - `trustedProxies` takes a list or one comma-separated string; the dashboard edits it as text. It serves only the webhook **Only from these IPs** check.
 - **The `proxies` section is the app's own trusted-proxy list** (`METIS_TRUSTED_PROXIES`, column `trusted_proxies`, the Instance page's Proxies card).
   - `clientIp` reads it per request for rate limits, Better Auth and the audit log ([auth.md](auth.md)).

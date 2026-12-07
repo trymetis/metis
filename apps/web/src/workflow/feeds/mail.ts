@@ -4,7 +4,9 @@ import { mailValue, readMail } from "@/ops/values";
 import { isMailFolder, type MailFolder } from "@/types/mail";
 
 import { authorizeMailbox } from "../authorization";
+import { gatewayLive, isPushFolder } from "../inbound/gateway";
 import type { FeedCursor } from "../runtime";
+import { gatewayEndpointOf } from "../store";
 import {
   type FeedContext,
   type FeedEvent,
@@ -21,6 +23,8 @@ const SCAN_PAGE_SIZE = 50;
 const SEEN_LIMIT = 1_000;
 const SNAPSHOT_LIMIT = 500;
 const DELTA_LIMIT = 200;
+const CATCH_UP_MARGIN_MS = 10 * 60_000;
+const CATCH_UP_PAGES = 20;
 const FULL_FIELDS = /\b(body|attachments|hasAttachments)\b/;
 
 function folderFor(ctx: FeedContext): MailFolder {
@@ -67,6 +71,13 @@ export async function pollMail(ctx: FeedContext): Promise<FeedPoll> {
   const delta = await pollByChanges(ctx, cursor, handle, folder, byId);
   if (delta === "unsupported") {
     if (folder === "starred") return pollStarred(ctx, cursor, handle, toValue);
+    if (
+      handle.adapter.listSince &&
+      isPushFolder(folder) &&
+      gatewayLive(await gatewayEndpointOf(ctx.trigger.id), mailboxId)
+    ) {
+      return pollPushed(ctx, cursor, handle, folder, byId, toValue);
+    }
     return scanListing(ctx, cursor, handle, folder, toValue);
   }
   if (delta.expired) {
@@ -166,6 +177,94 @@ async function pollByChanges(
         scans: cursor.scans + 1,
         updatedAt,
       },
+    },
+  };
+}
+
+function earliest(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return a < b ? a : b;
+}
+
+async function pollPushed(
+  ctx: FeedContext,
+  cursor: FeedCursor,
+  handle: MailHandle,
+  folder: MailFolder,
+  byId: (id: string) => Promise<unknown>,
+  toValue: (email: Parameters<typeof mailValue>[1]) => Promise<unknown>,
+): Promise<FeedPoll> {
+  const { mailboxId, adapter } = handle;
+  const seen = new Set(cursor.seen ?? []);
+  const committed: string[] = [];
+  const events: FeedEvent[] = [];
+  const pending = [...new Set(cursor.pushed ?? [])].filter((id) => !seen.has(id));
+  let missedSince = cursor.missedSince;
+  let continuation: string | undefined;
+  let error: string | undefined;
+
+  for (const id of pending.slice(0, DELTA_LIMIT)) {
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each pushed message loads one at a time, bounded by DELTA_LIMIT
+      const value = await withAbort(byId(id), ctx.signal);
+      events.push({ key: `mail:${mailboxId}:${id}`, at: ctx.now, value });
+      seen.add(id);
+      committed.push(id);
+    } catch (err) {
+      error = sanitizeError(err);
+      missedSince = earliest(missedSince, ctx.now.toISOString());
+    }
+  }
+
+  if (cursor.missedSince && adapter.listSince) {
+    const since = new Date(new Date(cursor.missedSince).getTime() - CATCH_UP_MARGIN_MS);
+    let token = cursor.catchUpToken;
+    let pages = 0;
+    try {
+      do {
+        if (ctx.signal?.aborted) throw new Error("The tick ran out of budget");
+        // oxlint-disable-next-line eslint/no-await-in-loop -- each page needs the previous page's token
+        const listed = await withAbort(
+          adapter.listSince(folder, since, token, SCAN_PAGE_SIZE),
+          ctx.signal,
+        );
+        for (const email of listed.emails ?? []) {
+          if (!email.id || seen.has(email.id)) continue;
+          const at = email.date ? new Date(email.date) : ctx.now;
+          events.push({
+            key: `mail:${mailboxId}:${email.id}`,
+            at: Number.isNaN(at.getTime()) ? ctx.now : at,
+            // oxlint-disable-next-line eslint/no-await-in-loop -- a full message loads one at a time, bounded by the page size
+            value: await toValue(email),
+          });
+          seen.add(email.id);
+          committed.push(email.id);
+        }
+        token = listed.nextPageToken;
+        pages += 1;
+      } while (token && pages < CATCH_UP_PAGES);
+      continuation = token;
+      if (!token) missedSince = missedSince === cursor.missedSince ? undefined : missedSince;
+    } catch (err) {
+      continuation = token;
+      error = sanitizeError(err);
+    }
+  }
+
+  return {
+    events,
+    baseline: false,
+    error,
+    cursor: {
+      scope: cursor.scope,
+      seen: [...(cursor.seen ?? []), ...committed].slice(-SEEN_LIMIT),
+      ...(pending.length > DELTA_LIMIT ? { pushed: pending.slice(DELTA_LIMIT) } : {}),
+      ...(missedSince ? { missedSince } : {}),
+      ...(continuation ? { catchUpToken: continuation } : {}),
+      baselined: true,
+      scans: cursor.scans + 1,
+      updatedAt: ctx.now.toISOString(),
     },
   };
 }

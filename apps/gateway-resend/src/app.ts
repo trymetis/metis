@@ -23,6 +23,7 @@ import {
 } from "./db";
 import { env } from "./env";
 import { ingestReceived } from "./ingest";
+import { pushStore } from "./push";
 import { ResendError, sendEmail } from "./resend";
 import { verifyWebhook } from "./webhook";
 
@@ -71,6 +72,8 @@ function folderCondition(address: string, folder: Folder): { where: string; args
 }
 
 const store: GatewayStore = {
+  ...pushStore,
+
   async tokenAddress(tokenHash) {
     const rows = await query(addressRowSchema, "SELECT address FROM tokens WHERE token_hash = ?", [
       tokenHash,
@@ -99,6 +102,7 @@ const store: GatewayStore = {
     await runBatch([
       { sql: "DELETE FROM tokens WHERE address = ?", args: [address] },
       { sql: "DELETE FROM sender_names WHERE address = ?", args: [address] },
+      { sql: "DELETE FROM push_subscription WHERE address = ?", args: [address] },
     ]);
   },
 
@@ -134,15 +138,17 @@ const store: GatewayStore = {
     return row ? toStored(row) : null;
   },
 
-  async listMessages(address, { folder, limit, after }) {
+  async listMessages(address, { folder, limit, after, since }) {
     const { where, args } = folderCondition(address, folder);
     const keyset = after ? " AND (date < ? OR (date = ? AND id < ?))" : "";
     const keysetArgs = after ? [after.date, after.date, after.id] : [];
+    const sinceClause = since ? " AND date >= ?" : "";
+    const sinceArgs = since ? [since] : [];
     const [rows, count] = await Promise.all([
       query(
         messageRowSchema,
-        `SELECT * FROM messages WHERE ${where}${keyset} ORDER BY date DESC, id DESC LIMIT ?`,
-        [...args, ...keysetArgs, limit],
+        `SELECT * FROM messages WHERE ${where}${keyset}${sinceClause} ORDER BY date DESC, id DESC LIMIT ?`,
+        [...args, ...keysetArgs, ...sinceArgs, limit],
       ),
       query(totalRowSchema, `SELECT COUNT(*) AS total FROM messages WHERE ${where}`, args),
     ]);
@@ -330,6 +336,9 @@ const gateway: Gateway = {
   apiToken: env.apiToken,
   health: { backend: "resend" },
   store,
+  defer(task) {
+    void task;
+  },
   async send(mail) {
     try {
       await sendEmail({

@@ -1,6 +1,6 @@
 ---
 title: Server lists
-description: Offer your own IMAP, CalDAV, CardDAV, S3, WebDAV, FTP, FTPS and SFTP servers to the people on your instance.
+description: Offer your own IMAP, CalDAV, CardDAV, S3, WebDAV, FTP, FTPS and SFTP servers, and your mail gateways, to the people on your instance.
 ---
 
 Besides Google, Microsoft and Zoho, users can connect to servers that you list. You decide the servers. Users pick one by its name in the connect dialog and bring only their own login. Metis Suite never connects to a server address that a user types in.
@@ -183,6 +183,32 @@ ssh-keyscan -p 22 sftp.example.com | ssh-keygen -lf -
 
 Enter it as `ssh-keygen` prints it, starting with `SHA256:`.
 
+### Cloudflare Email, Resend and Amazon SES
+
+Each entry has a **Name**, a **Domain** and the gateway's address (**Worker endpoint** for Cloudflare Email, **Gateway endpoint** for Resend and Amazon SES). How to set up each gateway is under [Mail gateways](/self-hosting/mail-gateways). Each entry also has one optional field:
+
+| Field                                  | Default and notes                                                                                                                                                                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Repeat push registration (seconds)** | Empty. "How often to repeat each mailbox's push registration. A repeat restores a registration the gateway lost and picks up the mail that arrived meanwhile. Leave empty or 0 for no timed repeat." |
+
+Enter a whole number from 0 to 31536000 (one year). Any other value is refused, and nothing is saved. The error includes one of these:
+
+- "Too small: expected number to be >=0"
+- "Too big: expected number to be &lt;=31536000"
+- "Invalid input: expected int, received number" (for a fraction)
+
+For each mailbox that one of the triggers in [Push from mail gateways](/self-hosting/configure/background-work#push-from-mail-gateways) watches, your instance registers the mailbox on its gateway, so the gateway can push new mail to it. This field keeps those registrations current: your instance repeats each one at the interval you set. A repeat restores a registration the gateway lost. It also picks up the mail that arrived since the last registration or push, and that mail starts its workflows. See [When a gateway loses its registrations](/self-hosting/configure/background-work#when-a-gateway-loses-its-registrations).
+
+You can set or change the value at any time. A new or changed value reaches mailboxes that are already registered from the next tick (a round of background work, see [Background work](/self-hosting/configure/background-work)).
+
+On an entry the `metis` CLI added, this field follows the rules in [Entries the metis CLI manages](#entries-the-metis-cli-manages).
+
+For an entry you add yourself, you can also add `pushReregisterSec` in the environment before the first start, for example:
+
+```bash
+METIS_CLOUDFLARE_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://metis-cf-mail.you.workers.dev","pushReregisterSec":3600}]
+```
+
 ## Set the starting list in the environment
 
 Before the first start, you can set each list as a JSON array. After the first start, change the lists in the dashboard.
@@ -197,7 +223,7 @@ METIS_FTP_SERVERS=[{"name":"Office FTP","host":"ftp.example.com","port":21,"secu
 METIS_SFTP_SERVERS=[{"name":"Office SFTP","host":"sftp.example.com","port":22,"hostKeySha256":"SHA256:..."}]
 ```
 
-The JSON keys are listed in [Environment variables](/self-hosting/reference/environment-variables#server-lists). In the [config file](/self-hosting/configure/how-configuration-works#the-optional-config-file), the lists sit under `connections`, with the names `imapServers`, `caldavServers`, `carddavServers`, `s3Servers`, `webdavServers`, `ftpServers` and `sftpServers`.
+The JSON keys are listed in [Environment variables](/self-hosting/reference/environment-variables#server-lists). In the [config file](/self-hosting/configure/how-configuration-works#the-optional-config-file), the lists sit under `connections`, with the names `imapServers`, `caldavServers`, `carddavServers`, `cloudflareServers`, `resendServers`, `sesServers`, `s3Servers`, `webdavServers`, `ftpServers` and `sftpServers`.
 
 :::note
 WebDAV, FTP, SFTP and relayed S3 servers need `METIS_DRIVE_RELAY_SECRET` set to a value of at least 32 characters. `metis setup` generates it for you.

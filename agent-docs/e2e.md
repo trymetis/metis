@@ -63,8 +63,9 @@ The `metis` CLI's own suite, which reuses this stack's fakes, certificates, test
   - `withTotp` takes a fresh code per attempt and waits out `retryAfterSec` for that limit only; any other 429 fails at once.
   - A code typed into the UI (`enterCode`) and sign-in's second factor (`clients/sign-in.ts`) are not oRPC calls and take `harness.totp()` directly.
   - The wait is the full 300 s window, so every place that holds a coded call has 12 minutes: the `rpc` and `system` projects' test timeout and the `rpc` and `mcp` projects' hook timeout in `e2e/vitest.config.ts`, the Playwright `write` project's timeout, and `e2e-cli/api/updates.test.ts`'s `afterAll`.
-- **`e2e/.env.fixture` raises only the mail and calendar session limits, through `METIS_RATELIMIT_OVERRIDES` ([orpc.md](orpc.md)).**
-  - Every browser test runs as Ana and the read project runs four at once, so one inbox load's mail calls, cancelled ones and the Print and View original pages included, add up past 300 a minute.
+- **`e2e/.env.fixture` changes only the mail and calendar session limits and the two suggestion limits, through `METIS_RATELIMIT_OVERRIDES` ([orpc.md](orpc.md)).**
+  - Every browser test runs as Ana and the read project runs four at once, so one inbox load's mail calls, cancelled ones and the Print and View original pages included, add up past 300 a minute; those two are raised.
+  - `agentReferenceSuggest` and `searchSuggest` are lowered to 120 a minute, because the stack serves only about 175 to 250 suggestion calls a minute, so `tests/write/suggestion-limits.spec.ts` could not reliably reach the default 240 inside one window.
   - Every other limit keeps its default, because tests check the real values (the MCP 429, sign-in, the TOTP window).
 - **API tests share the app's rate limits, so their helpers wait out a 429 and retry.**
   - Account invites allow 10 per sender an hour (`createInvite`'s `invite-send` scope), and a full run sends close to that as the owner, so a spec that needs an account invite shares one: the MCP sign-up invite cases create, list and revoke one invite in order, and the roles spec's emailed invite also covers that its link is never handed back.
@@ -97,6 +98,8 @@ The `metis` CLI's own suite, which reuses this stack's fakes, certificates, test
 - **A recording's key ignores the request's clock** (`e2e/lib/llm-key.ts` → `normalizeLlmRequest`): `sent-at`, `time-zone`, `modified`, `modifiedAt`, `requestedAt` and the workflow agent's `Run time:` are blanked before hashing, so a request sent at another time replays the same recording. A new prompt that embeds the time needs its pattern here, or the record plan misses it on every run.
 - **Outside services are faked inside the stack under their real names; app code is unchanged.** The fake Resend API is the network alias `api.resend.com` with a certificate from the e2e CA, as `mcp.quillmate.app` is for CIMD; the app keeps calling the hard-coded URL. `replay` answers as `openrouter.ai` and `api.typesafe.ai` the same way (`e2e/tls/replay/`), so the stack's model base URLs are the real ones.
   - The SES gateway keeps AWS's real endpoints: the fake SES answers as `email.us-east-1.amazonaws.com`, and HAProxy answers as `s3.us-east-1.amazonaws.com` in front of RustFS, both with e2e CA certificates.
+- **Gateway pushes reach the app over TLS at `https://metis.demo.trymetis.email:3443`** (`E2E_PUBLIC_URL`), HAProxy's `app-tls` listener with an e2e CA certificate (`e2e/tls/app/`), because gateways accept only `https` callbacks.
+  - The fixture sets no workflow public URL; `api/gateway/push.test.ts` sets it with `setSection` and clears it afterwards, so every other test runs with triggers polling.
 - **The SES gateway runs its Lambda bundle under AWS's runtime interface emulator**, and the `ses` stand-in is its function URL: it turns HTTP into function URL events and unpacks the streamed reply. The emulator buffers responses and serves one invoke at a time, so the fake serializes invokes and streaming is listed in `e2e/E2E_MISSES.md`.
 
 ### Recordings

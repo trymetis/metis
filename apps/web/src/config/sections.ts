@@ -190,11 +190,19 @@ function anyProviderConfigured(instance: InstanceConfig): boolean {
 }
 
 export function instanceConfigWarnings(instance: InstanceConfig): string[] {
-  return anyProviderConfigured(instance)
-    ? []
-    : [
-        "No provider is configured, so no mailbox, calendar, drive or address book can be connected until one is added under Dashboard → System.",
-      ];
+  const publicUrl = instance.workflowRunner.publicUrl;
+  return [
+    ...(anyProviderConfigured(instance)
+      ? []
+      : [
+          "No provider is configured, so no mailbox, calendar, drive or address book can be connected until one is added under Dashboard → System.",
+        ]),
+    ...(publicUrl && !publicUrl.toLowerCase().startsWith("https://")
+      ? [
+          "The workflow public URL is not an https:// address, so Microsoft, Google and mail gateway push cannot reach it and their workflow triggers keep checking for changes.",
+        ]
+      : []),
+  ];
 }
 
 export function validateInstanceConfig(boot: BootConfig, instance: InstanceConfig): ConfigIssue[] {

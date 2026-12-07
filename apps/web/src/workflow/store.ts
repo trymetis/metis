@@ -762,26 +762,112 @@ export async function getCursors(triggerId: string): Promise<Map<string, FeedCur
   return new Map(rows.map((row) => [row.scope, row.cursor]));
 }
 
-export async function putCursor(
+const PUSHED_LIMIT = 500;
+
+function earliest(...values: (string | undefined)[]): string | undefined {
+  const defined = values.filter((value): value is string => typeof value === "string");
+  return defined.length > 0 ? defined.toSorted()[0] : undefined;
+}
+
+function mergePushState(
+  next: FeedCursor,
+  base: FeedCursor | undefined,
+  stored: FeedCursor | undefined,
+): FeedCursor {
+  const remaining = new Set(next.pushed ?? []);
+  const consumed = new Set((base?.pushed ?? []).filter((id) => !remaining.has(id)));
+  const pushed = [...new Set([...(next.pushed ?? []), ...(stored?.pushed ?? [])])]
+    .filter((id) => !consumed.has(id))
+    .slice(-PUSHED_LIMIT);
+  const added = stored?.missedSince !== base?.missedSince ? stored?.missedSince : undefined;
+  const missedSince = earliest(next.missedSince, added);
+  const merged: FeedCursor = { ...next };
+  delete merged.pushed;
+  delete merged.missedSince;
+  if (pushed.length > 0) merged.pushed = pushed;
+  if (missedSince) merged.missedSince = missedSince;
+  return merged;
+}
+
+async function storedCursor(
+  tx: Executor,
   triggerId: string,
-  token: string,
-  cursor: FeedCursor,
-): Promise<boolean> {
-  const owned = await db
-    .select({ id: workflowTrigger.id })
-    .from(workflowTrigger)
-    .where(and(eq(workflowTrigger.id, triggerId), eq(workflowTrigger.claimToken, token)))
+  scope: string,
+): Promise<FeedCursor | undefined> {
+  const [row] = await tx
+    .select({ cursor: workflowCursor.cursor })
+    .from(workflowCursor)
+    .where(and(eq(workflowCursor.triggerId, triggerId), eq(workflowCursor.scope, scope)))
     .limit(1);
-  if (owned.length === 0) return false;
-  const now = new Date();
-  await db
+  return row?.cursor;
+}
+
+async function writeCursor(
+  tx: Executor,
+  triggerId: string,
+  cursor: FeedCursor,
+  now: Date,
+): Promise<void> {
+  await tx
     .insert(workflowCursor)
     .values({ id: crypto.randomUUID(), triggerId, scope: cursor.scope, cursor, updatedAt: now })
     .onConflictDoUpdate({
       target: [workflowCursor.triggerId, workflowCursor.scope],
       set: { cursor, updatedAt: now },
     });
-  return true;
+}
+
+export async function putCursor(
+  triggerId: string,
+  token: string,
+  cursor: FeedCursor,
+  base?: FeedCursor,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const owned = await tx
+      .select({ id: workflowTrigger.id })
+      .from(workflowTrigger)
+      .where(and(eq(workflowTrigger.id, triggerId), eq(workflowTrigger.claimToken, token)))
+      .limit(1);
+    if (owned.length === 0) return false;
+    const stored = await storedCursor(tx, triggerId, cursor.scope);
+    await writeCursor(tx, triggerId, mergePushState(cursor, base, stored), new Date());
+    return true;
+  });
+}
+
+export async function pushToCursor(
+  triggerId: string,
+  scope: string,
+  push: { id?: string; missedSince?: string },
+): Promise<void> {
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const stored = await storedCursor(tx, triggerId, scope);
+    const cursor: FeedCursor = stored ?? {
+      scope,
+      seen: [],
+      scans: 0,
+      baselined: false,
+      updatedAt: now.toISOString(),
+    };
+    const queued = push.id
+      ? [...(cursor.pushed ?? []).filter((id) => id !== push.id), push.id]
+      : (cursor.pushed ?? []);
+    const pushed = queued.slice(-PUSHED_LIMIT);
+    const overflow = queued.length > PUSHED_LIMIT ? cursor.updatedAt : undefined;
+    const missedSince = earliest(cursor.missedSince, push.missedSince, overflow);
+    await writeCursor(
+      tx,
+      triggerId,
+      {
+        ...cursor,
+        ...(pushed && pushed.length > 0 ? { pushed } : {}),
+        ...(missedSince ? { missedSince } : {}),
+      },
+      now,
+    );
+  });
 }
 
 export interface OpenEvent {
@@ -2299,6 +2385,57 @@ export async function touchEndpoint(
 
 export async function deleteEndpoint(id: string): Promise<void> {
   await db.delete(workflowEndpoint).where(eq(workflowEndpoint.id, id));
+}
+
+export async function gatewayEndpointOf(triggerId: string): Promise<EndpointRow | null> {
+  const [row] = await db
+    .select()
+    .from(workflowEndpoint)
+    .where(and(eq(workflowEndpoint.triggerId, triggerId), eq(workflowEndpoint.kind, "gateway")))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function gatewayEndpoints(
+  resourceIds: string[],
+): Promise<(EndpointRow & { armed: boolean })[]> {
+  if (resourceIds.length === 0) return [];
+  const rows = await db
+    .select({
+      endpoint: workflowEndpoint,
+      armed: workflowTrigger.armed,
+      enabled: workflow.enabled,
+      deletedAt: workflow.deletedAt,
+    })
+    .from(workflowEndpoint)
+    .innerJoin(workflowTrigger, eq(workflowTrigger.id, workflowEndpoint.triggerId))
+    .innerJoin(workflow, eq(workflow.id, workflowEndpoint.workflowId))
+    .where(
+      and(eq(workflowEndpoint.kind, "gateway"), inArray(workflowEndpoint.resourceId, resourceIds)),
+    );
+  return rows.map((row) => ({
+    ...row.endpoint,
+    armed: row.armed && row.enabled && row.deletedAt === null,
+  }));
+}
+
+export async function failedGatewayRegistrations(): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(workflowEndpoint)
+    .innerJoin(workflowTrigger, eq(workflowTrigger.id, workflowEndpoint.triggerId))
+    .innerJoin(workflow, eq(workflow.id, workflowEndpoint.workflowId))
+    .where(
+      and(
+        eq(workflowEndpoint.kind, "gateway"),
+        isNull(workflowEndpoint.externalId),
+        isNotNull(workflowEndpoint.lastError),
+        eq(workflowTrigger.armed, true),
+        eq(workflow.enabled, true),
+        isNull(workflow.deletedAt),
+      ),
+    );
+  return row?.count ?? 0;
 }
 
 export async function strandedEndpoints(limit: number): Promise<EndpointRow[]> {

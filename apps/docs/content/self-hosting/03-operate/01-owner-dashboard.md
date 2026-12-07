@@ -434,7 +434,11 @@ The System page groups cards into **Instance**, **Drivers** and **Providers**:
 - **Drivers:** one card per driver with its state. LLM and phishing detection show **On** or **Off**. Mail shows **Delivering**, **Console only** or **Not delivered**. Cache shows **In process** or **Shared**. The workflow runner shows **Never ticked**, **Failing**, **Delayed**, **Busy** or **Idle**. Database shows the driver.
 - **Providers:** the number of entries for each provider, or **Off**, and how many connections and quarantined connections it has.
 
-Warnings appear above the cards. On a new instance you see: "No provider is configured, so no mailbox, calendar, drive or address book can be connected until one is added under Dashboard → System."
+Warnings appear above the cards:
+
+- On a new instance you see: "No provider is configured, so no mailbox, calendar, drive or address book can be connected until one is added under Dashboard → System."
+- When **Public URL for webhooks and push** does not start with `https://`: "The workflow public URL is not an https:// address, so Microsoft, Google and mail gateway push cannot reach it and their workflow triggers keep checking for changes." See [Webhooks and push](/self-hosting/configure/background-work#webhooks-and-push).
+- When push registration with a mail gateway failed, a warning gives the number of workflow triggers it failed for. See [When push does not start](/self-hosting/configure/background-work#when-push-does-not-start).
 
 Under **System** in the sidebar are these pages:
 

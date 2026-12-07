@@ -46,7 +46,7 @@ async function fillUnstoredSections(
   row: InstanceConfigRow,
 ): Promise<{ row: InstanceConfigRow; filled: InstanceSection[]; warnings: string[] } | null> {
   const filled = unstoredSections(row);
-  if (filled.length === 0) return { row, filled, warnings: [] };
+  if (filled.length === 0 && row.gatewayPushSecret !== null) return { row, filled, warnings: [] };
   const candidate = { ...rowToInstanceConfig(row) };
   for (const section of filled) {
     Object.assign(candidate, { [section]: instanceSeed[section] });
@@ -55,7 +55,7 @@ async function fillUnstoredSections(
     await insertConfigVersion({
       expectedVersion: row.version,
       settings: instanceConfigToRow(candidate),
-      changedKeys: filled,
+      changedKeys: filled.length > 0 ? filled : ["workflowRunner"],
       kind: "seed",
     });
   } catch (err) {

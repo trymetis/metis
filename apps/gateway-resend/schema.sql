@@ -43,3 +43,11 @@ CREATE TABLE IF NOT EXISTS sender_names (
   address TEXT PRIMARY KEY,
   name TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS push_subscription (
+  address TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  failing_since TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);

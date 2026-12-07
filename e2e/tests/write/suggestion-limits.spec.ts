@@ -5,8 +5,8 @@ import { expect, test } from "../fixtures";
 import { workspacePath } from "../harness";
 import { searchDialog, typeQuery, openSearch } from "../search";
 
-const SEARCH_SUGGEST_PER_MINUTE = 240;
-const REFERENCE_SUGGEST_PER_MINUTE = 240;
+const SEARCH_SUGGEST_PER_MINUTE = 120;
+const REFERENCE_SUGGEST_PER_MINUTE = 120;
 const LIMIT_WINDOW_MS = 70_000;
 const EXHAUST_BATCH = 20;
 

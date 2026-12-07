@@ -96,6 +96,9 @@ export interface FeedCursor {
   snapshot?: Record<string, string>;
   pageToken?: string;
   sweepPages?: number;
+  pushed?: string[];
+  missedSince?: string;
+  catchUpToken?: string;
   scans: number;
   baselined: boolean;
   updatedAt: string;

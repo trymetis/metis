@@ -134,6 +134,33 @@ Metis verifies against `GET /v1/health`, checks the Worker's domain against the
 configured one, and rejects an email that doesn't match the token's address —
 all before saving anything.
 
+## Push to Metis
+
+The gateway tells Metis about each new message the moment it is stored (and
+about each Sent copy and each restored message), so Metis no longer lists the
+mailbox on every check for the workflow mail triggers watching it. Nothing needs configuring here: Metis registers its
+own callback for each mailbox that has an armed mail trigger, with that
+mailbox's token (`PUT /v1/push`), and removes it when the last trigger goes
+(`DELETE /v1/push`). `GET /v1/health` answers `push: true`.
+
+- Metis registers only when it has a public URL (its workflow public URL), and
+  the callback must be `https`.
+- Before storing a callback, the gateway sends it a signed challenge and keeps
+  it only if the answer carries the matching signature, so a callback can only
+  be an instance that holds the secret it registered with. Pushes follow no
+  redirects and time out after 5 seconds.
+- Each push carries only the address, folder and message id, signed with the
+  registration's secret; Metis reads the message itself with the mailbox token.
+- A push that fails (Metis down or in maintenance) marks the address. The next
+  push that succeeds tells Metis when the failures began, and Metis lists the
+  mailbox from shortly before that time, so mail that arrived meanwhile still
+  starts its workflows. Mail whose `Date` header is more than 10 minutes
+  before the first push that failed can be missed after an outage.
+- Revoking an address's token also removes its registration.
+- The server entry's optional `pushReregisterSec` makes Metis repeat the
+  registration that often, which restores it if the gateway lost it and picks
+  up the mail that arrived meanwhile.
+
 ## Limits worth knowing
 
 - D1 row cap is 2 MB — bodies are truncated at 1 MB; raw MIME and attachments

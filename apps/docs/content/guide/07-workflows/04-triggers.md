@@ -114,12 +114,12 @@ Once you save the workflow, the trigger shows a web address and a secret that th
 
 Each mail trigger passes on the message as its item.
 
-| Trigger              | Description on screen                                                              | Settings                                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Mail arrives**     | "Starts for each new message in a folder of a mailbox."                            | **Mailbox**, **Folder** (Inbox to start with; also Sent, Drafts, Starred, Trash, Archive or Spam), **Only when** |
-| **Mail is sent**     | "Starts for each new message in a mailbox's Sent folder, whoever sent it."         | **Mailbox**, **Only when**                                                                                       |
-| **Mail is starred**  | "Starts when a message in a mailbox gets a star."                                  | **Mailbox**, **Only when**                                                                                       |
-| **Mail is labelled** | "Starts when a label is put on a message in Metis, by a person, AI or a workflow." | **Mailbox**, **Label**                                                                                           |
+| Trigger              | Description on screen                                                              | Settings                                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mail arrives**     | "Starts for each new message in a folder of a mailbox."                            | **Mailbox**, **Folder** (**Inbox** to start with; also **Sent**, **Drafts**, **Starred**, **Trash**, **Archive** or **Spam**), **Only when** |
+| **Mail is sent**     | "Starts for each new message in a mailbox's Sent folder, whoever sent it."         | **Mailbox**, **Only when**                                                                                                                   |
+| **Mail is starred**  | "Starts when a message in a mailbox gets a star."                                  | **Mailbox**, **Only when**                                                                                                                   |
+| **Mail is labelled** | "Starts when a label is put on a message in Metis, by a person, AI or a workflow." | **Mailbox**, **Label**                                                                                                                       |
 
 The **Mail arrives** card says "Watching" and the mailbox address. It adds the folder when it is not the inbox, and the **Only when** condition when there is one.
 
@@ -208,6 +208,33 @@ Click a watching trigger to see how the watch is going. The Inspector shows one 
 | "Changes are pushed by the provider."   | The provider tells Metis Suite about changes as they happen. |
 | "Checks for changes every few minutes." | Metis Suite looks for changes on its own.                    |
 
-After the first check, the line adds "Last checked" and how long ago that was. If the last check failed, the reason shows below in red.
+After the first check, the line adds "Last checked" and how long ago that was. If the last check failed, the reason shows below in red. On a Cloudflare Email, Resend or Amazon SES mailbox, the red line can also say why push could not be set up (see below).
 
 You cannot use **Run now** with a workflow that only has watching triggers. You can still try it with **Test**, which runs it on one of the newest items. See [Test a workflow](/guide/workflows/test-a-workflow).
+
+### Cloudflare Email, Resend and Amazon SES mailboxes
+
+On these mailboxes, two mail triggers can be pushed, and then their line says "Changes are pushed by the provider." These are:
+
+- **Mail arrives**, with **Folder** set to **Inbox**, **Sent** or **Spam**.
+- **Mail is sent**.
+
+The other mail triggers on these mailboxes always check every few minutes: **Mail arrives** on **Drafts**, **Starred**, **Trash** or **Archive**, and **Mail is starred**. **Mail is labelled** works the same on every mailbox.
+
+Whether these two triggers show that line also depends on how your server is set up. If it is not set up for it, the line says "Checks for changes every few minutes." and the trigger still works.
+
+If your server tried to set up push and it did not work, the reason shows under that line in red: "Push registration failed, so this trigger checks for changes and tries again within an hour: " followed by the reason. The trigger keeps checking for changes every few minutes in the meantime.
+
+- **"The gateway refused the mailbox token. Reconnect the account with a current token."** Ask your server operator for a new mailbox token, then connect the account again with it. See [Fill in the login form](/guide/workspaces/connect-an-account#fill-in-the-login-form).
+- **Any other reason:** tell your administrator. They need to fix it.
+
+When a later try works, the red line goes away and the line changes to "Changes are pushed by the provider." The mail that arrived since the last check then starts runs.
+
+If the line says "Changes are pushed by the provider." but new mail does not start runs, tell your administrator.
+
+Either way, a run starts shortly after the mail arrives, not at the same moment.
+
+Keep in mind:
+
+- **Some old mail can be missed after your server could not be reached.** This can happen when mail arrives while your server cannot be reached, for example during maintenance. A message whose sent date is more than 10 minutes earlier than the first message that arrived during that time may not start runs. The sent date is the date the sender's mail program put on the message.
+- **Push only starts workflows.** Your mail list still checks for new mail the usual way. See [Check for new mail](/guide/mail/read-your-mail#check-for-new-mail).
