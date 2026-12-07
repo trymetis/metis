@@ -12,23 +12,13 @@ The e2e stack is a seeded environment that two suites drive: Vitest in `api/` fo
 - **Usage coverage:** the recorder only produces rows for the paths that record usage in domain code (the decision classifier, the summary gate, summaries). Chats, smart replies and the LLM classifier record usage in their routes, which the recorder bypasses. Every seeded row carries the recording date.
 - **Second calendar visibility setting:** needs a second calendar connection or a second workspace.
 - **Workspace logo:** needs an image file.
-- **Seven audit events:** `account.deleted`, `two_factor.disabled`, `authenticator.removed`, `mcp_client.approved`, `mcp_client.enabled`, `connection.deleted` and `resource.deleted` (`src/types/audit.ts` → `AUDIT_ACTIONS`) are never checked by name; the other 16 are, in `api/rpc/audit.test.ts`, `api/mcp/tools.test.ts`, `api/system/sign-in-alerts.test.ts`, `tests/write/members.spec.ts`, `tests/write/passkeys.spec.ts` and `tests/write/updates.spec.ts`. Retention pruning (`pruneAuditEvents`, the `system:audit-prune` workflow) is not run either; only `retentionDays` is read.
-- **Mail cache prune:** `system:mail-cache-prune` (`pruneCachedBodies`) is not run; seeded messages are fetched within the retention period, so no body is old enough to clear.
-- **Sender check results:** no seeded message carries an `Authentication-Results` header, so View original's PASS and FAIL rows and its "as reported by" note are never shown; every row reads **Not reported**. Adding the header to an existing anchor message changes no recorded model request (the classifier sends from, subject and snippet; summaries send only automation headers) and no screenshot.
-- **An empty message body on the print page:** the only seeded message with no body (`min-headers-only`, edge seed) has no subject either, so no test can find it by search, and the print page's "No content" is never shown.
-- **format=flowed plain text:** no seeded message is `format=flowed`, so the IMAP adapter's joining of soft line breaks (with and without `delsp=yes`) is never exercised. A new edge message would be classified, and adding edge mail changed recorded chat requests too, so it costs a `generate:record` run.
-- **One-click and `mailto` unsubscribes:** the seeded Kestrel Supply Co. newsletters offer both, but nothing performs them; the `unsubscribe` case appends its own link-only message over IMAP and removes it.
+- **Audit retention pruning:** `pruneAuditEvents` (the `system:audit-prune` workflow) never removes an event, because every seeded and recorded event is newer than the retention period.
+- **Mail cache prune:** `pruneCachedBodies` (`system:mail-cache-prune`) never clears a body, because every seeded message is fetched within the retention period.
+- **A successful one-click unsubscribe:** the app posts one-click unsubscribes only to public addresses (`safeRequest`), and the stack has none.
 
 ## 2. Small infrastructure
 
-- **Passkey flows beyond the first setup:** `tests/write/passkeys.spec.ts` drives one throwaway account with a Chrome virtual authenticator: passkey-first setup, a passkey sign-in, confirming **Confirm password change** with the passkey, setting up an authenticator app with the account password, and removing it with an authenticator code. Not covered:
-  - adding a passkey from the **Passkeys** card on an account that already has two-factor on, and an account with more than one passkey;
-  - renaming a passkey;
-  - switching **Ask me first with** (the spec only reads that it shows **Passkey**);
-  - confirming with a passkey anywhere else: dashboard and workspace dialogs, delete account, turning two-factor off (the spec confirms that with an authenticator code), the OAuth consent page;
-  - a passkey after a magic-link sign-in;
-  - a used backup code being cleared from the field after an error, in any dialog;
-  - passkeys inside the desktop and mobile shells' windows.
+- **Passkeys in the desktop and mobile shells' windows.**
 - **Passkeys in the API suite:** a passkey assertion needs a software authenticator over plain HTTP, so `api/system/two-factor-methods.test.ts` checks only the methods list, the confirmation gates and the creation options, never a passkey being used.
 - **More recordings:** summaries past the first page of the inbox and of each folder (the recorder summarizes the first 100 messages of each).
 - **A public app URL:** the stack serves the app at `http://localhost:3000` (`BETTER_AUTH_URL`), which the host-run suites, desktop tests and screenshot scripts reach directly, so the dashboard's Public URL, Secure cookies "No", webhook addresses, OAuth redirect URIs and the `noreply@localhost` default senders show `localhost` in screenshots. A real hostname such as `https://demo.trymetis.email` needs TLS on the proxy and an `/etc/hosts` entry on every machine and in CI.
@@ -40,11 +30,9 @@ The e2e stack is a seeded environment that two suites drive: Vitest in `api/` fo
   - hostile or oversized JSON-LD and broken charsets reaching the classifier and the summarizer.
 - **PUT-only S3 bucket:** a second bucket with a different CORS rule and its server entry.
 - **Video and HEIC previews:** committed binaries or an encoder.
-- **System mail flows beyond invites and sign-in alerts:** the mailer chain sends workspace invites under each driver and sign-in alerts under `console`; magic links, password resets and verification mail under `smtp` would read the same `system` mailbox.
+- **Password resets, verification mail and sign-in links under `smtp`:** they need an account at the `system` mailbox's domain.
 - **A signature in an Outlook or Zoho draft:** the stack has only IMAP and gateway mailboxes, which store a draft's HTML as sent, so a provider that rewrites draft HTML and drops the signature marker on save is never exercised; `tests/write/signatures.spec.ts` checks the reopened IMAP draft only.
-- **Gateway push beyond a working registration:** `api/gateway/push.test.ts` covers the gateways refusing bad registrations and pushed mail starting runs on all three gateways. Not covered:
-  - the red reason line on a trigger whose registration failed, and the System overview count of failing triggers; both need a registration that fails on demand, such as an `http://` public URL or a gateway that cannot reach the app;
-  - the warning for a public URL that is not `https://`, on save and on the System overview;
+- **Gateway push:**
   - a **Repeat push registration (seconds)** value set after a mailbox is registered reaching that mailbox at the next tick;
   - a gateway release without push showing no reason and no warning, which needs a gateway image built from before push.
 - **A failed scheduled send:** every send reaches Postfix, so `retryScheduled` is covered only for a send with no run yet; resuming a failed send needs an SMTP that refuses on demand.
@@ -53,7 +41,7 @@ The e2e stack is a seeded environment that two suites drive: Vitest in `api/` fo
 
 - **Summaries with the gate off:** the stack runs with `METIS_DECISION_SUMMARY_GATE=true`. Recording them is one more scenario in `apps/web/scripts/e2e/record/catalog.ts` with `env: { METIS_DECISION_SUMMARY_GATE: "false" }`, but replaying them needs a fixture variant (below).
 - **Phishing detection:** the backend lives in another repository and has no image here, so `analyzePhishing` is the one MCP tool without a case (`UNCOVERED` in `api/mcp/tools.test.ts`).
-- **The `metis` CLI and a real install:** the CLI suite in `e2e-cli/` covers them ([e2e-cli.md](../agent-docs/e2e-cli.md)), except `metis logs`, `add` and `remove` of `sqld`, `add redis` and a `remove redis` that succeeds and a failing undo's "needs attention".
+- **The `metis` CLI and a real install:** the CLI suite in `e2e-cli/` covers them ([e2e-cli.md](../agent-docs/e2e-cli.md)), except `add` and `remove` of `sqld`, `add redis` and a `remove redis` that succeeds and a failing undo's "needs attention".
 - **Fixture variants:** structured outputs off, summary vision on, and the `openai` decision driver each need their own fixture and recordings.
 - **Resetting an OAuth section to the environment:** the stack configures no Google, Microsoft or Zoho client, so a reset that would remove an OAuth provider with connections (`inUse` with no server) is never exercised; `api/system/reset.test.ts` covers the server-list case.
 - **Real providers:** Gmail, Microsoft and Zoho mail; Google, Microsoft and Zoho calendars; Google Drive and OneDrive. This includes workspace search's Gmail, KQL and Zoho dialects and Google Drive's `q`; the stack reaches only the IMAP and gateway dialects and the text-only drives and calendars.

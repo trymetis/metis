@@ -198,6 +198,17 @@ export default function mcpSpecs() {
       expect((await callStatus(tokens.access_token)).status).toBe(200);
     });
 
+    await test.step("approving the client and re-enabling it are recorded", async () => {
+      const { events } = await rpc<{
+        events: { action: string; detail: Record<string, unknown> }[];
+      }>("audit.mine");
+      for (const action of ["mcp_client.approved", "mcp_client.enabled"]) {
+        expect(events).toContainEqual(
+          expect.objectContaining({ action, detail: expect.objectContaining({ clientId }) }),
+        );
+      }
+    });
+
     await test.step("revoking its grants makes a refresh fail and the issued token a 401", async () => {
       await rpc("mcp.revokeGrants", { clientId });
       await expect(refresh(clientId, tokens.refresh_token ?? "")).rejects.toThrow();

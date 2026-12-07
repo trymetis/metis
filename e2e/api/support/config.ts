@@ -41,6 +41,7 @@ export interface Saved {
   saved: boolean;
   version: number;
   check: { results: CheckResult[] } | null;
+  warnings: string[];
 }
 
 export function sectionForm(rpc: Rpc, section: string): Promise<ConfigForm> {

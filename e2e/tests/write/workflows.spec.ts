@@ -1,4 +1,8 @@
-import { expect, test, uniqueName } from "../fixtures";
+import { env } from "@metis/e2e/lib/env";
+import { z } from "zod";
+
+import { withTotp } from "../../clients/totp";
+import { expect, type Rpc, test, uniqueName } from "../fixtures";
 import { workspacePath } from "../harness";
 import {
   labelMap,
@@ -9,6 +13,38 @@ import {
   workflowNamed,
   workspace,
 } from "../workflow";
+
+const GATEWAY_SERVER = "Fernhill Inbound";
+const REGISTRATION_REASON =
+  "Push registration failed, so this trigger checks for changes and tries again within an hour: The gateway accepts only a public URL that starts with https:// and has no username, password or # part.";
+
+async function setPublicUrl(rpc: Rpc, publicUrl: string): Promise<void> {
+  await withTotp(async (code) => {
+    const form = await rpc<{ version: number; values: Record<string, unknown> }>(
+      "dashboard.system.form",
+      { section: "workflowRunner" },
+    );
+    await rpc("dashboard.system.update", {
+      expectedVersion: form.version,
+      sections: [
+        { section: "workflowRunner", values: { ...form.values, publicUrl }, entries: null },
+      ],
+      code,
+      force: true,
+    });
+  });
+}
+
+async function gatewayTokens(init: { method: "POST" | "DELETE"; address: string }) {
+  return fetch(`${env.gateway.url}/v1/tokens`, {
+    method: init.method,
+    headers: {
+      authorization: `Bearer ${env.gateway.adminToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ address: init.address }),
+  });
+}
 
 export default function workflowSpecs() {
   test("create a workflow from a template, save it, turn it on from the list and delete it", async ({
@@ -292,6 +328,103 @@ export default function workflowSpecs() {
       expect(write?.items[0]?.resolvable).toBe(false);
     } finally {
       await rpc("workflows.delete", { ...workspace(account), id: workflow.id });
+    }
+  });
+
+  test("a gateway trigger whose push registration failed shows the reason in red in the editor", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const address = `push-editor-${Date.now().toString(36)}@${env.gateway.domain}`;
+    const minted = await gatewayTokens({ method: "POST", address });
+    expect(minted.status, await minted.clone().text()).toBe(200);
+    const { token } = z.object({ token: z.string() }).parse(await minted.json());
+    let workflowId: string | null = null;
+    try {
+      await setPublicUrl(rpc, env.publicUrl.replace("https://", "http://"));
+      const connected = await rpc<{ slug: string | null }>("connections.createCredential", {
+        email: address,
+        credentials: { provider: "cloudflare", server: GATEWAY_SERVER, token },
+        attachToWorkspaceSlug: account.workspaceSlug,
+      });
+      const { directory } = await rpc<{
+        directory: { mailboxes: { id: string; slug: string }[] };
+      }>("workflows.list", workspace(account));
+      const mailboxId = directory.mailboxes.find((m) => m.slug === connected.slug)?.id;
+      expect(mailboxId, "the connected mailbox in the workflow directory").toBeTruthy();
+
+      const { workflow } = await rpc<{ workflow: { id: string } }>("workflows.create", {
+        ...workspace(account),
+        workflow: {
+          name: uniqueName(testInfo),
+          enabled: true,
+          graph: {
+            version: 2,
+            nodes: [
+              {
+                id: "arrives",
+                step: "trigger.mail.received",
+                position: { x: 0, y: 0 },
+                params: {
+                  mailbox: { kind: "literal", value: mailboxId },
+                  folder: { kind: "literal", value: "inbox" },
+                },
+              },
+              {
+                id: "seen",
+                step: "logic.set",
+                position: { x: 352, y: 0 },
+                params: {
+                  fields: {
+                    kind: "literal",
+                    value: [{ name: "event", value: { kind: "expr", cel: "item" } }],
+                  },
+                },
+              },
+            ],
+            edges: [
+              { id: "arrives:out->seen", source: "arrives", target: "seen", sourceHandle: "out" },
+            ],
+            settings: {},
+          },
+        },
+      });
+      workflowId = workflow.id;
+
+      await expect
+        .poll(
+          async () => {
+            const { workflows } = await rpc<{
+              workflows: { id: string; sources: { error: string | null }[] }[];
+            }>("workflows.list", workspace(account));
+            return workflows.find((w) => w.id === workflow.id)?.sources[0]?.error ?? null;
+          },
+          { timeout: 3 * 60_000, intervals: [3_000] },
+        )
+        .toBe(REGISTRATION_REASON);
+
+      await page.goto(workspacePath(account, `/workflow/${workflow.id}`));
+      await page
+        .getByRole("application")
+        .getByRole("group", { name: "Mail arrives", exact: true })
+        .click();
+      const trigger = page
+        .getByRole("region", { name: "Inspector" })
+        .getByRole("region", { name: "Trigger" });
+      await expect(trigger).toContainText("Checks for changes every few minutes.");
+      const reason = trigger.getByText(REGISTRATION_REASON, { exact: true });
+      await expect(reason).toBeVisible();
+      await expect(reason).toHaveClass(/\btext-destructive-text\b/);
+    } finally {
+      if (workflowId) await rpc("workflows.delete", { ...workspace(account), id: workflowId });
+      const { mailboxes } = await rpc<{ mailboxes: { mailboxId: string; email: string }[] }>(
+        "mailboxes.list",
+      );
+      const mailbox = mailboxes.find((m) => m.email === address);
+      if (mailbox) await rpc("mailboxes.delete", { mailboxId: mailbox.mailboxId });
+      await gatewayTokens({ method: "DELETE", address });
+      await setPublicUrl(rpc, "");
     }
   });
 }

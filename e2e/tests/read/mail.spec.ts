@@ -165,6 +165,42 @@ test("View original shows the summary and the raw source, and downloads and copi
   await tab.close();
 });
 
+test("View original shows the sender checks the receiving server reported, and who reported them", async ({
+  page,
+  account,
+}) => {
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await openMail(page, SUBJECTS.shipment);
+  const tab = await openFromToolbar(page, "View original");
+  const summary = tab.getByLabel("Message summary");
+  const checks = ["SPF", "DKIM", "DMARC"];
+  await expect(summary.getByRole("term")).toHaveText([
+    "Message ID",
+    "Date",
+    "From",
+    "To",
+    "Subject",
+    ...checks,
+  ]);
+  const values = summary.getByRole("definition");
+  await expect(values.nth(4)).toHaveText(SUBJECTS.shipment);
+  await expect(values.nth(5)).toHaveText("PASS");
+  await expect(values.nth(6)).toHaveText("FAIL");
+  await expect(values.nth(7)).toHaveText("PASS");
+  await expect(values.nth(5)).toHaveClass(/\bpass\b/);
+  await expect(values.nth(6)).toHaveClass(/\bfail\b/);
+  await expect(
+    tab.getByText("Authentication results as reported by mx.demo.trymetis.email.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect((await tab.getByLabel("Raw message").textContent()) ?? "").toContain(
+    "Authentication-Results: mx.demo.trymetis.email; spf=pass",
+  );
+  await tab.close();
+});
+
 test("View original answers a link without a message or for another mailbox with an error page", async ({
   page,
   account,

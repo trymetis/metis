@@ -30,6 +30,17 @@ export default function statusTests() {
     expect(output(run)).toContain(r.cli);
   });
 
+  test("metis logs prints the tail of a component's container logs and refuses an unknown component", async () => {
+    const run = await metis("cli-host", ["logs", "app", "--tail", "5"]);
+    expect(run.code, output(run)).toBe(0);
+    const lines = run.stdout.split("\n").filter((line) => line.trim() !== "");
+    expect(lines.length, output(run)).toBeGreaterThan(0);
+    expect(lines.length, output(run)).toBeLessThanOrEqual(5);
+
+    const unknown = await metis("cli-host", ["logs", "not-a-component"]);
+    expect(unknown.code, output(unknown)).not.toBe(0);
+  });
+
   test("a second setup on the same server is refused", async () => {
     const run = await metis("cli-host", ["setup", "--yes", "--owner-email", "owner@example.com"]);
     expect(run.code).not.toBe(0);

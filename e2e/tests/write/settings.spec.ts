@@ -348,6 +348,17 @@ export default function settingsSpecs() {
         name: `Delete calendar for ${account.email}`,
       }),
     ).toBeVisible();
+
+    const { events } = await rpc<{
+      events: { action: string; resourceKind: string | null; targetLabel: string | null }[];
+    }>("audit.mine", { action: "resource.deleted" });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        action: "resource.deleted",
+        resourceKind: "calendar",
+        targetLabel: email,
+      }),
+    );
   });
 
   test("a member changes their password, loses access when they disable 2FA, re-enrolls and deletes their account", async ({
@@ -428,6 +439,14 @@ export default function settingsSpecs() {
       await expect(signInForm.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
       await expect(gonePage).toHaveURL(`${APP}/`);
       await gone.close();
+
+      const { events } = await rpc<{ events: { action: string; actorEmail: string }[] }>(
+        "dashboard.audit",
+        { q: user.email },
+      );
+      for (const action of ["two_factor.disabled", "account.deleted"]) {
+        expect(events).toContainEqual(expect.objectContaining({ action, actorEmail: user.email }));
+      }
     } finally {
       await second.context.close();
     }

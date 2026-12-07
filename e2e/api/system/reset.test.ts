@@ -142,6 +142,22 @@ test("resetting a server list that would quarantine a connection is refused unle
     expect(names(await sectionForm(rpc, "imapServers"))).not.toContain(name);
     const { connectionIds } = await cy<{ connectionIds: string[] }>("connections.unavailable");
     expect(connectionIds).toContain(connectionId);
+
+    await cy("connections.delete", { connectionId });
+    const deleted = connectionId;
+    connectionId = undefined;
+    const after = await cy<{ connectionIds: string[] }>("connections.unavailable");
+    expect(after.connectionIds).not.toContain(deleted);
+    const { events } = await cy<{
+      events: { action: string; targetLabel: string | null; detail: Record<string, unknown> }[];
+    }>("audit.mine", { action: "connection.deleted" });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        action: "connection.deleted",
+        targetLabel: member.email,
+        detail: { provider: "imap" },
+      }),
+    );
   } finally {
     if (cy && connectionId) await cy("connections.delete", { connectionId });
     if (names(await sectionForm(rpc, "imapServers")).includes(name)) {

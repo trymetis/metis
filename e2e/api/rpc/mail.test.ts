@@ -1,8 +1,10 @@
 import { env } from "@metis/e2e/lib/env";
-import { beforeAll, describe, expect, test } from "vitest";
+import { appendFixture, deleteFixture, type FixtureMail } from "@metis/e2e/lib/fixture-mail";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { APP } from "../../clients/harness";
 import type { Rpc } from "../../clients/rpc";
+import { until } from "../support/poll";
 import { ana, mailboxScope } from "../support/session";
 
 interface Listed {
@@ -256,6 +258,16 @@ describe.skipIf(!env.edge)("malformed and oversized mail", () => {
     });
   });
 
+  test("Print shows No content for a message with headers only", async () => {
+    const empty = everyEdge.find((e) => e.from === "a@edge.test");
+    expect(empty, "the headers-only edge message").toBeDefined();
+    const printed = await mailPage("print", { id: empty?.id ?? "" });
+    expect(printed.status).toBe(200);
+    const html = await printed.text();
+    expect(html).toContain('<div class="print-body"><em>No content</em></div>');
+    expect(html).toContain("(no subject)");
+  });
+
   test("the raw source of malformed messages is returned as stored", async () => {
     for (const subject of ["garbage headers", "enc-invalid-utf8", "mime-missing-terminator"]) {
       const { raw } = await rpc<{ raw: string }>("mail.messages.getRaw", {
@@ -264,5 +276,79 @@ describe.skipIf(!env.edge)("malformed and oversized mail", () => {
       });
       expect(raw, subject).toContain(subject);
     }
+  });
+});
+
+describe("format=flowed plain text", () => {
+  const token = `flowed${Date.now().toString(36)}`;
+  const KICKOFF =
+    "The rebrand starts on \r\nOctober 5, and the moodboard \r\nis due Friday.\r\n\r\nRaj\r\n";
+  const SHIPPED =
+    "Your walnut desk lamp ship \r\nped with Swift \r\npost today.\r\n\r\nBrightloom\r\n";
+  const CASES = [
+    { name: "flowed", contentType: "text/plain; charset=utf-8; format=flowed", body: KICKOFF },
+    {
+      name: "delsp",
+      contentType: "text/plain; charset=utf-8; format=flowed; delsp=yes",
+      body: SHIPPED,
+    },
+    { name: "fixed", contentType: "text/plain; charset=utf-8", body: KICKOFF },
+  ];
+  const appended: FixtureMail[] = [];
+  let rpc: Rpc;
+  let scope: object;
+
+  async function bodyOf(name: string): Promise<string> {
+    const subject = `${token} ${name}`;
+    const { emails } = await until(
+      () => rpc<{ emails: Listed[] }>("mail.messages.search", { ...scope, q: token }),
+      (found) => found.emails.some((e) => e.subject === subject),
+      { timeout: 30_000, what: `the ${name} message in search` },
+    );
+    const id = emails.find((e) => e.subject === subject)?.id;
+    const { bodyText } = await rpc<{ bodyText?: string }>("mail.messages.get", {
+      ...scope,
+      id,
+      folder: "inbox",
+    });
+    return bodyText ?? "";
+  }
+
+  beforeAll(async () => {
+    const session = await ana();
+    rpc = session.rpc;
+    scope = mailboxScope(session.account);
+    for (const c of CASES) {
+      appended.push(
+        await appendFixture(env.imap, {
+          from: "Raj Mehta <raj@demo.trymetis.email>",
+          subject: `${token} ${c.name}`,
+          contentType: c.contentType,
+          body: c.body,
+        }),
+      );
+    }
+  });
+
+  afterAll(async () => {
+    for (const mail of appended) await deleteFixture(env.imap, mail);
+  });
+
+  test("soft line breaks are joined and the hard ones kept", async () => {
+    const text = await bodyOf("flowed");
+    expect(text).toContain("The rebrand starts on October 5, and the moodboard is due Friday.");
+    expect(text).toMatch(/Friday\.\r?\n\r?\nRaj/);
+  });
+
+  test("with delsp=yes the space before each soft break is removed too", async () => {
+    const text = await bodyOf("delsp");
+    expect(text).toContain("Your walnut desk lamp shipped with Swiftpost today.");
+    expect(text).toMatch(/today\.\r?\n\r?\nBrightloom/);
+  });
+
+  test("plain text without format=flowed keeps its line breaks", async () => {
+    const text = await bodyOf("fixed");
+    expect(text).toMatch(/starts on \r?\nOctober 5/);
+    expect(text).not.toContain("starts on October 5");
   });
 });

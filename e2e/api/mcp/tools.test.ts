@@ -1429,13 +1429,27 @@ const ALONE: Case[] = [
     run: async (s, c) => {
       const sender = `${uniqueName()}@list.${OUTSIDE_DOMAIN}`;
       const link = `https://list.${OUTSIDE_DOMAIN}/unsubscribe?u=${encodeURIComponent(sender)}`;
-      const fixture = await appendFixture(env.imap, {
-        from: `Weekly List <${sender}>`,
-        subject: "This week on the list",
-        headers: [["List-Unsubscribe", `<${link}>`]],
-      });
+      const mailer = `${uniqueName()}-mailto@list.${OUTSIDE_DOMAIN}`;
+      const optOut = `${uniqueName()} unsubscribe`;
+      const oneClick = `https://list.unreachable.invalid/one-click?u=${encodeURIComponent(mailer)}`;
+      const mailto = `mailto:optout@${OUTSIDE_DOMAIN}?subject=${encodeURIComponent(optOut)}`;
+      const fixtures = [
+        await appendFixture(env.imap, {
+          from: `Weekly List <${sender}>`,
+          subject: "This week on the list",
+          headers: [["List-Unsubscribe", `<${link}>`]],
+        }),
+        await appendFixture(env.imap, {
+          from: `Daily List <${mailer}>`,
+          subject: "Today on the list",
+          headers: [
+            ["List-Unsubscribe", `<${mailto}>, <${oneClick}>`],
+            ["List-Unsubscribe-Post", "List-Unsubscribe=One-Click"],
+          ],
+        }),
+      ];
       try {
-        const found = await until(
+        const listed = await until(
           async () =>
             (
               await s.ok<{
@@ -1445,11 +1459,14 @@ const ALONE: Case[] = [
                   methods: string[];
                 }[];
               }>("listSubscriptions", box(c))
-            ).senders.find((x) => x.senderEmail === sender),
-          (x) => x !== undefined,
-          { timeout: 30_000, interval: 31_000, what: "the list sender" },
+            ).senders.filter((x) => x.senderEmail === sender || x.senderEmail === mailer),
+          (found) => found.length === 2,
+          { timeout: 30_000, interval: 31_000, what: "both list senders" },
         );
+        const found = listed.find((x) => x.senderEmail === sender);
+        const offering = listed.find((x) => x.senderEmail === mailer);
         expect(found?.methods).toEqual(["link"]);
+        expect(offering?.methods).toEqual(["one_click", "mailto", "link"]);
         const out = await s.ok<{
           results: {
             senderEmail: string;
@@ -1459,13 +1476,21 @@ const ALONE: Case[] = [
           }[];
         }>("unsubscribe", {
           ...box(c),
-          items: [{ senderEmail: sender, messageId: found?.messageId }],
+          items: [
+            { senderEmail: sender, messageId: found?.messageId },
+            { senderEmail: mailer, messageId: offering?.messageId },
+          ],
         });
         expect(out.results).toEqual([
           { senderEmail: sender, status: "manual", method: "link", url: link },
+          { senderEmail: mailer, status: "done", method: "mailto" },
         ]);
+        const sent = await must(s, c, "sent", optOut);
+        await s.ok("deleteEmails", { ...box(c), ids: [sent.id] });
+        const binned = await must(s, c, "trash", optOut);
+        await s.ok("deleteEmails", { ...box(c), ids: [binned.id] });
       } finally {
-        await deleteFixture(env.imap, fixture);
+        for (const fixture of fixtures) await deleteFixture(env.imap, fixture);
       }
     },
   },

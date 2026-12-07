@@ -28,7 +28,13 @@ async function withInbox<T>(login: ImapLogin, run: (client: ImapFlow) => Promise
 
 export async function appendFixture(
   login: ImapLogin,
-  mail: { from: string; subject: string; headers?: [string, string][] },
+  mail: {
+    from: string;
+    subject: string;
+    headers?: [string, string][];
+    contentType?: string;
+    body?: string;
+  },
 ): Promise<FixtureMail> {
   const messageId = `<fixture-${randomUUID()}@demo.trymetis.email>`;
   const raw = [
@@ -39,10 +45,9 @@ export async function appendFixture(
     `Message-ID: ${messageId}`,
     ...(mail.headers ?? []).map(([name, value]) => `${name}: ${value}`),
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
+    `Content-Type: ${mail.contentType ?? "text/plain; charset=utf-8"}`,
     "",
-    "Sent by the e2e suite.",
-    "",
+    mail.body ?? "Sent by the e2e suite.\r\n",
   ].join("\r\n");
   await withInbox(login, (client) => client.append("INBOX", raw, ["\\Seen"], ARRIVAL));
   return { messageId };

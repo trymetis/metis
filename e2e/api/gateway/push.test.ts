@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { Account } from "../../clients/harness";
 import type { Rpc } from "../../clients/rpc";
-import { setSection } from "../support/config";
+import { sectionForm, setSection } from "../support/config";
 import { uniqueName, until } from "../support/poll";
 import { ana, scope } from "../support/session";
 import { at, edge, graphOf, lit, node } from "../support/workflow";
@@ -119,6 +119,25 @@ const sourcesSchema = z.object({
     }),
   ),
 });
+
+const sourceErrorsSchema = z.object({
+  workflows: z.array(
+    z.object({
+      id: z.string(),
+      sources: z.array(z.object({ push: z.boolean(), error: z.string().nullable() })),
+    }),
+  ),
+});
+
+const HTTP_PUBLIC_URL_WARNING =
+  "The workflow public URL is not an https:// address, so Microsoft, Google and mail gateway push cannot reach it and their workflow triggers keep checking for changes.";
+const FAILED_REGISTRATION =
+  /^Push registration with a mail gateway failed for \d+ workflow triggers?\. /;
+
+async function overviewWarnings(rpc: Rpc): Promise<string[]> {
+  return z.object({ warnings: z.array(z.string()) }).parse(await rpc("dashboard.system.overview"))
+    .warnings;
+}
 
 async function sources(rpc: Rpc, account: Account, workflowId: string) {
   const { workflows } = sourcesSchema.parse(await rpc("workflows.list", scope(account)));
@@ -273,4 +292,92 @@ describe("workflow mail triggers on gateway mailboxes start from a push", () => 
       }
     },
   );
+});
+
+describe("a public URL that is not https", () => {
+  afterAll(async () => {
+    const { rpc } = await ana();
+    const { values } = await sectionForm(rpc, "workflowRunner");
+    if (values.publicUrl) await setSection(rpc, "workflowRunner", { publicUrl: "" });
+  });
+
+  test("is warned about on save and on the System overview, and a gateway trigger shows why its push registration failed", async () => {
+    const { rpc, account } = await ana();
+    const gateway = GATEWAYS[0];
+    if (!gateway) throw new Error("no gateway");
+    const address = freshAddress(gateway, "push-http");
+    const token = await mint(gateway, address);
+    let workflowId: string | null = null;
+    try {
+      const saved = await setSection(
+        rpc,
+        "workflowRunner",
+        { publicUrl: env.publicUrl.replace("https://", "http://") },
+        { force: true },
+      );
+      expect(saved.warnings).toContain(HTTP_PUBLIC_URL_WARNING);
+      expect(await overviewWarnings(rpc)).toContain(HTTP_PUBLIC_URL_WARNING);
+
+      const connected = await rpc<{ slug: string | null }>("connections.createCredential", {
+        email: address,
+        credentials: { provider: gateway.provider, server: gateway.server, token },
+        attachToWorkspaceSlug: account.workspaceSlug,
+      });
+      const { directory } = await rpc<{
+        directory: { mailboxes: { id: string; slug: string }[] };
+      }>("workflows.list", scope(account));
+      const mailboxId = directory.mailboxes.find((m) => m.slug === connected.slug)?.id;
+      expect(mailboxId, "the connected mailbox in the workflow directory").toBeTruthy();
+
+      const graph = graphOf(
+        [
+          node("arrives", "trigger.mail.received", at(0), {
+            mailbox: lit(mailboxId),
+            folder: lit("inbox"),
+          }),
+          node("seen", "logic.set", at(1), {
+            fields: lit([{ name: "event", value: { kind: "expr", cel: "item" } }]),
+          }),
+        ],
+        [edge("arrives", "seen")],
+      );
+      const { workflow } = await rpc<{ workflow: { id: string } }>("workflows.create", {
+        ...scope(account),
+        workflow: { name: uniqueName(), enabled: true, graph },
+      });
+      workflowId = workflow.id;
+
+      const [source] = await until(
+        async () => {
+          const { workflows } = sourceErrorsSchema.parse(
+            await rpc("workflows.list", scope(account)),
+          );
+          return workflows.find((w) => w.id === workflow.id)?.sources ?? [];
+        },
+        (list) => list.length === 1 && list[0]?.error !== null && list[0]?.error !== undefined,
+        { timeout: FEED_TIMEOUT, interval: 3_000, what: "the trigger's push registration reason" },
+      );
+      expect(source).toEqual({
+        push: false,
+        error:
+          "Push registration failed, so this trigger checks for changes and tries again within an hour: The gateway accepts only a public URL that starts with https:// and has no username, password or # part.",
+      });
+      expect(await overviewWarnings(rpc)).toContainEqual(
+        expect.stringMatching(FAILED_REGISTRATION),
+      );
+    } finally {
+      if (workflowId) await rpc("workflows.delete", { ...scope(account), id: workflowId });
+      const { mailboxes } = await rpc<{ mailboxes: { mailboxId: string; email: string }[] }>(
+        "mailboxes.list",
+      );
+      const mailbox = mailboxes.find((m) => m.email === address);
+      if (mailbox) await rpc("mailboxes.delete", { mailboxId: mailbox.mailboxId });
+      await revoke(gateway, address);
+    }
+
+    await setSection(rpc, "workflowRunner", { publicUrl: "" });
+    const after = await overviewWarnings(rpc);
+    expect(after).not.toContain(HTTP_PUBLIC_URL_WARNING);
+    expect(after.some((warning) => FAILED_REGISTRATION.test(warning))).toBe(false);
+  });
 });
