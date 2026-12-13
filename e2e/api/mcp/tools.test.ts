@@ -1844,13 +1844,12 @@ async function withContact(
     ...book,
     name,
     emails: [`${name}@demo.trymetis.email`],
-    summary: `Save ${name}`,
   });
   const target = { ...book, bookId: created.bookId, contactId: created.id };
   try {
     await run(target, name);
   } finally {
-    await s.call("deleteContact", { ...ws(c), ...target, summary: `Delete ${name}` });
+    await s.call("deleteContact", { ...ws(c), ...target });
   }
 }
 
@@ -1913,7 +1912,6 @@ const CONTACTS: Case[] = [
             ...ws(c),
             ...target,
             organization: "Harbour Hall Venues",
-            summary: "Set the organization",
           }),
         ).toMatchObject({ id: target.contactId, organization: "Harbour Hall Venues" });
         expect(await s.ok("getContact", { ...ws(c), ...target })).toMatchObject({
@@ -1931,12 +1929,12 @@ const CONTACTS: Case[] = [
         ...ws(c),
         ...book,
         name,
-        summary: `Save ${name}`,
       });
       const target = { ...book, bookId: created.bookId, contactId: created.id };
-      expect(
-        await s.ok("deleteContact", { ...ws(c), ...target, summary: `Delete ${name}` }),
-      ).toEqual({ bookId: created.bookId, contactId: created.id });
+      expect(await s.ok("deleteContact", { ...ws(c), ...target })).toEqual({
+        bookId: created.bookId,
+        contactId: created.id,
+      });
       expect(await s.refused("getContact", { ...ws(c), ...target })).toBeTruthy();
     },
   },

@@ -2,23 +2,24 @@
 
 import { createContext, use } from "react";
 
-import type { ResolvedPolicy } from "@/workspace/policy";
+import type { Platform } from "@/workspace/policy";
 
-const PlatformPolicyContext = createContext<ResolvedPolicy>({
+const PlatformPolicyContext = createContext<Platform>({
   ai: false,
   phishingDetection: false,
+  decisionWorkflowNode: false,
 });
 
 export function PlatformPolicyProvider({
   policy,
   children,
 }: {
-  policy: ResolvedPolicy;
+  policy: Platform;
   children: React.ReactNode;
 }) {
   return <PlatformPolicyContext.Provider value={policy}>{children}</PlatformPolicyContext.Provider>;
 }
 
-export function usePlatformPolicy(): ResolvedPolicy {
+export function usePlatformPolicy(): Platform {
   return use(PlatformPolicyContext);
 }

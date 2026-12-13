@@ -38,11 +38,12 @@ import type {
 } from "@/types/mail";
 import { prepareOutgoing } from "@/workflow/builtins/before-send";
 
-import type { Output } from "./output";
+import type { OrFailure, Output } from "./output";
 import type { AttachmentValue, MailValue, PersonValue, ThreadValue } from "./records";
 import {
   getAttachmentTextOutput,
   getRawEmailOutput,
+  listMailboxesOutput,
   listSignaturesOutput,
   saveSignatureOutput,
   deleteSignatureOutput,
@@ -430,6 +431,17 @@ export async function rawBlob(handle: MailHandle, id: string): Promise<Buffer> {
   return data;
 }
 
+export function listMailboxes(mailboxes: AgentMailbox[]): Output<typeof listMailboxesOutput> {
+  return {
+    count: mailboxes.length,
+    mailboxes: mailboxes.map((m) => ({
+      mailboxId: m.mailboxId,
+      provider: m.provider,
+      email: m.email,
+    })),
+  };
+}
+
 export function senderOf(ctx: WorkspaceCtx, mailbox: AgentMailbox): SenderContext {
   return {
     workspaceId: ctx.workspaceId,
@@ -443,7 +455,7 @@ export async function getAttachmentText(
   mailbox: AgentMailbox,
   id: string,
   attachmentId: string,
-): Promise<Output<typeof getAttachmentTextOutput>> {
+): Promise<OrFailure<typeof getAttachmentTextOutput>> {
   const attachments = await listAttachments(mailbox, id);
   const meta = attachments.find((a) => a.id === attachmentId);
   if (!meta) {
@@ -458,10 +470,7 @@ export async function getAttachmentText(
   const parsable = isParsableAttachment(described);
   if (!parsable && !looksTextual(meta.filename, meta.mimeType)) {
     return {
-      error:
-        "That attachment is not readable as text. PDFs, calendar invites, contact cards, wallet passes, forwarded emails and plain-text files can be read.",
-      filename: meta.filename,
-      mimeType: meta.mimeType,
+      error: `${meta.filename} (${meta.mimeType}) is not readable as text. PDFs, calendar invites, contact cards, wallet passes, forwarded emails and plain-text files can be read.`,
     };
   }
 
@@ -601,7 +610,7 @@ export async function saveSignature(
     defaultNew?: boolean;
     defaultReply?: boolean;
   },
-): Promise<Output<typeof saveSignatureOutput>> {
+): Promise<OrFailure<typeof saveSignatureOutput>> {
   const saved = await saveSignatureFor(ctx, scope, mailbox?.mailboxId ?? null, {
     id: input.signatureId,
     name: input.name,
@@ -619,7 +628,7 @@ export async function deleteSignature(
   scope: MailSignatureScope,
   mailbox: AgentMailbox | null,
   signatureId: string,
-): Promise<Output<typeof deleteSignatureOutput>> {
+): Promise<OrFailure<typeof deleteSignatureOutput>> {
   const deleted = await deleteSignatureFor(ctx, scope, mailbox?.mailboxId ?? null, signatureId);
   if (typeof deleted === "object") return deleted;
   if (!deleted) {
@@ -631,7 +640,7 @@ export async function deleteSignature(
 export async function setMailFooter(
   ctx: WorkspaceCtx,
   footer: { html: string; enabled: boolean },
-): Promise<Output<typeof setMailFooterOutput>> {
+): Promise<OrFailure<typeof setMailFooterOutput>> {
   const saved = await updateMailFooter(ctx, footer, auditedBy(ctx));
   if ("error" in saved) return saved;
   return { updated: true, ...saved };

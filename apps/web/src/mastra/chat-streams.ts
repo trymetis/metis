@@ -20,15 +20,13 @@ import {
   contactsViewScope,
   driveViewScope,
   mailboxLabelDirectory,
+  mailboxScope,
 } from "./chat-context";
 import { mastra } from "./index";
 import { referenceLegend } from "./reference-legend";
 import {
-  calendarRequestContext,
-  contactsRequestContext,
-  driveRequestContext,
-  getWorkspaceCtx,
-  mailboxRequestContext,
+  getAgentScope,
+  panelRequestContext,
   workspaceCtxReferenceScope,
   workspaceRequestContext,
 } from "./runtime-context";
@@ -74,7 +72,7 @@ export async function streamMailboxChat(
   headers: Headers,
   turn: ChatTurn,
 ): Promise<ChatStream | null> {
-  const requestContext = mailboxRequestContext(session, headers);
+  const requestContext = await panelRequestContext({ kind: "mailbox", session }, headers);
   if (!requestContext) return null;
 
   const customLabels = await db
@@ -92,7 +90,10 @@ export async function streamMailboxChat(
     },
     defaultOptions: {
       requestContext,
-      context: [{ role: "system", content: mailboxLabelDirectory(customLabels) }],
+      context: [
+        { role: "system", content: mailboxScope(session) },
+        { role: "system", content: mailboxLabelDirectory(customLabels) },
+      ],
       onFinish: recordChatUsage(session, "mailbox-chat"),
     },
     onError: mapStreamError,
@@ -104,7 +105,7 @@ export async function streamCalendarChat(
   headers: Headers,
   turn: ChatTurn,
 ): Promise<ChatStream | null> {
-  const requestContext = calendarRequestContext(session, headers);
+  const requestContext = await panelRequestContext({ kind: "calendar", session }, headers);
   if (!requestContext) return null;
 
   return handleChatStream({
@@ -129,7 +130,7 @@ export async function streamContactsChat(
   headers: Headers,
   turn: ChatTurn,
 ): Promise<ChatStream | null> {
-  const requestContext = contactsRequestContext(session, headers);
+  const requestContext = await panelRequestContext({ kind: "contacts", session }, headers);
   if (!requestContext) return null;
 
   return handleChatStream({
@@ -154,7 +155,7 @@ export async function streamDriveChat(
   headers: Headers,
   turn: ChatTurn,
 ): Promise<ChatStream | null> {
-  const requestContext = driveRequestContext(session, headers);
+  const requestContext = await panelRequestContext({ kind: "drive", session }, headers);
   if (!requestContext) return null;
 
   return handleChatStream({
@@ -187,7 +188,7 @@ export async function streamWorkspaceChat(
   if (!requestContext) return null;
 
   const legend = await referenceLegend(
-    workspaceCtxReferenceScope(getWorkspaceCtx(requestContext), WORKSPACE_REFERENCE_TYPES),
+    workspaceCtxReferenceScope(getAgentScope(requestContext).ws, WORKSPACE_REFERENCE_TYPES),
     turn.messages,
   );
 

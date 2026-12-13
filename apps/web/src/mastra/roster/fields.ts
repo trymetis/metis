@@ -9,16 +9,32 @@ import {
   MAIL_FOLDERS,
   MAIL_SIGNATURE_SCOPES,
 } from "@/types/mail";
-import { nodeSchema } from "@/workflow/schema";
+import { nodeSchema, workflowDefinitionInputSchema } from "@/workflow/schema";
+
+export const workspaceId = z
+  .string()
+  .describe(
+    "The workspace to act in — a workspaceId from listWorkspaces. Every call runs inside that one workspace",
+  );
+
+export const mailboxId = z.string();
+
+export const driveId = z.string();
+
+export const calendarAccountId = z.string().optional();
+
+export const addressBookId = z
+  .string()
+  .optional()
+  .describe("The address book account from listAddressBooks; optional when there is only one");
+
+export const memberId = z.string();
 
 export const folderEnum = z.enum(MAIL_FOLDERS);
 
-export const mailboxTarget = { mailboxId: z.string() };
-
-export const messageTarget = { mailboxId: z.string(), id: z.string() };
+export const messageTarget = { id: z.string() };
 
 export const listEmailsFields = {
-  ...mailboxTarget,
   folder: folderEnum,
   limit: z.number().min(1).max(50).default(10),
   pageToken: z.string().optional(),
@@ -47,21 +63,18 @@ const signatureScope = z
     "workspace: shared by everyone sending from this workspace (owners and admins only); mailbox: everyone who sends from the mailbox (only the person who connected it); personal: only you, for that mailbox",
   );
 
-const signatureMailbox = z
+export const signatureMailbox = z
   .string()
   .optional()
   .describe("The mailbox the signature belongs to; required for mailbox and personal signatures");
 
-export const signatureListFields = {
-  mailboxId: z
-    .string()
-    .optional()
-    .describe("Also list this mailbox's signatures and your own for it"),
-};
+export const signatureListMailbox = z
+  .string()
+  .optional()
+  .describe("Also list this mailbox's signatures and your own for it");
 
 export const signatureFields = {
   scope: signatureScope,
-  mailboxId: signatureMailbox,
   signatureId: z.string().optional().describe("Edit this signature; leave out to add a new one"),
   name: z.string().trim().min(1).max(SIGNATURE_NAME_MAX),
   html: z
@@ -86,7 +99,6 @@ export const signatureFields = {
 
 export const signatureTarget = {
   scope: signatureScope,
-  mailboxId: signatureMailbox,
   signatureId: z.string(),
 };
 
@@ -100,9 +112,9 @@ export const footerFields = {
   enabled: z.boolean().describe("Whether the footer is added to outgoing mail"),
 };
 
-export const threadTarget = { mailboxId: z.string(), threadId: z.string() };
+export const threadTarget = { threadId: z.string() };
 
-export const draftTarget = { mailboxId: z.string(), draftId: z.string() };
+export const draftTarget = { draftId: z.string() };
 
 export const snoozeFields = {
   ...messageTarget,
@@ -112,14 +124,12 @@ export const snoozeFields = {
 };
 
 export const scheduleFields = {
-  ...mailboxTarget,
   ...draftFields,
   ...signatureField,
   scheduledFor: z.string().describe("Absolute ISO-8601 time to send it; must be in the future"),
 };
 
 export const scheduleTarget = {
-  mailboxId: z.string(),
   scheduleId: z.string().describe("A scheduleId from listScheduled"),
 };
 
@@ -129,12 +139,10 @@ export const attachmentTarget = {
 };
 
 export const subscriptionScanFields = {
-  ...mailboxTarget,
   scanLimit: z.number().int().min(10).max(200).default(100),
 };
 
 export const unsubscribeFields = {
-  ...mailboxTarget,
   items: z
     .array(
       z.object({
@@ -154,13 +162,11 @@ const labelColor = z
   .describe("A palette color name, or any color as #rrggbb");
 
 export const createLabelFields = {
-  ...mailboxTarget,
   name: z.string().trim().min(1).max(40),
   color: labelColor.optional(),
 };
 
 export const labelKeyTarget = {
-  ...mailboxTarget,
   label: z.string().describe("A custom label key from listLabels"),
 };
 
@@ -171,7 +177,6 @@ export const updateLabelFields = {
 };
 
 export const setLabelsFields = {
-  ...mailboxTarget,
   ids: z.array(z.string().min(1)).min(1).max(200),
   label: z.string().min(1),
 };
@@ -185,14 +190,19 @@ export const workflowTarget = {
   workflowId: z.string(),
 };
 
-const BASE_GRAPH_HINT =
+export const workflowDefinition = { workflow: workflowDefinitionInputSchema };
+
+export const GRAPH_HINT =
   "A workflow is a graph { version: 2, nodes, edges, settings }. Call listWorkflowSteps first: it lists every step key, its settings, its outputs and what it passes on. Each node is { id, step, position: { x, y }, params, title?, skip?, onError? }; an id is a letter followed by letters, digits or _. Every setting in params is a binding: { kind: 'literal', value }, { kind: 'template', text } (text with {{ expressions }}), or { kind: 'expr', cel } (a CEL expression). Expressions read trigger (what started the run), item (what the previous step passed on), steps.<nodeId> (the result of an earlier step on the same path), now and run. Start with one or more triggers. Every step takes exactly one incoming edge except logic.merge and logic.join, whose edges each set targetHandle 'in:0', 'in:1', …; other edges omit targetHandle. An edge leaves a step through one of its outputs (sourceHandle, 'out' for most steps; logic.if has 'yes' and 'no'). A step runs once per item: list and search steps and logic.split pass on one item per entry, and logic.aggregate collects items back into one list; flow.loop runs the steps up to its flow.endLoop once per entry of a list, and flow.endLoop collects what reached it back onto the item that was looped over. Waits (flow.delay, flow.waitUntil, flow.waitFor, flow.approval) suspend the run without holding anything. A step that sends, creates or uploads (effect 'dispatch') is never repeated, and when its recipients, attendees or destination come from an AI step, a flow.approval step must come before it. onError 'branch' adds an 'error' output, 'continue' passes the item on. settings may set concurrency (most runs at once), limit ({ mode: 'debounce' | 'throttle', key: a CEL expression over trigger, seconds }) and timezone.";
 
-const DECISION_HINT =
+export const DECISION_HINT =
   "ai.ask asks the decision model questions about each item: params.questions is a literal list of { id ('q1', …), type, instructions } where type 'boolean' is yes/no, 'choice' carries options [{ id ('o1', …), name, description? }] plus other, and 'score' carries levels [{ id ('l0', …), name, description? }] lowest first; params.include lists the item fields sent to the model. Each question is an output 'q:<id>' that connects only to ai.branch steps, which route by the answer through 'yes'/'no'/'unsure', 'opt:<id>'/'other'/'unsure' or 'lvl:<id>'/'unsure'.";
 
-export function graphHint(decisionSteps: boolean): string {
-  return decisionSteps ? `${BASE_GRAPH_HINT} ${DECISION_HINT}` : BASE_GRAPH_HINT;
+export function withGraphHint(text: string) {
+  return (platform: { decisionWorkflowNode: boolean }) =>
+    platform.decisionWorkflowNode
+      ? `${text} ${GRAPH_HINT} ${DECISION_HINT}`
+      : `${text} ${GRAPH_HINT}`;
 }
 
 export const SOURCES_HINT =
@@ -226,20 +236,17 @@ export const RUN_DETAIL_HINT =
 export const listEventsFields = {
   timeMin: z.string().describe("ISO-8601 start of the window"),
   timeMax: z.string().describe("ISO-8601 end of the window"),
-  calendarAccountId: z.string().optional(),
   calendarIds: z.array(z.string()).optional(),
   query: z.string().optional(),
   max: z.number().int().min(1).max(250).optional(),
 };
 
 export const eventTarget = {
-  calendarAccountId: z.string().optional(),
   calendarId: z.string(),
   eventId: z.string(),
 };
 
 export const createEventFields = {
-  calendarAccountId: z.string().optional(),
   calendarId: z.string().optional(),
   title: z.string(),
   description: z.string().optional(),
@@ -269,25 +276,20 @@ export const respondEventFields = {
 };
 
 export const memberMailFields = {
-  memberId: z.string(),
   direction: z.enum(["from", "to", "either"]).default("either"),
   limit: z.number().int().min(1).max(50).default(15),
 };
 
 export const memberEventFields = {
-  memberId: z.string(),
   timeMin: z.string().describe("ISO-8601 start of the window"),
   timeMax: z.string().describe("ISO-8601 end of the window"),
   max: z.number().int().min(1).max(100).default(50),
 };
 
 export const memberFileFields = {
-  memberId: z.string(),
   query: z.string().optional().describe("Search inside the member's drives by name or content"),
   limit: z.number().int().min(1).max(100).default(25),
 };
-
-export const driveTarget = { driveId: z.string() };
 
 export const fileTarget = {
   fileId: z
@@ -321,8 +323,15 @@ export const renameFileFields = {
   name: z.string().min(1).max(255),
 };
 
+export const moveFileFields = {
+  ...fileTarget,
+  parentFolderId: z
+    .string()
+    .optional()
+    .describe("The folder to move it into; omit for the top level"),
+};
+
 export const pinFolderFields = {
-  ...driveTarget,
   folderId: z.string().describe("A folder's fileId from listFolder or searchFiles"),
   label: z
     .string()
@@ -338,13 +347,8 @@ export const pinTarget = {
 };
 
 export const previewDecisionFields = {
-  ...mailboxTarget,
   node: z.object({ params: nodeSchema.shape.params }).describe("An ai.ask step's params"),
   limit: z.number().int().min(1).max(20).default(10),
-};
-
-export const memberTarget = {
-  memberId: z.string().describe("A memberId from listWorkspaceMembers"),
 };
 
 export const inviteTarget = {
@@ -370,26 +374,14 @@ export const createThemeFields = {
   select: z.boolean().default(true).describe("Use the new theme for this workspace right away"),
 };
 
-export const moveFileFields = {
-  ...fileTarget,
-  parentFolderId: z
-    .string()
-    .optional()
-    .describe("The folder to move it into; omit for the top level"),
-};
-
-export const addressBookTarget = {
-  addressBookId: z
-    .string()
-    .optional()
-    .describe("The address book account from listAddressBooks; optional when there is only one"),
+export const bookTarget = {
   bookId: z
     .string()
     .describe("The book inside that account, from listAddressBooks or searchContacts"),
 };
 
 export const contactTarget = {
-  ...addressBookTarget,
+  ...bookTarget,
   contactId: z.string().describe("From searchContacts"),
 };
 
@@ -414,8 +406,22 @@ export const searchContactsFields = {
     .string()
     .optional()
     .describe("Words to match in names, emails, phones and organizations"),
-  addressBookId: z.string().optional().describe("Limit to one address book account"),
   bookId: z.string().optional().describe("Limit to one book of that account"),
   groupId: z.string().optional(),
   limit: z.number().int().min(1).max(200).default(50),
 };
+
+export const ATTENDEES_NOTE = "Its attendees are emailed about it.";
+
+export const REPLY_LABEL = { accepted: "Yes", declined: "No", tentative: "Maybe" } as const;
+
+export const SIGNATURE_OWNER = {
+  workspace: "workspace signature",
+  mailbox: "mailbox signature",
+  personal: "personal signature",
+} as const;
+
+export const INSTANCE_NOTE =
+  "Instance-wide and for the instance owner, admins and observers only: it covers every user and workspace on this Metis Suite server, not one workspace.";
+
+export const CONFIG_NOTE = `${INSTANCE_NOTE} Secrets are reported only as set or not set.`;

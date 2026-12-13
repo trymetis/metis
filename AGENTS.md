@@ -74,7 +74,7 @@
 - **A security-relevant change writes an audit event with `recordAuditEvent` in the function every caller shares; no copy calls the log tamper-proof** ([audit.md](agent-docs/audit.md)).
 - **There is one background runtime, `runWorkflowTick()`**; web requests only queue work, and the database owns all workflow state ([workflow-runtime.md](agent-docs/workflow-runtime.md)).
 - **AI is one concept behind one switch:** LLM and decision-model calls are both gated by the workspace and per-resource AI switches ([ai-agents.md](agent-docs/ai-agents.md)).
-- **Every UI route, agent, MCP and workflow operation lives once in `src/ops/`; tool parity and the read/write partition are compile-checked, and a tool key is never renamed** ([ai-agents.md](agent-docs/ai-agents.md)).
+- **Every UI route, agent, MCP and workflow operation lives once in `src/ops/`; every agent and MCP tool is one `TOOLS` entry and one `RUN` body in `src/mastra/roster/`, which agents get it is its `allowedAgents`, and a tool key is never renamed** ([ai-agents.md](agent-docs/ai-agents.md)).
 
 ## 6. Tests
 
@@ -103,7 +103,7 @@
 | [drive-preview.md](agent-docs/drive-preview.md)       | browser-only file preview and its cache                                                                                                                      |
 | [search.md](agent-docs/search.md)                     | the workspace search dialog, its query language, provider pushdown, result actions, saved searches, members pages                                            |
 | [shortcuts.md](agent-docs/shortcuts.md)               | keyboard chords, app-wide keys, search dialog keys                                                                                                           |
-| [ai-agents.md](agent-docs/ai-agents.md)               | Mastra agents, toolkit, tool parity, workspace scope, references, approvals                                                                                  |
+| [ai-agents.md](agent-docs/ai-agents.md)               | Mastra agents, the tool roster, workspace and panel scope, references, approvals                                                                             |
 | [mcp.md](agent-docs/mcp.md)                           | the MCP server, client registration, auth, consent, call scoping                                                                                             |
 | [workflow-runtime.md](agent-docs/workflow-runtime.md) | `runWorkflowTick()`, the three transports, claims, draining, tick budget, what each driver needs                                                             |
 | [workflow-graph.md](agent-docs/workflow-graph.md)     | workflow tables, graphs and expressions, the step registry, triggers and feeds, inbound, waits, AI steps, built-ins                                          |

@@ -19,12 +19,18 @@ import { z } from "zod";
 import { authClient } from "@/auth/client";
 import { McpPresetIcon } from "@/components/mcp-preset-icon";
 import { McpToolPicker } from "@/components/mcp-tool-picker";
+import { usePlatformPolicy } from "@/components/platform-policy-context";
 import { TwoFactorInput } from "@/components/two-factor-input";
 import { useTwoFactorCode } from "@/hooks/use-two-factor-code";
 import { orpc, rpc } from "@/lib/orpc";
 import { recordOf } from "@/lib/records";
+import {
+  isMcpToolEnabled,
+  MCP_TOOL_KEYS,
+  type McpToolKey,
+  mcpToolsFor,
+} from "@/mastra/roster/keys";
 import { namedPresetLabel } from "@/mcp/presets";
-import { isMcpToolEnabled, MCP_TOOL_KEYS, type McpToolKey, mcpToolsFor } from "@/mcp/tools";
 import type { McpAccess, PublicMcpClient } from "@/server/schema";
 
 import { ConsentToolTable } from "./consent-tool-table";
@@ -93,6 +99,7 @@ export function ConsentInner() {
     rpc.mcp.publicClient.queryOptions({ input: clientId ? { clientId } : skipToken }),
   );
   const accessQuery = useQuery(rpc.mcp.access.queryOptions({ enabled: Boolean(clientId) }));
+  const platform = usePlatformPolicy();
   const client: PublicMcpClient | null = clientQuery.data ?? null;
   const access: McpAccess | null = accessQuery.data ?? null;
   const failed = clientQuery.error ?? accessQuery.error;
@@ -104,7 +111,7 @@ export function ConsentInner() {
   const [error, setError] = useState<string | null>(null);
 
   const isNew = client?.status === "new";
-  const manifest = mcpToolsFor({ instanceRole: access?.instanceRole ?? null });
+  const manifest = mcpToolsFor({ instanceRole: access?.instanceRole ?? null }, platform);
   const enabledTools = manifest.filter((t) => tools[t.key]);
   const workspaces = access?.workspaces ?? [];
   const hiddenIds = client?.status === "connected" ? new Set(client.hiddenWorkspaceIds) : hidden;

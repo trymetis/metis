@@ -6,8 +6,7 @@ import { phishingDetectionEnabled } from "@/services/phishing-detection";
 
 import { workspaceMemory } from "../memory";
 import { chatStopWhen, finalAnswerStep, searchBudget } from "../step-budget";
-import { sortedTools, workspaceToolSearch } from "../tool-search";
-import { workspaceResidentTools } from "../tools/workspace-tools";
+import { sortedTools, workspaceResidentTools, workspaceToolSearch } from "../tool-search";
 
 const workspaceInstructions = (
   workspacePhishingCapability: string,
@@ -53,7 +52,6 @@ WHEN NOTHING IS REFERENCED
 WRITES THE USER APPROVES
 - Deleting mail, sending mail, every workflow write, every calendar write, every drive write and every contact write reaches the user for approval before it runs. Search for the one you need, then call it. Do not ask for permission in prose first — the user answers on the tool call itself, so a prose question only adds a round trip. Searching for a write tool is not asking for permission and changes nothing on its own.
 - The user reads your arguments before approving, so they are the review: exact ids, the right mailbox or calendar, the real subject and recipients.
-- Every one of them takes a summary argument, shown to the user under the approval prompt. Name what will change and where: the mailbox, calendar, drive or address book, the workflow, the recipients. Creating, changing or deleting an event emails its attendees and responding tells the organiser — say so there when attendees are involved.
 - A declined call returns a denial. Say it was declined; do not retry it or route around it with another tool.
 - Nothing is deleted, sent, changed or scheduled until a tool result comes back. Report only what the result says.
 

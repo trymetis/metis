@@ -143,12 +143,8 @@ export class McpSession {
 
   async refused(name: string, args: Record<string, unknown>): Promise<string> {
     const result = await this.call(name, args);
-    if (result.isError) throw new Error(`${name}: ${result.text}`);
-    const error = result.json.error;
-    if (typeof error !== "string") {
-      throw new Error(`${name} should refuse: ${result.text}`);
-    }
-    return error;
+    if (!result.isError) throw new Error(`${name} should refuse: ${result.text}`);
+    return result.text;
   }
 
   async close(): Promise<void> {

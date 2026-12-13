@@ -22,7 +22,7 @@ import type { GraphNode } from "@/workflow/schema";
 import { allSteps, CATEGORY_LABELS, nodeOutputs } from "@/workflow/steps";
 import { typeLabel } from "@/workflow/values";
 
-import { type Output } from "./output";
+import { type Output, type OrFailure } from "./output";
 import {
   applyWorkflowsOutput,
   cancelWorkflowRunOutput,
@@ -162,7 +162,7 @@ export async function listWorkflowRuns(args: {
 export async function getWorkflowRun(args: {
   ctx: WorkspaceCtx;
   runId: string;
-}): Promise<Output<typeof getWorkflowRunOutput>> {
+}): Promise<OrFailure<typeof getWorkflowRunOutput>> {
   const run = await getWorkspaceRun(await workspaceScope(args.ctx), args.runId);
   if (!run) return { error: `No workflow run "${args.runId}" in this workspace` };
   return { run };
@@ -171,7 +171,7 @@ export async function getWorkflowRun(args: {
 export async function cancelWorkflowRun(args: {
   ctx: WorkspaceCtx;
   runId: string;
-}): Promise<Output<typeof cancelWorkflowRunOutput>> {
+}): Promise<OrFailure<typeof cancelWorkflowRunOutput>> {
   const result = await cancelWorkspaceRun(await workspaceScope(args.ctx), args.runId);
   if (!result) {
     return { error: `No workflow run "${args.runId}" in this workspace` };
@@ -182,7 +182,7 @@ export async function cancelWorkflowRun(args: {
 export async function resumeWorkflowRun(args: {
   ctx: WorkspaceCtx;
   runId: string;
-}): Promise<Output<typeof resumeWorkflowRunOutput>> {
+}): Promise<OrFailure<typeof resumeWorkflowRunOutput>> {
   const result = await resumeWorkspaceRun(await workspaceScope(args.ctx), args.runId);
   if (!result) {
     return { error: `No workflow run "${args.runId}" in this workspace` };
@@ -193,7 +193,7 @@ export async function resumeWorkflowRun(args: {
 export async function createWorkflow(args: {
   ctx: WorkspaceCtx;
   workflow: unknown;
-}): Promise<Output<typeof workflowWriteOutput>> {
+}): Promise<OrFailure<typeof workflowWriteOutput>> {
   const created = await createUserWorkflow(
     await workspaceScope(args.ctx),
     args.workflow,
@@ -207,7 +207,7 @@ export async function updateWorkflow(args: {
   ctx: WorkspaceCtx;
   workflowId: string;
   workflow: unknown;
-}): Promise<Output<typeof workflowWriteOutput>> {
+}): Promise<OrFailure<typeof workflowWriteOutput>> {
   const updated = await updateUserWorkflow(
     await workspaceScope(args.ctx),
     args.workflowId,
@@ -222,7 +222,7 @@ export async function toggleWorkflow(args: {
   ctx: WorkspaceCtx;
   workflowId: string;
   enabled: boolean;
-}): Promise<Output<typeof toggleWorkflowOutput>> {
+}): Promise<OrFailure<typeof toggleWorkflowOutput>> {
   const toggled = await toggleUserWorkflow(
     await workspaceScope(args.ctx),
     args.workflowId,
@@ -237,7 +237,7 @@ export async function deleteWorkflow(args: {
   ctx: WorkspaceCtx;
   role: WorkspaceRole | null;
   workflowId: string;
-}): Promise<Output<typeof deleteWorkflowOutput>> {
+}): Promise<OrFailure<typeof deleteWorkflowOutput>> {
   if (args.role !== "owner" && args.role !== "admin") {
     return { error: "Only a workspace owner or admin can delete workflows" };
   }
@@ -256,7 +256,7 @@ export async function applyWorkflows(args: {
   ctx: WorkspaceCtx;
   workflowId: string;
   inputs?: Record<string, unknown>;
-}): Promise<Output<typeof applyWorkflowsOutput>> {
+}): Promise<OrFailure<typeof applyWorkflowsOutput>> {
   const existing = await getWorkspaceWorkflow(await workspaceScope(args.ctx), args.workflowId);
   if (!existing) {
     return { error: `No workflow "${args.workflowId}" in this workspace` };
@@ -279,7 +279,7 @@ export async function previewDecision(args: {
   mailbox: AgentMailbox;
   node: Pick<GraphNode, "params">;
   limit: number;
-}): Promise<Output<typeof previewDecisionOutput>> {
+}): Promise<OrFailure<typeof previewDecisionOutput>> {
   const preview = await previewAsk({
     userId: args.ctx.userId,
     mail: mailScopeFor(args.ctx, args.mailbox),

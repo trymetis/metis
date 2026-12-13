@@ -8,9 +8,8 @@ import { config } from "@/config";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { mcpClient } from "@/db/schema";
+import type { McpCapabilityPrefs } from "@/mastra/roster/keys";
 import type { InstanceRole } from "@/types/instance-role";
-
-import type { McpCapabilityPrefs } from "./tools";
 
 export const MCP_AUDIENCE = new URL("/api/mcp", config.auth.url).toString();
 export const MCP_ISSUER = new URL("/api/auth", config.auth.url).toString();

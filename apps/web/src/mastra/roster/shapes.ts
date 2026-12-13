@@ -5,7 +5,7 @@ import type { ContactListing } from "@/ops/contacts";
 import { type FileListing, FileTextError, listDrives, NOT_PLAIN_TEXT } from "@/ops/drive";
 import { type MailAcross, type MailHandle, type MailListing, messageText } from "@/ops/mail";
 import type { MemberEvents, MemberFiles } from "@/ops/member";
-import type { Output } from "@/ops/output";
+import type { Failure, OrFailure, Output } from "@/ops/output";
 import type {
   AttachmentValue,
   ContactValue,
@@ -229,6 +229,13 @@ export function toDriveSearch(found: {
   };
 }
 
+export function toAcrossSearch(found: {
+  files: FileValue[];
+  errors: DriveSourceError[];
+}): Output<typeof searchFilesOutput> {
+  return { ...toDriveSearch(found), cursor: null };
+}
+
 export function toFileDetail(file: FileValue): Output<typeof getFileOutput> {
   return {
     ...toEntrySummary(file),
@@ -386,13 +393,13 @@ export function signatureKind(signature: boolean | undefined): "new" | null {
 
 export const EVENT_LIMIT = 250;
 
-export function fileTextFailure(err: unknown): { error: string; providerUrl?: string | null } {
+export function fileTextFailure(err: unknown): Failure {
   if (!(err instanceof FileTextError)) throw err;
   const error =
     err.message === NOT_PLAIN_TEXT
       ? `${NOT_PLAIN_TEXT}. Use getFile for its details, or open it at the provider.`
       : err.message;
-  return err.providerUrl === undefined ? { error } : { error, providerUrl: err.providerUrl };
+  return err.providerUrl ? { error: `${error} Provider link: ${err.providerUrl}` } : { error };
 }
 
 const CONTACT_SEARCH_LIMIT = 50;
@@ -422,8 +429,8 @@ export function toMemberFiles(found: MemberFiles): Output<typeof findMemberFiles
 }
 
 export function toMemberEvents(
-  found: MemberEvents | { error: string },
-): Output<typeof findMemberEventsOutput> {
+  found: MemberEvents | Failure,
+): OrFailure<typeof findMemberEventsOutput> {
   if ("error" in found) return found;
   const address = found.member.email.toLowerCase();
   return {

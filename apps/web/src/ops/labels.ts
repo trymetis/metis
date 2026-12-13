@@ -24,7 +24,7 @@ import { BUILT_IN_LABELS } from "@/server/schema";
 import type { LabelColor } from "@/types/mail";
 
 import { type MailListing, mailHandleOf, mailValue } from "./mail";
-import { type Output } from "./output";
+import { type Output, type OrFailure } from "./output";
 import {
   clearLabelOutput,
   createLabelOutput,
@@ -154,7 +154,7 @@ export async function setLabel(args: {
   mailbox: AgentMailbox;
   id: string;
   label: string;
-}): Promise<Output<typeof setLabelOutput>> {
+}): Promise<OrFailure<typeof setLabelOutput>> {
   const labeled = await setMessageLabel(scopeOf(args.userId, args.mailbox), args.id, args.label);
   if ("error" in labeled) return labeled;
   return {
@@ -170,7 +170,7 @@ export async function setLabels(args: {
   mailbox: AgentMailbox;
   ids: string[];
   label: string;
-}): Promise<Output<typeof setLabelsOutput>> {
+}): Promise<OrFailure<typeof setLabelsOutput>> {
   const keys = await mailboxLabelKeys([args.mailbox.mailboxId]);
   if (!keys.has(args.label)) return unknownLabel(args.label, keys);
   const previous = await labelMessages(scopeOf(args.userId, args.mailbox), args.ids, args.label);
@@ -188,7 +188,7 @@ export async function createLabel(args: {
   mailbox: AgentMailbox;
   name: string;
   color?: LabelColor;
-}): Promise<Output<typeof createLabelOutput>> {
+}): Promise<OrFailure<typeof createLabelOutput>> {
   const created = await createCustomLabel(scopeOf(args.userId, args.mailbox), {
     name: args.name,
     color: args.color,
@@ -208,7 +208,7 @@ export async function updateLabel(args: {
   key: string;
   name?: string;
   color?: LabelColor;
-}): Promise<Output<typeof updateLabelOutput>> {
+}): Promise<OrFailure<typeof updateLabelOutput>> {
   const custom = await listCustomLabels(args.mailbox);
   const label = custom.find((l) => l.key === args.key);
   if (!label) {
@@ -236,7 +236,7 @@ export async function updateLabel(args: {
 export async function deleteLabel(
   mailbox: AgentMailbox,
   key: string,
-): Promise<Output<typeof deleteLabelOutput>> {
+): Promise<OrFailure<typeof deleteLabelOutput>> {
   const custom = await listCustomLabels(mailbox);
   const label = custom.find((l) => l.key === key);
   if (!label) {

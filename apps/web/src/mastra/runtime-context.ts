@@ -10,24 +10,11 @@ import {
   resolveConnectionAuth,
   type WorkspaceMailboxRow,
 } from "@/connections";
-import type { MailProvider } from "@/connections/types";
-import type { ResolvedAddressBook } from "@/contacts/aggregate";
 import { type AddressBookSession, workspaceAddressBookAccounts } from "@/contacts/session";
-import {
-  aggregateDriveSurface,
-  type DriveSurface,
-  driveSurfaceFor,
-  type ResolvedDrive,
-} from "@/drive/aggregate";
+import type { ResolvedDrive } from "@/drive/aggregate";
 import { type DriveSession, workspaceDrives } from "@/drive/session";
-import { getMailAdapter, type MailAdapter } from "@/mail/adapter";
-import {
-  getAggregateAdapter,
-  type ResolvedMailbox,
-  resolveScopedMessage,
-  type ScopedMessage,
-  scopedForMailbox,
-} from "@/mail/aggregate";
+import { getMailAdapter } from "@/mail/adapter";
+import { type ResolvedMailbox, scopedForMailbox } from "@/mail/aggregate";
 import type { MailSession } from "@/mail/session";
 import {
   type AgentActor,
@@ -41,189 +28,43 @@ import type { WorkspaceRole } from "@/types/workspace";
 import { getWorkspacePolicy, listWorkspaceMembers } from "@/workspace";
 import { aiEnabled, workspaceAllowsAi } from "@/workspace/policy";
 
-const MAILBOX_CTX = "mailboxCtx";
-const CALENDAR_CTX = "calendarCtx";
-const DRIVE_CTX = "driveCtx";
-const CONTACTS_CTX = "contactsCtx";
-const WORKSPACE_CTX = "workspaceCtx";
+import type { CtxIds } from "./roster/ctx";
 
-class MailboxCtxSlot {
-  readonly ctx: MailboxCtx;
-  constructor(ctx: MailboxCtx) {
-    this.ctx = ctx;
+const AGENT_SCOPE = "agentScope";
+
+export interface AgentScope {
+  ws: WorkspaceCtx;
+  ids: CtxIds;
+}
+
+class AgentScopeSlot {
+  readonly scope: AgentScope;
+  constructor(scope: AgentScope) {
+    this.scope = scope;
   }
 }
 
-class CalendarCtxSlot {
-  readonly ctx: CalendarCtx;
-  constructor(ctx: CalendarCtx) {
-    this.ctx = ctx;
-  }
-}
-
-class DriveCtxSlot {
-  readonly ctx: DriveCtx;
-  constructor(ctx: DriveCtx) {
-    this.ctx = ctx;
-  }
-}
-
-class ContactsCtxSlot {
-  readonly ctx: ContactsCtx;
-  constructor(ctx: ContactsCtx) {
-    this.ctx = ctx;
-  }
-}
-
-export interface ContactsCtx {
-  userId: string;
-  workspaceId: string;
-  workspaceRole: WorkspaceRole;
-  addressBookSlug: string;
-  isAggregate: boolean;
-  accounts: ResolvedAddressBook[];
-  headers: Headers;
-}
-
-export function contactsRequestContext(
-  session: AddressBookSession,
-  headers: Headers,
-): RequestContext | null {
-  const accounts = session.accounts.filter(aiEnabled);
-  if (accounts.length === 0) return null;
+export function agentRequestContext(scope: AgentScope): RequestContext {
   const rc = new RequestContext();
-  rc.set(
-    CONTACTS_CTX,
-    new ContactsCtxSlot({
-      userId: session.userId,
-      workspaceId: session.workspaceId,
-      workspaceRole: session.workspaceRole,
-      addressBookSlug: session.addressBookSlug,
-      isAggregate: session.isAggregate,
-      accounts,
-      headers,
-    }),
-  );
+  rc.set(AGENT_SCOPE, new AgentScopeSlot(scope));
   return rc;
 }
 
-export function getContactsCtx(rc: RequestContext | undefined): ContactsCtx {
-  const slot = rc?.get(CONTACTS_CTX);
-  if (!(slot instanceof ContactsCtxSlot)) {
-    throw new Error("contacts context missing from request context");
-  }
-  return slot.ctx;
+export function findAgentScope(rc: RequestContext | undefined): AgentScope | null {
+  const slot = rc?.get(AGENT_SCOPE);
+  return slot instanceof AgentScopeSlot ? slot.scope : null;
 }
 
-class WorkspaceCtxSlot {
-  readonly ctx: WorkspaceCtx;
-  constructor(ctx: WorkspaceCtx) {
-    this.ctx = ctx;
-  }
+export function getAgentScope(rc: RequestContext | undefined): AgentScope {
+  const scope = findAgentScope(rc);
+  if (!scope) throw new Error("agent scope missing from request context");
+  return scope;
 }
 
-export interface MailboxCtx {
-  userId: string;
-  workspaceId: string;
-  mailboxId: string;
-  linkId: string;
-  provider: MailProvider;
-  email: string;
-  adapter: MailAdapter;
-  scope: (id: string) => ScopedMessage;
-  mailboxes: ResolvedMailbox[];
-  isAggregate: boolean;
-  headers: Headers;
-}
-
-export interface CalendarCtx {
+interface Principal {
   userId: string;
   workspaceId: string;
   workspaceRole: WorkspaceRole;
-  calendarSlug: string;
-  isAggregate: boolean;
-  accounts: ResolvedCalendar[];
-  headers: Headers;
-}
-
-function buildCalendarCtx(session: CalendarSession, headers: Headers): CalendarCtx | null {
-  const accounts = session.accounts.filter(aiEnabled);
-  if (accounts.length === 0) return null;
-
-  return {
-    userId: session.userId,
-    workspaceId: session.workspaceId,
-    workspaceRole: session.workspaceRole,
-    calendarSlug: session.calendarSlug,
-    isAggregate: session.isAggregate,
-    accounts,
-    headers,
-  };
-}
-
-export function calendarRequestContext(
-  session: CalendarSession,
-  headers: Headers,
-): RequestContext | null {
-  const ctx = buildCalendarCtx(session, headers);
-  if (!ctx) return null;
-  const rc = new RequestContext();
-  rc.set(CALENDAR_CTX, new CalendarCtxSlot(ctx));
-  return rc;
-}
-
-export function getCalendarCtx(rc: RequestContext | undefined): CalendarCtx {
-  const slot = rc?.get(CALENDAR_CTX);
-  if (!(slot instanceof CalendarCtxSlot)) {
-    throw new Error("calendar context missing from request context");
-  }
-  return slot.ctx;
-}
-
-export interface DriveCtx {
-  userId: string;
-  workspaceId: string;
-  workspaceRole: WorkspaceRole;
-  driveSlug: string;
-  isAggregate: boolean;
-  drives: ResolvedDrive[];
-  surface: DriveSurface;
-  headers: Headers;
-}
-
-function buildDriveCtx(session: DriveSession, headers: Headers): DriveCtx | null {
-  const drives = session.drives.filter(aiEnabled);
-  if (drives.length === 0) return null;
-
-  return {
-    userId: session.userId,
-    workspaceId: session.workspaceId,
-    workspaceRole: session.workspaceRole,
-    driveSlug: session.driveSlug,
-    isAggregate: session.isAggregate,
-    drives,
-    surface: session.isAggregate ? aggregateDriveSurface(drives) : session.surface,
-    headers,
-  };
-}
-
-export function driveRequestContext(
-  session: DriveSession,
-  headers: Headers,
-): RequestContext | null {
-  const ctx = buildDriveCtx(session, headers);
-  if (!ctx) return null;
-  const rc = new RequestContext();
-  rc.set(DRIVE_CTX, new DriveCtxSlot(ctx));
-  return rc;
-}
-
-export function getDriveCtx(rc: RequestContext | undefined): DriveCtx {
-  const slot = rc?.get(DRIVE_CTX);
-  if (!(slot instanceof DriveCtxSlot)) {
-    throw new Error("drive context missing from request context");
-  }
-  return slot.ctx;
 }
 
 function workspaceMembersLoader(workspaceId: string): () => Promise<WorkspaceMember[]> {
@@ -234,77 +75,64 @@ function workspaceMembersLoader(workspaceId: string): () => Promise<WorkspaceMem
   };
 }
 
-function buildMailboxCtx(session: MailSession, headers: Headers): MailboxCtx | null {
-  const allowed = session.mailboxes.filter(aiEnabled);
-  const primary = allowed[0];
-  if (!primary) return null;
-  const adapter = session.isAggregate ? getAggregateAdapter(allowed) : session.adapter;
-
+function narrowedCtx(
+  principal: Principal,
+  actor: AgentActor,
+  resources: Partial<Pick<WorkspaceCtx, "mailboxes" | "calendars" | "drives" | "addressBooks">>,
+): WorkspaceCtx {
   return {
-    userId: session.userId,
-    workspaceId: session.workspaceId,
-    mailboxId: primary.mailboxId,
-    linkId: primary.linkId,
-    provider: primary.provider,
-    email: session.isAggregate ? "all mailboxes" : primary.mailboxEmail,
-    adapter,
-    scope: (id: string) => resolveScopedMessage(allowed, id, session.isAggregate),
-    mailboxes: allowed,
-    isAggregate: session.isAggregate,
-    headers,
+    userId: principal.userId,
+    workspaceId: principal.workspaceId,
+    workspaceRole: principal.workspaceRole,
+    mailboxes: [],
+    calendars: [],
+    drives: [],
+    addressBooks: [],
+    ...resources,
+    members: workspaceMembersLoader(principal.workspaceId),
+    actor,
   };
 }
 
-export function mailboxRequestContext(
-  session: MailSession,
-  headers: Headers,
-): RequestContext | null {
-  const ctx = buildMailboxCtx(session, headers);
-  if (!ctx) return null;
-  const rc = new RequestContext();
-  rc.set(MAILBOX_CTX, new MailboxCtxSlot(ctx));
-  return rc;
-}
-
-export function getMailboxCtx(rc: RequestContext | undefined): MailboxCtx {
-  const slot = rc?.get(MAILBOX_CTX);
-  if (!(slot instanceof MailboxCtxSlot)) {
-    throw new Error("mailbox context missing from request context");
+async function agentMailboxOf(mailbox: ResolvedMailbox): Promise<AgentMailbox | null> {
+  try {
+    const auth = await mailbox.auth();
+    return {
+      mailboxId: mailbox.mailboxId,
+      linkId: mailbox.linkId,
+      provider: mailbox.provider,
+      email: mailbox.mailboxEmail,
+      adapter: getMailAdapter(mailbox.provider, auth, mailbox.mailboxId),
+      scope: (id: string) => scopedForMailbox(mailbox, id),
+      mailboxes: [mailbox],
+      isAggregate: false,
+    };
+  } catch (err) {
+    console.error("[agent-scope]", err);
+    return null;
   }
-  return slot.ctx;
 }
 
 export async function toAgentMailbox(stored: WorkspaceMailboxRow): Promise<AgentMailbox | null> {
   const auth = await resolveConnectionAuth(stored);
   if (!auth) return null;
-  const provider = stored.provider;
-  const resolved: ResolvedMailbox = {
+  return agentMailboxOf({
     mailboxId: stored.id,
     linkId: stored.linkId,
     mailboxSlug: stored.slug,
     mailboxEmail: stored.email,
-    provider,
+    provider: stored.provider,
     policy: stored.policy,
     auth: async () => auth,
-  };
-  return {
-    mailboxId: stored.id,
-    linkId: stored.linkId,
-    provider,
-    email: stored.email,
-    adapter: getMailAdapter(provider, auth, stored.id),
-    scope: (id: string) => scopedForMailbox(resolved, id),
-    mailboxes: [resolved],
-    isAggregate: false,
-  };
+  });
+}
+
+function present<T>(value: T | null): value is T {
+  return value !== null;
 }
 
 export async function resolveWorkspaceScope(
-  session: {
-    userId: string;
-    workspaceId: string;
-    workspaceRole: WorkspaceRole;
-  },
+  session: Principal,
   actor: AgentActor,
 ): Promise<WorkspaceCtx | null> {
   const policy = await getWorkspacePolicy(session.workspaceId);
@@ -319,45 +147,68 @@ export async function resolveWorkspaceScope(
     workspaceDrives(session.userId, session.workspaceId),
     workspaceAddressBookAccounts(session.workspaceId),
   ]);
-  const resolved = await Promise.all(stored.filter(aiEnabled).map(toAgentMailbox));
-  const mailboxes = resolved.filter((m): m is AgentMailbox => m !== null);
-  return {
-    userId: session.userId,
-    workspaceId: session.workspaceId,
-    workspaceRole: session.workspaceRole,
+  const mailboxes = (await Promise.all(stored.filter(aiEnabled).map(toAgentMailbox))).filter(
+    present,
+  );
+  return narrowedCtx(session, actor, {
     mailboxes,
     calendars: calendars.filter(aiEnabled),
     drives: drives.filter(aiEnabled),
     addressBooks: addressBooks.filter(aiEnabled),
-    members: workspaceMembersLoader(session.workspaceId),
-    actor,
-  };
+  });
 }
 
 export async function workspaceRequestContext(
-  session: {
-    userId: string;
-    workspaceId: string;
-    workspaceRole: WorkspaceRole;
-  },
+  session: Principal,
   headers: Headers,
 ): Promise<RequestContext | null> {
-  const ctx = await resolveWorkspaceScope(session, {
-    kind: "session",
-    headers,
-  });
-  if (!ctx) return null;
-  const rc = new RequestContext();
-  rc.set(WORKSPACE_CTX, new WorkspaceCtxSlot(ctx));
-  return rc;
+  const ws = await resolveWorkspaceScope(session, { kind: "session", headers });
+  if (!ws) return null;
+  return agentRequestContext({ ws, ids: { workspaceId: ws.workspaceId } });
 }
 
-export function getWorkspaceCtx(rc: RequestContext | undefined): WorkspaceCtx {
-  const slot = rc?.get(WORKSPACE_CTX);
-  if (!(slot instanceof WorkspaceCtxSlot)) {
-    throw new Error("workspace context missing from request context");
+export type PanelSession =
+  | { kind: "mailbox"; session: MailSession }
+  | { kind: "calendar"; session: CalendarSession }
+  | { kind: "drive"; session: DriveSession }
+  | { kind: "contacts"; session: AddressBookSession };
+
+function only<T>(isAggregate: boolean, list: T[]): T | undefined {
+  return isAggregate ? undefined : list[0];
+}
+
+export async function panelRequestContext(
+  panel: PanelSession,
+  headers: Headers,
+): Promise<RequestContext | null> {
+  const actor: AgentActor = { kind: "session", headers };
+  const { session } = panel;
+  const ids: CtxIds = { workspaceId: session.workspaceId };
+
+  if (panel.kind === "mailbox") {
+    const mailboxes = (
+      await Promise.all(panel.session.mailboxes.filter(aiEnabled).map(agentMailboxOf))
+    ).filter(present);
+    if (mailboxes.length === 0) return null;
+    ids.mailboxId = only(panel.session.isAggregate, mailboxes)?.mailboxId;
+    return agentRequestContext({ ws: narrowedCtx(session, actor, { mailboxes }), ids });
   }
-  return slot.ctx;
+  if (panel.kind === "calendar") {
+    const calendars = panel.session.accounts.filter(aiEnabled);
+    if (calendars.length === 0) return null;
+    ids.calendarAccountId = only(panel.session.isAggregate, calendars)?.accountId;
+    return agentRequestContext({ ws: narrowedCtx(session, actor, { calendars }), ids });
+  }
+  if (panel.kind === "drive") {
+    const drives = panel.session.drives.filter(aiEnabled);
+    if (drives.length === 0) return null;
+    ids.driveId = only(panel.session.isAggregate, drives)?.driveId;
+    return agentRequestContext({ ws: narrowedCtx(session, actor, { drives }), ids });
+  }
+  const addressBooks = panel.session.accounts.filter(aiEnabled);
+  if (addressBooks.length === 0) return null;
+  ids.addressBookId = only(panel.session.isAggregate, addressBooks)?.accountId;
+  return agentRequestContext({ ws: narrowedCtx(session, actor, { addressBooks }), ids });
 }
 
 export function workspaceCtxReferenceScope(
@@ -379,31 +230,12 @@ export function workspaceCtxReferenceScope(
   };
 }
 
-export function mailboxById(ctx: WorkspaceCtx, mailboxId: string) {
-  return ctx.mailboxes.find((m) => m.mailboxId === mailboxId) ?? null;
-}
-
-export function calendarById(ctx: WorkspaceCtx, accountId: string) {
-  return ctx.calendars.find((c) => c.accountId === accountId) ?? null;
-}
-
-export function addressBookById(ctx: WorkspaceCtx, accountId: string) {
-  return ctx.addressBooks.find((a) => a.accountId === accountId) ?? null;
-}
-
-export function driveById(ctx: WorkspaceCtx, driveId: string) {
-  return ctx.drives.find((d) => d.driveId === driveId) ?? null;
-}
-
 export { actorHeaders, mailScopeFor };
 export type { AgentActor, AgentMailbox, WorkspaceCtx, WorkspaceMember };
 
 export type BackgroundAgent = "mailbox" | "calendar" | "drive" | "workspace";
 
-export interface BackgroundScope {
-  userId: string;
-  workspaceId: string;
-  workspaceRole: WorkspaceRole;
+export interface BackgroundScope extends Principal {
   runId: string | null;
 }
 
@@ -412,46 +244,24 @@ export async function principalRequestContext(
   scope: BackgroundScope,
   resource: { mailboxId?: string; calendar?: ResolvedCalendar; drive?: ResolvedDrive },
 ): Promise<RequestContext | null> {
-  const rc = new RequestContext();
-  const headers = new Headers();
+  const actor: AgentActor = { kind: "workflow", runId: scope.runId };
+  const ids: CtxIds = { workspaceId: scope.workspaceId };
   if (agent === "workspace") {
-    const ctx = await resolveWorkspaceScope(scope, { kind: "workflow", runId: scope.runId });
-    if (!ctx) return null;
-    rc.set(WORKSPACE_CTX, new WorkspaceCtxSlot(ctx));
-    return rc;
+    const ws = await resolveWorkspaceScope(scope, actor);
+    if (!ws) return null;
+    return agentRequestContext({ ws, ids });
   }
   if (agent === "calendar") {
-    if (!resource.calendar?.policy.ai) return null;
-    rc.set(
-      CALENDAR_CTX,
-      new CalendarCtxSlot({
-        userId: scope.userId,
-        workspaceId: scope.workspaceId,
-        workspaceRole: scope.workspaceRole,
-        calendarSlug: resource.calendar.accountSlug,
-        isAggregate: false,
-        accounts: [resource.calendar],
-        headers,
-      }),
-    );
-    return rc;
+    const calendar = resource.calendar;
+    if (!calendar?.policy.ai) return null;
+    ids.calendarAccountId = calendar.accountId;
+    return agentRequestContext({ ws: narrowedCtx(scope, actor, { calendars: [calendar] }), ids });
   }
   if (agent === "drive") {
-    if (!resource.drive?.policy.ai) return null;
-    rc.set(
-      DRIVE_CTX,
-      new DriveCtxSlot({
-        userId: scope.userId,
-        workspaceId: scope.workspaceId,
-        workspaceRole: scope.workspaceRole,
-        driveSlug: resource.drive.driveSlug,
-        isAggregate: false,
-        drives: [resource.drive],
-        surface: driveSurfaceFor(resource.drive),
-        headers,
-      }),
-    );
-    return rc;
+    const drive = resource.drive;
+    if (!drive?.policy.ai) return null;
+    ids.driveId = drive.driveId;
+    return agentRequestContext({ ws: narrowedCtx(scope, actor, { drives: [drive] }), ids });
   }
   const stored = (await listWorkspaceMailboxes(scope.workspaceId)).find(
     (row) => row.id === resource.mailboxId,
@@ -459,21 +269,6 @@ export async function principalRequestContext(
   if (!stored || !aiEnabled(stored)) return null;
   const mailbox = await toAgentMailbox(stored);
   if (!mailbox) return null;
-  rc.set(
-    MAILBOX_CTX,
-    new MailboxCtxSlot({
-      userId: scope.userId,
-      workspaceId: scope.workspaceId,
-      mailboxId: mailbox.mailboxId,
-      linkId: mailbox.linkId,
-      provider: mailbox.provider,
-      email: mailbox.email,
-      adapter: mailbox.adapter,
-      scope: mailbox.scope,
-      mailboxes: mailbox.mailboxes,
-      isAggregate: false,
-      headers,
-    }),
-  );
-  return rc;
+  ids.mailboxId = mailbox.mailboxId;
+  return agentRequestContext({ ws: narrowedCtx(scope, actor, { mailboxes: [mailbox] }), ids });
 }

@@ -1,4 +1,4 @@
-import type { McpToolKey } from "./tools";
+import type { McpToolKey } from "@/mastra/roster/keys";
 
 export const CONSENT_BUCKETS = [
   { key: "mail", label: "Mail" },

@@ -3,8 +3,8 @@ import { Agent } from "@mastra/core/agent";
 
 import { getLlm } from "@/services/llm";
 
+import { agentTools } from "../roster/build";
 import { chatStopWhen, finalAnswerStep } from "../step-budget";
-import { contactsTools } from "../tools/contacts-tools";
 
 const CONTACTS_INSTRUCTIONS = `You are Metis Contacts AI. Your scope is the address book view the user has open: the address books and books listAddressBooks returns. Your tools are contact tools.
 
@@ -13,6 +13,7 @@ TOOLS
 - searchContacts — contacts matching part of a name, email, phone number or organization; without a query it lists contacts
 - getContact — one contact in full
 - createContact, updateContact, deleteContact — writes, all gated below
+- A system message names the address books in view with their addressBookIds. When it says the tools already act on one address book, they take no addressBookId; otherwise pass the address-book-id a contact carries.
 - Never invent an addressBookId, bookId or contactId. Take them from listAddressBooks or searchContacts. When a tool rejects an id it returns the valid ones; read them from the error.
 - Books missing from listAddressBooks are outside this workspace's scope. Do not mention them, read them, or write to them.
 
@@ -23,7 +24,6 @@ TURN CONTEXT
 
 WRITES THE USER APPROVES
 - createContact, updateContact and deleteContact reach the user for approval before they run. Call them directly. Do not ask for permission in prose first — the user answers on the tool call itself.
-- Each takes a summary argument, shown to the user under the approval prompt. Name the contact, the book and exactly what changes.
 - A declined call returns a denial. Say it was declined; do not retry it.
 - Nothing is saved, changed or deleted until a tool result comes back. Report only what the result says.
 
@@ -36,7 +36,7 @@ export const contactsAgent = new Agent({
   name: "Metis Contacts Assistant",
   instructions: CONTACTS_INSTRUCTIONS,
   model: () => getLlm().chat,
-  tools: contactsTools,
+  tools: agentTools("contacts"),
   inputProcessors: [finalAnswerStep],
   defaultOptions: { stopWhen: chatStopWhen },
 });

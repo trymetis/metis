@@ -22,6 +22,10 @@ function attrs(pairs: Record<string, string | number | boolean | undefined>) {
     .join("");
 }
 
+function bareId(id: string, ownerId: string | undefined): string {
+  return ownerId && id.startsWith(`${ownerId}:`) ? id.slice(ownerId.length + 1) : id;
+}
+
 function el(name: string, value: string | undefined) {
   return value ? [`<${name}>${esc(value)}</${name}>`] : [];
 }
@@ -42,7 +46,8 @@ function renderMail(envelope: Extract<ParsedEnvelope, { kind: "mail" }>) {
     for (const email of envelope.emails) {
       lines.push(
         `<email${attrs({
-          id: email.id,
+          id: bareId(email.id, email.mailboxId),
+          "mailbox-id": email.mailboxId,
           date: email.date,
           folder: email.folder,
           mailbox: email.mailboxEmail,
@@ -109,6 +114,7 @@ function renderDrive(envelope: Extract<ParsedEnvelope, { kind: "drive" }>) {
       "sent-at": envelope.sentAt,
       "time-zone": envelope.timeZone,
       "folder-id": envelope.folderId,
+      "folder-drive-id": envelope.folderDriveId,
       "folder-path": envelope.folderPath?.join(" / "),
     })}>`,
   ];
@@ -120,7 +126,8 @@ function renderDrive(envelope: Extract<ParsedEnvelope, { kind: "drive" }>) {
     for (const file of envelope.files) {
       lines.push(
         `<file${attrs({
-          id: file.id,
+          id: bareId(file.id, file.driveId),
+          "drive-id": file.driveId,
           kind: file.kind,
           "mime-type": file.mimeType,
           size: file.size,

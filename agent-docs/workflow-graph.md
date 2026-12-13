@@ -157,7 +157,7 @@ See also [AGENTS.md](../AGENTS.md), [workflow-runtime.md](workflow-runtime.md), 
 
 - **AI is gated twice.** Validation refuses an AI step when a resource it or its ancestors read has AI off; at run time `requireAiFor` / `authorizeResourceAi` blocks it when that changed since.
 - **Ask and Branch are reads with stored answers.** A completed Ask replays its answers on resume, so a resumed run never asks again; Ask and Branch are refused while `decisionEnabled("workflowNode")` is false.
-- **The Agent step gets read tools only.** `WORKFLOW_AGENTS` filters each roster through `isReadTool`, so no write tool reaches it ([ai-agents.md](ai-agents.md)).
+- **The Agent step gets read tools only.** Only reads list a workflow agent in their `allowedAgents`, and a sensitive tool cannot, so no write tool reaches it ([ai-agents.md](ai-agents.md)).
 - **An Agent step checkpoints each model round in the step run's state**, and suspends as a short time wait when the tick budget nears its end, so a long agent continues on the next tick instead of being cut off.
 - **Typed AI output comes from a second structuring pass** (`structured`, Mastra `structuredOutput` with `errorStrategy: "fallback"`); a failure yields empty fields and `complete: false` instead of failing the run.
 - **Every AI call records usage with the run id**: `workflow-decision` for Ask, `workflow-agent` for each Agent round, `workflow-ai` for the other AI steps and the structuring pass.

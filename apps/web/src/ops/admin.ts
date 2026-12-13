@@ -9,7 +9,7 @@ import {
   workspaceThemes,
 } from "@/workspace/admin";
 
-import { type Output } from "./output";
+import type { OrFailure } from "./output";
 import {
   createWorkspaceThemeOutput,
   listInvitesOutput,
@@ -24,7 +24,7 @@ function actor(ctx: WorkspaceCtx) {
   return { workspaceId: ctx.workspaceId, actorRole: ctx.workspaceRole };
 }
 
-export async function listInvites(ctx: WorkspaceCtx): Promise<Output<typeof listInvitesOutput>> {
+export async function listInvites(ctx: WorkspaceCtx): Promise<OrFailure<typeof listInvitesOutput>> {
   const invites = await listWorkspaceInvites(actor(ctx));
   if ("error" in invites) return { error: invites.error };
   return {
@@ -42,7 +42,7 @@ export async function listInvites(ctx: WorkspaceCtx): Promise<Output<typeof list
 export async function removeMember(
   ctx: WorkspaceCtx,
   member: WorkspaceMember,
-): Promise<Output<typeof removeMemberOutput>> {
+): Promise<OrFailure<typeof removeMemberOutput>> {
   const result = await removeWorkspaceMember({
     ...actor(ctx),
     memberId: member.memberId,
@@ -60,7 +60,7 @@ export async function removeMember(
 export async function revokeInvite(
   ctx: WorkspaceCtx,
   inviteId: string,
-): Promise<Output<typeof revokeInviteOutput>> {
+): Promise<OrFailure<typeof revokeInviteOutput>> {
   const result = await revokeWorkspaceInvite({
     ...actor(ctx),
     inviteId,
@@ -70,7 +70,7 @@ export async function revokeInvite(
   return { revoked: true, inviteId };
 }
 
-export async function listThemes(ctx: WorkspaceCtx): Promise<Output<typeof listThemesOutput>> {
+export async function listThemes(ctx: WorkspaceCtx): Promise<OrFailure<typeof listThemesOutput>> {
   const { themes, selectedId } = await workspaceThemes(ctx.workspaceId);
   return {
     selectedThemeId: selectedId,
@@ -81,7 +81,7 @@ export async function listThemes(ctx: WorkspaceCtx): Promise<Output<typeof listT
 export async function setWorkspaceTheme(
   ctx: WorkspaceCtx,
   themeId: string,
-): Promise<Output<typeof setWorkspaceThemeOutput>> {
+): Promise<OrFailure<typeof setWorkspaceThemeOutput>> {
   const result = await changeTheme({ ...actor(ctx), themeId });
   if ("error" in result) return { error: result.error };
   return { updated: true, themeId: result.theme.id, name: result.theme.name };
@@ -90,7 +90,7 @@ export async function setWorkspaceTheme(
 export async function createWorkspaceTheme(
   ctx: WorkspaceCtx,
   args: { name: string; accent: string; tint: ThemeTint; select: boolean },
-): Promise<Output<typeof createWorkspaceThemeOutput>> {
+): Promise<OrFailure<typeof createWorkspaceThemeOutput>> {
   const result = await saveWorkspaceTheme({
     ...actor(ctx),
     name: args.name,

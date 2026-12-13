@@ -4,8 +4,14 @@ import { Button } from "@metis/ui/components/button";
 import { useState } from "react";
 
 import { McpToolPicker } from "@/components/mcp-tool-picker";
+import { usePlatformPolicy } from "@/components/platform-policy-context";
 import { orpc } from "@/lib/orpc";
-import { isMcpToolEnabled, type McpToolKey, type McpToolPrefs, mcpToolsFor } from "@/mcp/tools";
+import {
+  isMcpToolEnabled,
+  type McpToolKey,
+  type McpToolPrefs,
+  mcpToolsFor,
+} from "@/mastra/roster/keys";
 import type { InstanceRole } from "@/types/instance-role";
 
 type Manifest = ReturnType<typeof mcpToolsFor>;
@@ -25,7 +31,8 @@ export function ClientTools({
   instanceRole: InstanceRole | null;
   onSaved: () => void;
 }) {
-  const [manifest] = useState(() => mcpToolsFor({ instanceRole }));
+  const platform = usePlatformPolicy();
+  const [manifest] = useState(() => mcpToolsFor({ instanceRole }, platform));
   const [saved, setSaved] = useState(() => toDraft(manifest, tools));
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);

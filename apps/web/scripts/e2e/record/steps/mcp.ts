@@ -1,6 +1,6 @@
 import { MCP_CALLS } from "@metis/e2e/lib/llm-scenarios";
 
-import { getWorkspaceCtx, workspaceRequestContext } from "../../../../src/mastra/runtime-context";
+import { getAgentScope, workspaceRequestContext } from "../../../../src/mastra/runtime-context";
 import { summarizeThread } from "../../../../src/ops/summaries";
 import { previewDecision } from "../../../../src/ops/workflow";
 import { listWorkspaceWorkflows } from "../../../../src/workflow";
@@ -24,7 +24,7 @@ export async function run(ctx: StepContext): Promise<void> {
     headers,
   );
   if (!context) throw new Error("AI is turned off for the workspace");
-  const workspace = getWorkspaceCtx(context);
+  const workspace = getAgentScope(context).ws;
   const [mailbox] = workspace.mailboxes;
   if (!mailbox) throw new Error("the workspace has no mailbox");
 

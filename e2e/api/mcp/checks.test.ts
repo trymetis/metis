@@ -32,6 +32,8 @@ const SENSITIVE = [
   "renameFile",
   "moveFile",
   "deleteFile",
+  "pinFolder",
+  "unpinFolder",
   "createContact",
   "updateContact",
   "deleteContact",
@@ -191,11 +193,9 @@ describe.concurrent("every tool", () => {
                 workspaceId: FOREIGN_WORKSPACE,
               };
               const refused = await s.call(tool.name, args);
-              const error = refused.json.error;
               if (
-                refused.isError ||
-                typeof error !== "string" ||
-                !error.includes("not a workspace this client can reach")
+                !refused.isError ||
+                !refused.text.includes("not a workspace this client can reach")
               ) {
                 failures.push(
                   `${tool.name}: a foreign workspace was not refused: ${refused.text.slice(0, 200)}`,

@@ -11,7 +11,12 @@ import { ChevronRight, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { SearchInput } from "@/components/search-input";
-import { isSensitiveTool, type McpToolKey, type McpToolPrefs, type mcpToolsFor } from "@/mcp/tools";
+import {
+  isSensitiveTool,
+  type McpToolKey,
+  type McpToolPrefs,
+  type mcpToolsFor,
+} from "@/mastra/roster/keys";
 
 type McpTool = ReturnType<typeof mcpToolsFor>[number];
 

@@ -169,11 +169,17 @@ test("a search answer that arrives after the query changed does not take the hig
   account,
 }) => {
   const held: Route[] = [];
+  const live: Route[] = [];
   let holding = true;
-  await page.route("**/rpc/search/mail", async (route) => {
+  let holdingLive = true;
+  await page.route("**/rpc/search/**", async (route) => {
     const request = route.request();
     const asked = `${decodeURIComponent(request.url())} ${request.postData() ?? ""}`;
-    if (holding && !asked.includes("members")) {
+    if (holdingLive && asked.includes("Go to members")) {
+      live.push(route);
+      return;
+    }
+    if (holding && request.url().endsWith("/rpc/search/mail")) {
       holding = false;
       held.push(route);
       return;
@@ -200,6 +206,8 @@ test("a search answer that arrives after the query changed does not take the hig
   expect(await command.getAttribute("aria-selected")).toBe("true");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/w/${account.workspaceSlug}/settings/members$`));
+  holdingLive = false;
+  await Promise.all(live.map((route) => route.continue().catch(() => undefined)));
 });
 
 test("the old members page is gone", async ({ page, account }) => {

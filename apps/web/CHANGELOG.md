@@ -30,6 +30,11 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - Workflow mail, event, file and contact values carry everything the app shows about them, such as each recipient's name, the reply-to address, the conference details of an event, the parts of a contact's name, its addresses, websites, birthday and groups, and whether a file is a provider document.
 - Workflow run history and pending approvals show email addresses as they are, instead of replacing addresses outside the workspace's own accounts with "[hidden address]".
 - Mail sent by the AI assistant, a connected AI client or a workflow's **Send mail**, **Reply** or **Forward** step now gets the Bcc that **Before mail is sent** workflows add, like mail sent from the composer. The assistant and AI clients are told which addresses were added when they send or schedule, and a workflow run shows them on the step.
+- **Pin folder** and **Unpin folder** are off by default for connected AI clients, like every other tool the assistant asks approval for; a client that never switched them on loses them until someone turns them on in its settings.
+- Connected AI clients get each tool's result as structured content that matches the tool's published output schema, and a tool that fails or refuses comes back as an error result instead of a successful result with an `error` field.
+- A connected AI client's tool settings and the consent page no longer offer **Analyze phishing** while phishing detection is off, or **Preview decision** while the decision workflow step is off.
+- The assistant's approval card describes the change from the call itself, such as the mailbox, calendar, drive or address book it touches, instead of a summary the assistant wrote.
+- The Mail, Calendar, Drive and Contacts assistants use the same tools as the Workspace Assistant; on All inboxes and All drives they act on each email's own mailbox and each file's own drive.
 
 ### Fixed
 

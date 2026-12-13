@@ -20,7 +20,7 @@ import { createWorkspace as createOwnedWorkspace } from "@/workspace";
 
 import { listDrives } from "./drive";
 import { listMembers } from "./member";
-import { type Output } from "./output";
+import { type Output, type OrFailure } from "./output";
 import {
   accountResourceOutput,
   attachResourceOutput,
@@ -193,7 +193,7 @@ export async function attachResource(
   account: AccountCtx,
   workspaceId: string,
   args: { kind: ConnectionResource; resourceId: string },
-): Promise<Output<typeof attachResourceOutput>> {
+): Promise<OrFailure<typeof attachResourceOutput>> {
   const linked = await attachOwned(args.kind, {
     userId: account.userId,
     workspaceId,
@@ -213,7 +213,7 @@ export async function attachResource(
 export async function listSignupInvites(
   account: AccountCtx,
   filter: DashboardInvitesInput,
-): Promise<Output<typeof listSignupInvitesOutput>> {
+): Promise<OrFailure<typeof listSignupInvitesOutput>> {
   const rows = await listAccountInvites(account.instanceRole, filter);
   if ("error" in rows) return { error: rows.error };
   return {
@@ -225,7 +225,7 @@ export async function listSignupInvites(
 export async function createSignupInvite(
   account: AccountCtx,
   email: string,
-): Promise<Output<typeof createSignupInviteOutput>> {
+): Promise<OrFailure<typeof createSignupInviteOutput>> {
   const sent = await createInvite({
     email,
     workspace: null,
@@ -245,7 +245,7 @@ export async function createSignupInvite(
 export async function revokeSignupInvite(
   account: AccountCtx,
   inviteId: string,
-): Promise<Output<typeof revokeSignupInviteOutput>> {
+): Promise<OrFailure<typeof revokeSignupInviteOutput>> {
   const result = await revokeAccountInvite({
     inviteId,
     actor: { userId: account.userId, email: account.userEmail },

@@ -28,7 +28,7 @@ import type {
   TaggedDriveEntry,
 } from "@/types/drive";
 
-import type { Output } from "./output";
+import type { OrFailure, Output } from "./output";
 import type { FileChange, FileValue } from "./records";
 import {
   getDriveQuotaOutput,
@@ -556,7 +556,7 @@ export async function pinFolder(
   userId: string,
   view: DriveSurface,
   args: { driveId: string; folderId: string; label?: string },
-): Promise<Output<typeof pinFolderOutput>> {
+): Promise<OrFailure<typeof pinFolderOutput>> {
   const entry = await view.getEntry(args.folderId);
   if (entry.kind !== "folder") {
     return {
@@ -571,7 +571,7 @@ export async function pinFolder(
 export async function unpinFolder(
   userId: string,
   pinId: string,
-): Promise<Output<typeof unpinFolderOutput>> {
+): Promise<OrFailure<typeof unpinFolderOutput>> {
   const removed = await removePin(userId, pinId);
   if (!removed) return { error: `Unknown pinId "${pinId}" — see listPins` };
   return { unpinned: true, pinId };

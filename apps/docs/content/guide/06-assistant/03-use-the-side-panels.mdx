@@ -16,7 +16,8 @@ All four panels work the same way:
 - Click a suggestion to send it as your question. Suggestions show only in a new chat.
 - Click the X (**Close assistant**) to close the panel.
 - Click the eraser icon (**Clear chat**), left of **Close assistant**, to start over. It shows once you have sent a message. See [Start over](#start-over).
-- Sensitive actions ask for your approval first. See [Approve or decline actions](/guide/assistant/approve-or-decline-actions).
+- On a view that combines several, such as **All inboxes** or **All drives**, the panel works on each item in its own mailbox, calendar account, drive or address book. It reaches only the ones in view that have AI on.
+- Sensitive actions ask for your approval first. On a combined view, the approval names the mailbox, calendar account, drive or address book. On a view of just one, it says "this mailbox", "this calendar", "this drive" or "this address book". See [Approve or decline actions](/guide/assistant/approve-or-decline-actions).
 - You can send up to 20 messages a minute across the four panels. If a panel says it hit a problem with "Too many requests. Try again in 20 seconds.", wait for the time shown and click **Retry**. See [Limits and troubleshooting](/guide/assistant/limits-and-troubleshooting).
 
 ## Attach items
@@ -81,7 +82,7 @@ Without an email attached, the suggestions are:
 - "Delete all promotional emails"
 - "Star the latest email"
 
-Mail AI can list and search emails, read them, star or unstar them, and set labels that already exist. It can move emails to the trash after you approve. When phishing detection is on for the mailbox in this workspace, it can also check an email for phishing. When it is off, the check reports that phishing detection is turned off for this mailbox. If your Metis Suite server has no phishing detection, Mail AI cannot check for phishing.
+Mail AI can list and search emails, read them, star or unstar them, and set labels that already exist. It can move emails to the trash after you approve. On **All inboxes**, it stars, labels and deletes each email in its own mailbox, and it searches every mailbox in view that has AI on. When phishing detection is on for the mailbox in this workspace, it can also check an email for phishing. When it is off, the check reports that phishing detection is turned off for this mailbox. If your Metis Suite server has no phishing detection, Mail AI cannot check for phishing.
 
 The message list refreshes after each reply, so you see any change straight away. See [The Mail AI panel](/guide/mail/ai-help#the-mail-ai-panel).
 
@@ -91,11 +92,11 @@ Mail AI cannot send email or save drafts. When you ask it to draft a reply, it w
 
 ## Calendar AI
 
-Calendar AI works with the calendar you have open, or with all your calendars on the all-calendars view.
+Calendar AI works with the calendar you have open, or with all your calendars on the **All calendars** view.
 
 1. Open a calendar.
 2. Click the robot button in the calendar header (**Calendar AI**), or press **c** and then **a**.
-3. The panel opens. Its header shows the calendar account's [name](/guide/calendar/views-and-navigation#how-calendar-accounts-are-named), such as "Google Calendar · you@example.com", or "All calendars" on the all-calendars view.
+3. The panel opens. Its header shows the calendar account's [name](/guide/calendar/views-and-navigation#how-calendar-accounts-are-named), such as "Google Calendar · you@example.com", or "All calendars" on the **All calendars** view.
 
 <Shot name="assistant/calendar-ai-panel" alt="The Calendar AI panel beside the week view" />
 
@@ -138,7 +139,7 @@ The suggestions are:
 - "Which files changed this week?"
 - "Summarise the notes file here"
 
-Drive AI can list drives, browse folders, search for files, read file details and read plain text files. After you approve, it can create a folder, rename, move (within the same drive) and delete. The folder refreshes after each reply.
+Drive AI can list drives, browse folders, search for files, read file details and read plain text files. After you approve, it can create a folder, rename, move (within the same drive) and delete. On **All drives**, it does this in each file's own drive, and a file search covers every drive in view that has AI on. The folder refreshes after each reply.
 
 ## Contacts AI
 

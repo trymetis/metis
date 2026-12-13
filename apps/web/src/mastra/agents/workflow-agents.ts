@@ -1,13 +1,10 @@
 import "server-only";
-import { Agent, type ToolsInput } from "@mastra/core/agent";
+import { Agent } from "@mastra/core/agent";
 
 import { getLlm } from "@/services/llm";
 
-import { isReadTool } from "../toolkit/keys";
-import { calendarTools } from "../tools/calendar-tools";
-import { driveTools } from "../tools/drive-tools";
-import { mailboxTools } from "../tools/mailbox-tools";
-import { allWorkspaceTools } from "../tools/workspace-tools";
+import { agentTools } from "../roster/build";
+import type { WorkflowAgent } from "../roster/entry";
 
 const UNATTENDED = `You run inside an automated workflow, with nobody watching.
 - Nobody can answer a question: never ask one. Decide with what you have, and say what you assumed.
@@ -23,16 +20,7 @@ export const workflowWriterAgent = new Agent({
   model: () => getLlm().chat,
 });
 
-function readOnly<V>(tools: Record<string, V>): Record<string, V> {
-  return Object.fromEntries(Object.entries(tools).filter(([key]) => isReadTool(key)));
-}
-
-function agent<V extends ToolsInput[string]>(
-  id: string,
-  name: string,
-  scope: string,
-  tools: () => Record<string, V>,
-) {
+function agent(id: string, name: string, scope: string, roster: WorkflowAgent) {
   return new Agent({
     id,
     name,
@@ -40,7 +28,7 @@ function agent<V extends ToolsInput[string]>(
 - ${scope}
 - Every time you pass to a tool is absolute ISO-8601, resolved against the run's time and time zone given in the task.`,
     model: () => getLlm().chat,
-    tools: () => readOnly(tools()),
+    tools: agentTools(roster),
   });
 }
 
@@ -49,24 +37,24 @@ export const WORKFLOW_AGENTS = {
     "workflowMailboxAgent",
     "Metis Workflow Mailbox Agent",
     "Your scope is one mailbox: list, search and read its mail.",
-    () => mailboxTools(),
+    "workflow-mailbox",
   ),
   calendar: agent(
     "workflowCalendarAgent",
     "Metis Workflow Calendar Agent",
     "Your scope is one calendar account: list and read its events.",
-    () => calendarTools,
+    "workflow-calendar",
   ),
   drive: agent(
     "workflowDriveAgent",
     "Metis Workflow Drive Agent",
     "Your scope is one drive: browse, search and read its files.",
-    () => driveTools,
+    "workflow-drive",
   ),
   workspace: agent(
     "workflowWorkspaceAgent",
     "Metis Workflow Workspace Agent",
     "Your scope is every mailbox, calendar, drive and address book of the workspace the workflow belongs to.",
-    () => allWorkspaceTools,
+    "workflow-workspace",
   ),
 } as const;

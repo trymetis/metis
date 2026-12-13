@@ -20,14 +20,8 @@ import {
   PromptInputSubmit,
 } from "@/components/ai-elements/prompt-input";
 
-import {
-  describeFields,
-  FieldList,
-  inputSummary,
-  type PendingApproval,
-  toolCopy,
-} from "./agent-tool-call";
-import { useResourceNames } from "./resource-names";
+import { describeFields, FieldList, type PendingApproval, toolCopy } from "./agent-tool-call";
+import { namesOf, useResourceNames } from "./resource-names";
 
 export type ApprovalResponder = (args: { id: string; approved: boolean; reason?: string }) => void;
 
@@ -101,8 +95,7 @@ function ApprovalCard({
     };
   }, []);
 
-  const copy = toolCopy(pending, names.mailboxes);
-  const summary = inputSummary(pending);
+  const copy = toolCopy(pending, namesOf(names));
   const fields = describeFields(pending.input, names);
 
   return (
@@ -114,9 +107,13 @@ function ApprovalCard({
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium text-foreground">
-            {copy.approval ?? "Approve this before it runs"}
+            {copy.approval?.title ?? "Approve this before it runs"}
           </p>
-          {summary && <p className="mt-0.5 text-xs text-muted-foreground">{summary}</p>}
+          {copy.approval?.details.map((line) => (
+            <p className="mt-0.5 text-xs text-muted-foreground" key={line}>
+              {line}
+            </p>
+          ))}
         </div>
       </div>
       {fields.length > 0 && (

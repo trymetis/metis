@@ -19,6 +19,7 @@ import {
 import { aiEnabled } from "@/services/llm";
 import { rateLimit, tooManyRequests } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
+import { platformPolicy } from "@/workspace/policy";
 
 const handle = async (request: Request, jwt: JWTPayload) => {
   if (!aiEnabled()) return new Response(null, { status: 404 });
@@ -64,9 +65,11 @@ const handle = async (request: Request, jwt: JWTPayload) => {
   if (!rl.ok) return tooManyRequests(rl);
 
   touchMcpClient(client.clientId);
-  const mcpServer = buildMcpServer(client.capabilities.tools, {
-    instanceRole: client.instanceRole,
-  });
+  const mcpServer = buildMcpServer(
+    client.capabilities.tools,
+    { instanceRole: client.instanceRole },
+    platformPolicy(),
+  );
 
   const authorization = request.headers.get("authorization") ?? "";
   const { req, res } = toReqRes(request);

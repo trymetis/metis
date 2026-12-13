@@ -19,6 +19,7 @@ export interface AgentEmail {
   isRead: boolean;
   isStarred: boolean;
   folder: string;
+  mailboxId?: string;
   mailboxEmail?: string;
 }
 
@@ -59,12 +60,14 @@ export interface AgentFile {
   mimeType?: string;
   size?: number;
   modifiedAt?: string;
+  driveId?: string;
   driveSlug?: string;
 }
 
 export interface DriveTurnEnvelope extends TurnEnvelopeBase {
   kind: "drive";
   folderId?: string;
+  folderDriveId?: string;
   folderPath?: string[];
   files: AgentFile[];
 }
@@ -105,6 +108,7 @@ const agentEmailSchema = z.object({
   isRead: z.boolean(),
   isStarred: z.boolean(),
   folder: z.string(),
+  mailboxId: z.string().optional(),
   mailboxEmail: z.string().optional(),
 });
 
@@ -127,6 +131,7 @@ const agentFileSchema = z.object({
   mimeType: z.string().optional(),
   size: z.number().optional(),
   modifiedAt: z.string().optional(),
+  driveId: z.string().optional(),
   driveSlug: z.string().optional(),
 });
 
@@ -151,6 +156,7 @@ export const turnEnvelopeSchema = z.discriminatedUnion("kind", [
     sentAt: z.string(),
     timeZone: z.string(),
     folderId: z.string().optional(),
+    folderDriveId: z.string().optional(),
     folderPath: z.array(z.string()).max(32).optional(),
     files: z.array(agentFileSchema).max(20),
   }),
@@ -206,6 +212,7 @@ export function toAgentEmail(email: Email): AgentEmail {
     isRead: email.isRead,
     isStarred: email.isStarred,
     folder: email.folder,
+    mailboxId: email.mailboxId,
     mailboxEmail: email.mailboxEmail,
   };
 }
@@ -218,6 +225,7 @@ export function toAgentFile(entry: DriveEntryRow): AgentFile {
     mimeType: entry.mimeType ?? undefined,
     size: entry.size ?? undefined,
     modifiedAt: entry.modifiedAt ?? undefined,
+    driveId: entry.driveId,
     driveSlug: entry.driveSlug,
   };
 }

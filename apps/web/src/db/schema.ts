@@ -12,8 +12,8 @@ import {
 
 import { AI_USAGE_FEATURES } from "@/ai/usage-features";
 import { CONNECTION_PROVIDERS } from "@/connections/types";
+import type { McpCapabilityPrefs } from "@/mastra/roster/keys";
 import { MCP_PRESET_IDS } from "@/mcp/presets";
-import type { McpCapabilityPrefs } from "@/mcp/tools";
 import { DEFAULT_THEME_ID } from "@/theme/system";
 import type { ThemePalette } from "@/theme/tokens";
 import type { AnalysisResult } from "@/types/analysis";

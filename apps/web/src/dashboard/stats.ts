@@ -46,7 +46,7 @@ import {
   workspaceMember,
 } from "@/db/schema";
 import { pendingInvite } from "@/invites";
-import { isMcpToolEnabled, mcpToolsFor } from "@/mcp/tools";
+import { isMcpToolEnabled, mcpToolsFor } from "@/mastra/roster/keys";
 import type {
   AuditPageInput,
   DashboardAudit,
@@ -64,6 +64,7 @@ import type {
   DashboardWorkspaces,
 } from "@/server/schema";
 import { tickState } from "@/workflow/store";
+import { platformPolicy } from "@/workspace/policy";
 
 const RANGE_DAYS: Record<DashboardUsageRange, number> = {
   "7d": 7,
@@ -696,9 +697,10 @@ export async function dashboardMcp(): Promise<DashboardMcp> {
     .orderBy(desc(mcpClient.createdAt));
 
   const clients = rows.map((row) => {
-    const tools = mcpToolsFor({
-      instanceRole: resolveInstanceRole(row.email, row.grantedRole),
-    });
+    const tools = mcpToolsFor(
+      { instanceRole: resolveInstanceRole(row.email, row.grantedRole) },
+      platformPolicy(),
+    );
     return {
       clientId: row.clientId,
       label: row.label,

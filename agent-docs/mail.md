@@ -125,7 +125,7 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
 - **Each owner has its own editor:** personal signatures by their user, mailbox signatures by the person who connected the mailbox (`getMailbox(mailboxId, userId)`), workspace signatures and the footer by workspace owners and admins.
   - `signatureOwnerFor` and `canEditWorkspaceSignatures` (`src/mail/signatures.ts`) hold these checks for the procedures and the tools alike.
 - **The agents and MCP manage signatures with `listSignatures`, `saveSignature`, `deleteSignature` and `setMailFooter`** (bodies in `src/ops/mail.ts`).
-  - The three writes are sensitive in `MCP_TOOL_MANIFEST` and need approval in the assistant, because a signature or footer goes out on other people's mail.
+  - The three writes are `sensitive` in `TOOLS`, so they need approval in the assistant and are off by default for MCP clients, because a signature or footer goes out on other people's mail.
 - **The composer inserts the signature in the browser; every other send path inserts it on the server in `finishOutgoing`.**
   - The composer adds the new-mail default to a new message and the reply default to a reply or forward, swaps it when the From mailbox changes, and offers every option plus No signature in its toolbar picker.
   - A reopened draft never gets a signature added. Outlook (Graph) is reported to strip `data-` attributes from stored draft HTML, so the `data-metis-signature` marker cannot be trusted after a provider round trip.

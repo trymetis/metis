@@ -9,6 +9,7 @@ import { AgentPanel } from "@/components/agent/agent-panel";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { formatBytes } from "@/lib/utils";
 import type { DriveEntryRow } from "@/server/schema";
+import { ALL_DRIVES_SLUG } from "@/workspace/path";
 
 const SUGGESTIONS = [
   "What's in this folder?",
@@ -26,6 +27,13 @@ function sizeLabel(kind: "file" | "folder", size: number | null | undefined) {
 
 function describe(file: AgentFile) {
   return { title: file.name, subtitle: sizeLabel(file.kind, file.size) };
+}
+
+function folderRef(driveSlug: string, folderId: string | null) {
+  if (!folderId) return {};
+  const sep = driveSlug === ALL_DRIVES_SLUG ? folderId.indexOf(":") : -1;
+  if (sep === -1) return { folderId };
+  return { folderDriveId: folderId.slice(0, sep), folderId: folderId.slice(sep + 1) };
 }
 
 function fromDrag(data: Data | undefined): AgentFile | null {
@@ -81,7 +89,7 @@ export function DriveAgentPanel({
       fromDrag={fromDrag}
       turn={(items) => ({
         kind: "drive",
-        folderId: folderId ?? undefined,
+        ...folderRef(driveSlug, folderId),
         folderPath,
         files: items,
       })}

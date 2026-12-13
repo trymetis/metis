@@ -1,6 +1,7 @@
 import type { CalendarSession } from "@/calendar/session";
 import type { AddressBookSession } from "@/contacts/session";
 import type { DriveSession } from "@/drive/session";
+import type { MailSession } from "@/mail/session";
 import { BUILT_IN_LABELS } from "@/server/schema";
 
 export function mailboxLabelDirectory(customLabels: { key: string; name: string }[]): string {
@@ -13,24 +14,52 @@ export function mailboxLabelDirectory(customLabels: { key: string; name: string 
   );
 }
 
+function scopeLine(
+  kind: { one: string; every: string; id: string },
+  isAggregate: boolean,
+  items: { id: string; name: string }[],
+): string {
+  const listed = items.map((item) => `${item.name} (${kind.id} ${item.id})`).join(", ");
+  if (!isAggregate && items.length === 1) {
+    return `Viewing the ${kind.one} ${listed}. Every tool already acts on it, so no tool takes a ${kind.id}.`;
+  }
+  return `Viewing every ${kind.every} in this workspace: ${listed}. Pass the ${kind.id} of the ${kind.one} each item belongs to.`;
+}
+
+export function mailboxScope(session: MailSession): string {
+  return scopeLine(
+    { one: "mailbox", every: "mailbox", id: "mailboxId" },
+    session.isAggregate,
+    session.mailboxes
+      .filter((m) => m.policy.ai)
+      .map((m) => ({ id: m.mailboxId, name: m.mailboxEmail })),
+  );
+}
+
 export function calendarAccountScope(session: CalendarSession): string {
-  return session.isAggregate
-    ? `Viewing every calendar account in this workspace (${session.accounts
-        .map((a) => a.accountEmail)
-        .join(", ")}).`
-    : `Viewing the calendar for ${session.accounts[0]?.accountEmail}.`;
+  return scopeLine(
+    { one: "calendar account", every: "calendar account", id: "calendarAccountId" },
+    session.isAggregate,
+    session.accounts
+      .filter((a) => a.policy.ai)
+      .map((a) => ({ id: a.accountId, name: a.accountEmail })),
+  );
 }
 
 export function driveViewScope(session: DriveSession): string {
-  return session.isAggregate
-    ? `Viewing every drive in this workspace (${session.drives.map((d) => d.email).join(", ")}).`
-    : `Viewing the drive for ${session.drives[0]?.email}.`;
+  return scopeLine(
+    { one: "drive", every: "drive", id: "driveId" },
+    session.isAggregate,
+    session.drives.filter((d) => d.policy.ai).map((d) => ({ id: d.driveId, name: d.email })),
+  );
 }
 
 export function contactsViewScope(session: AddressBookSession): string {
-  return session.isAggregate
-    ? `Viewing every address book in this workspace (${session.accounts
-        .map((a) => a.accountEmail)
-        .join(", ")}).`
-    : `Viewing the address book for ${session.accounts[0]?.accountEmail}.`;
+  return scopeLine(
+    { one: "address book", every: "address book", id: "addressBookId" },
+    session.isAggregate,
+    session.accounts
+      .filter((a) => a.policy.ai)
+      .map((a) => ({ id: a.accountId, name: a.accountEmail })),
+  );
 }

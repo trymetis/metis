@@ -125,10 +125,3 @@ export function mcpWorkspaceFromCall(
   scopes.workspaces.set(workspaceId, pending);
   return pending;
 }
-
-export async function mcpScopeFromCall(
-  requestContext: RequestContext | undefined,
-  workspaceId: string,
-): Promise<WorkspaceCtx> {
-  return (await mcpWorkspaceFromCall(requestContext, workspaceId)).ctx;
-}

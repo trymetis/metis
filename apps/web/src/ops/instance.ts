@@ -28,13 +28,9 @@ import {
 } from "@/dashboard/system";
 import { runSystemCheck } from "@/dashboard/system-checks";
 import { listInstanceUsers } from "@/dashboard/users";
-import {
-  type DashboardSystemCheckInput,
-  type DashboardUsageRange,
-  type DashboardUsersInput,
-} from "@/server/schema";
+import type { DashboardUsageRange, DashboardUsersInput, SystemDriver } from "@/server/schema";
 
-import type { Output } from "./output";
+import type { OrFailure, Output } from "./output";
 import {
   instanceAuditLogOutput,
   instanceAutomationOutput,
@@ -88,6 +84,7 @@ export const instanceAuditLog = async (
     ...page,
     events: page.events.map(({ ip: _, userAgent: __, ...event }) => ({
       ...event,
+      createdAt: event.createdAt.toISOString(),
       sentence: formatAuditEvent({ ...event, ip: null, userAgent: null }),
     })),
   };
@@ -123,8 +120,17 @@ export const systemRunnerView = async () => view(systemRunnerOutput, await syste
 export const systemDatabaseView = () => view(systemDatabaseOutput, systemDatabase());
 export const systemProviderView = async (provider: ConnectionProvider) =>
   view(systemProviderOutput, await systemProvider(provider));
-export const systemCheck = (
-  input: DashboardSystemCheckInput,
-): Promise<Output<typeof systemCheckOutput>> => runSystemCheck(input);
+export async function systemCheck(target: {
+  driver?: SystemDriver;
+  provider?: ConnectionProvider;
+}): Promise<OrFailure<typeof systemCheckOutput>> {
+  if (target.driver && !target.provider) {
+    return runSystemCheck({ kind: "driver", driver: target.driver });
+  }
+  if (target.provider && !target.driver) {
+    return runSystemCheck({ kind: "provider", provider: target.provider });
+  }
+  return { error: "Pass exactly one of driver or provider." };
+}
 export const preflightWarningsView = (): Promise<Output<typeof preflightWarningsOutput>> =>
   latestPreflightRun();

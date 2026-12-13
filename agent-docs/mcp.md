@@ -6,25 +6,25 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [auth.md](auth
 
 ## Code map
 
-| Concern                                                        | Where                                                                                                                                                                                  |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endpoint                                                       | `src/app/api/mcp/route.ts` → `POST`                                                                                                                                                    |
-| Client gate, audience and issuer                               | `src/mcp/auth.ts` → `MCP_AUDIENCE`, `MCP_ISSUER`, `resolveMcpClient` · table `mcpClient` in `src/db/schema.ts`                                                                         |
-| Workspace visibility                                           | `src/mcp/workspaces.ts` → `listMcpWorkspaces`, `visibleMcpWorkspaces`                                                                                                                  |
-| Per-request server                                             | `src/mastra/mcp/server.ts` → `buildMcpServer` · tool definitions `src/mastra/mcp/tools/*`                                                                                              |
-| Call scoping and the `workspaceId` argument                    | `src/mastra/mcp/context.ts` → `mcpScopeFromCall`, `mcpWorkspaceFromCall`, `mcpAccountFromCall`, `mcpVisibleWorkspaces` · `src/mastra/mcp/schema.ts` → `workspaceTarget`, `inWorkspace` |
-| MCP-only tools                                                 | account and workspace navigation `src/mastra/mcp/tools/account.ts` (bodies `src/ops/account.ts`) · instance tools `src/mastra/mcp/tools/instance.ts` (bodies `src/ops/instance.ts`)    |
-| Tool manifest and per-client prefs                             | `src/mcp/tools.ts` → `MCP_TOOL_MANIFEST`, `isMcpToolEnabled`, `isSensitiveTool`, `mcpToolAllowed`, `mcpToolsFor`                                                                       |
-| Presets (per-client redirect URIs, instructions, removal text) | `src/mcp/presets.ts` → `MCP_PRESETS`, `McpGuide` · rendered by `src/components/mcp-guide.tsx` → `McpGuideBlock`                                                                        |
-| OAuth provider + CIMD plugin options                           | `src/auth/base.ts` → `authOptions` (`mcp({ … })`, `cimd({ … })`)                                                                                                                       |
-| Discovery                                                      | `src/app/.well-known/oauth-authorization-server/[[...path]]/route.ts`, `src/app/.well-known/oauth-protected-resource/[[...path]]/route.ts`                                             |
-| Consent page                                                   | `src/app/(standalone)/oauth/consent/` (workspace multi-select `_components/workspace-select.tsx`)                                                                                      |
-| Settings pages                                                 | the client list `src/app/settings/mcp/` · one client's page `src/app/settings/mcp/[client]/` (Tools, Workspaces, Authorizations)                                                       |
-| Shared client UI                                               | `src/components/mcp-client-actions.tsx` → `McpClientEnableSwitch`, `McpClientRemoveButton` · `src/components/mcp-tool-picker.tsx` → `McpToolPicker`                                    |
-| Procedures                                                     | `src/server/routes/mcp.ts` (incl. `storedStringArray`)                                                                                                                                 |
-| Manually added clients and their tool switches                 | `src/mcp/clients.ts` → `createManualMcpClient`, `setMcpClientTools`, called by `mcp.createClient`, `mcp.setTools` and the e2e seed generator ([e2e.md](e2e.md))                        |
-| Client slugs                                                   | `src/mcp/slug.ts` → `uniqueMcpClientSlug` (over `uniqueNameSlug` in `src/lib/slug-ladder.ts`)                                                                                          |
-| Abandoned CIMD clients                                         | `src/mcp/prune-cimd-clients.ts` → `pruneAbandonedCimdClients`, `ABANDONED_AFTER_MS` · run by the `system:cimd-prune` workflow ([workflow-graph.md](workflow-graph.md))                 |
+| Concern                                                        | Where                                                                                                                                                                                                            |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endpoint                                                       | `src/app/api/mcp/route.ts` → `POST`                                                                                                                                                                              |
+| Client gate, audience and issuer                               | `src/mcp/auth.ts` → `MCP_AUDIENCE`, `MCP_ISSUER`, `resolveMcpClient` · table `mcpClient` in `src/db/schema.ts`                                                                                                   |
+| Workspace visibility                                           | `src/mcp/workspaces.ts` → `listMcpWorkspaces`, `visibleMcpWorkspaces`                                                                                                                                            |
+| Per-request server                                             | `src/mastra/mcp/server.ts` → `buildMcpServer` · the tools `src/mastra/roster/` (`TOOLS`, `RUN`, `buildTools` over `mcpSurface`, [ai-agents.md](ai-agents.md))                                                    |
+| Call scoping and the `workspaceId` argument                    | `src/mastra/mcp/context.ts` → `mcpWorkspaceFromCall`, `mcpAccountFromCall`, `mcpVisibleWorkspaces` · `src/mastra/roster/build.ts` → `mcpSurface` · the shared text `src/mastra/roster/fields.ts` → `workspaceId` |
+| MCP-only tools                                                 | the `TOOLS` entries whose `allowedAgents` is `["mcp"]` · account and workspace navigation `src/ops/account.ts` · instance tools `src/ops/instance.ts`                                                            |
+| Tool manifest and per-client prefs                             | `src/mastra/roster/keys.ts` → `MCP_TOOL_MANIFEST`, `isMcpToolEnabled`, `isSensitiveTool`, `mcpToolAllowed`, `mcpToolsFor`, `sensitiveToolsTurnedOn`, `knownMcpToolPrefs`                                         |
+| Presets (per-client redirect URIs, instructions, removal text) | `src/mcp/presets.ts` → `MCP_PRESETS`, `McpGuide` · rendered by `src/components/mcp-guide.tsx` → `McpGuideBlock`                                                                                                  |
+| OAuth provider + CIMD plugin options                           | `src/auth/base.ts` → `authOptions` (`mcp({ … })`, `cimd({ … })`)                                                                                                                                                 |
+| Discovery                                                      | `src/app/.well-known/oauth-authorization-server/[[...path]]/route.ts`, `src/app/.well-known/oauth-protected-resource/[[...path]]/route.ts`                                                                       |
+| Consent page                                                   | `src/app/(standalone)/oauth/consent/` (workspace multi-select `_components/workspace-select.tsx`)                                                                                                                |
+| Settings pages                                                 | the client list `src/app/settings/mcp/` · one client's page `src/app/settings/mcp/[client]/` (Tools, Workspaces, Authorizations)                                                                                 |
+| Shared client UI                                               | `src/components/mcp-client-actions.tsx` → `McpClientEnableSwitch`, `McpClientRemoveButton` · `src/components/mcp-tool-picker.tsx` → `McpToolPicker`                                                              |
+| Procedures                                                     | `src/server/routes/mcp.ts` (incl. `storedStringArray`)                                                                                                                                                           |
+| Manually added clients and their tool switches                 | `src/mcp/clients.ts` → `createManualMcpClient`, `setMcpClientTools`, called by `mcp.createClient`, `mcp.setTools` and the e2e seed generator ([e2e.md](e2e.md))                                                  |
+| Client slugs                                                   | `src/mcp/slug.ts` → `uniqueMcpClientSlug` (over `uniqueNameSlug` in `src/lib/slug-ladder.ts`)                                                                                                                    |
+| Abandoned CIMD clients                                         | `src/mcp/prune-cimd-clients.ts` → `pruneAbandonedCimdClients`, `ABANDONED_AFTER_MS` · run by the `system:cimd-prune` workflow ([workflow-graph.md](workflow-graph.md))                                           |
 
 ## Rules
 
@@ -56,8 +56,11 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [auth.md](auth
   - `mcp.registerConsentClient` writes the `mcp_client` row, then Better Auth's consent call issues the grant.
   - When the second step fails and the user approves again, `registerConsentClient` updates the row it wrote for the same user; a row owned by another user is a `CONFLICT`.
 - **Consent is given per tool at registration time, because MCP has no approval primitive.** The only party a tool result reaches is the model that called it.
-- **Tools come in two tiers, and the tier is the default.** Non-sensitive tools are on by default; tools marked `sensitive: true` in `MCP_TOOL_MANIFEST` stay off until someone turns them on for that client (`isMcpToolEnabled`).
+- **Tools come in two tiers, and the tier is the default.** Non-sensitive tools are on by default; tools marked `sensitive: true` in `TOOLS` stay off until someone turns them on for that client (`isMcpToolEnabled`: `prefs[key] ?? !sensitive`).
+  - `sensitive` is the same flag that asks for approval in the assistant ([ai-agents.md](ai-agents.md)), so `pinFolder` and `unpinFolder` are in the off tier too.
   - `runSystemCheck` is sensitive, because it connects to every checked service when the model calls it.
+- **The picker lists only the tools the server offers**: `mcpToolsFor(viewer, platform)` drops a tool whose `requires` flag is off (`analyzePhishing` without phishing detection, `previewDecision` without the decision workflow node) and one the viewer's instance role does not reach.
+- **Stored prefs keep only known tool keys.** `server/schema.ts` imports the key type only (importing `TOOLS` there would close an import cycle through `src/ops/schema.ts`), so `mcp.setTools` and `mcp.registerConsentClient` pass the prefs through `knownMcpToolPrefs` before storing them.
 - **The consent page and the settings page render the same `McpToolPicker`**: one collapsible section per tier, a checkbox that switches the whole tier (shown or filtered out), and a search box over label, description and group.
 - **A connected client's re-consent shows its enabled tools as an area × Read/Write table** (`_components/consent-tool-table.tsx`), from `src/mcp/consent-access.ts` → `CONSENT_ACCESS`.
   - `CONSENT_ACCESS` is the consent page's own table, separate from the toolkit's read/write partition, and `satisfies Record<McpToolKey, …>`, so a tool added to the manifest fails the typecheck until it is placed in an area and an action.
@@ -75,16 +78,18 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [auth.md](auth
 - **A client belongs to a user and reaches a workspace when all of these hold:** the user is a member, the workspace has AI on (`workspaceAllowsAi`), and the workspace is not in the client's `hidden_workspace_ids`.
   - Hidden workspaces are an exclusion list, empty by default, and a convenience: a workspace the user joins later is reachable without a new approval; removing the client is how access ends.
   - A workspace with AI off is unreachable for every client; the client keeps working in the user's other workspaces.
-- **Every workspace-scoped MCP tool takes a required `workspaceId`**, because the workspace agent's workspace is fixed by its chat route and MCP's is not. `inWorkspace` and `workspaceTarget` add it.
+- **Every workspace-scoped MCP tool takes a required `workspaceId`**, because the workspace agent's workspace is fixed by its chat route and MCP's is not. MCP supplies no `ctx` id, so `workspaceId` becomes an argument of exactly the tools that declare it, with the shared `workspaceId` description.
 - **Each call runs inside one workspace's rules**, exactly as the workspace agent does.
-- **A refused `workspaceId` names every reachable workspace**, and a hidden workspace gets the same refusal as an AI-off one (`mcpScopeFromCall` throws `ToolRefusal`).
+- **A refused `workspaceId` names every reachable workspace**, and a hidden workspace gets the same refusal as an AI-off one (`mcpWorkspaceFromCall` throws `ToolRefusal`).
 - **Account tools reveal only reachable workspaces and the user's own accounts.** `listAccountResources` keeps only links to reachable workspaces and leaves out accounts linked only elsewhere; `listUnavailableAccounts` returns only the user's own accounts.
 
 ### The server
 
-- **MCP exposes every operation the workspace agent has, plus MCP-only tools**; parity and the two switch-dependent tools are in [ai-agents.md](ai-agents.md). `src/mastra/mcp/tools/*` hold only ids, descriptions and MCP gating; every body is a call into `src/ops/`.
+- **MCP exposes every tool that lists `mcp` in `allowedAgents`**: every tool the workspace agent has, plus the MCP-only ones. They are built from `TOOLS` and `RUN` like every agent's ([ai-agents.md](ai-agents.md)); every body is a call into `src/ops/`.
+- **A tool returns structured content and reports a failure as an error.** Each tool publishes its `output` as `outputSchema`, and `@mastra/mcp` sends the result as `structuredContent` plus its JSON text, refusing content that does not match.
+  - A failure, a refusal included, is an `isError` result whose text is the message; the builder hands Mastra a `ValidationError` for it, with `outputValidation: "warn"` so Mastra's own output check does not replace the message.
 - **A write tool returns what it wrote**: the event, contact, file or folder it created, changed, moved or renamed, the message id an archive, restore or send produced (with `addedBcc`), the draft id, and the ids a delete removed ([ai-agents.md](ai-agents.md)). Star and mark-read keep their confirmation.
-- **Instance tools follow the dashboard's role matrix** ([dashboard.md](dashboard.md)). A manifest entry's `instance` requirement (`read` or `operate`) decides who gets it: `buildMcpServer` registers it only when `mcpToolAllowed` passes for the client user's instance role (`instanceRoleOf`, read on each request), and each tool checks again before running.
+- **Instance tools follow the dashboard's role matrix** ([dashboard.md](dashboard.md)). An entry's `mcp.instance` requirement (`read` or `operate`) decides who gets it: `buildTools` registers it only for a client user whose instance role meets it (`instanceRoleOf`, read on each request), and checks again on every call.
   - The stats, Users (`getInstanceUsers`, accounts only), System and audit tools and `listSignupInvites` are `read`; `runSystemCheck`, `createSignupInvite` and `revokeSignupInvite` are `operate`.
   - `getInstanceUsers` and `listSignupInvites` take the dashboard tables' filter schemas and call the same listing functions ([dashboard.md](dashboard.md)).
   - Pending account invites are read only through `listSignupInvites`, so one tool answers one question.
@@ -103,15 +108,15 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [auth.md](auth
 - **A request.**
   - `requireMcpAuth` verifies signature, issuer, audience and expiry against the JWKS and answers 401 with the RFC 9728 `WWW-Authenticate` challenge.
   - The route resolves the `mcp_client` row joined to its user (`resolveMcpClient`) and rate-limits per client (`rateLimit` in `route.ts`).
-  - It builds a fresh `MCPServer` with `buildMcpServer(capabilities.tools, { instanceRole })` and bridges the Fetch request to Node with `fetch-to-node` in serverless mode.
+  - It builds a fresh `MCPServer` with `buildMcpServer(capabilities.tools, { instanceRole }, platformPolicy())` and bridges the Fetch request to Node with `fetch-to-node` in serverless mode.
 - **Both protocol eras from one endpoint.** `protocolVersion: "2026-07-28"` in `buildMcpServer` makes `@mastra/mcp` serve modern clients (a per-request envelope) natively and legacy clients (an `initialize` handshake) through the SDK's stateless fallback; the CIMD side uses `metadataProfile: "mcp-2026-07-28"` in `src/auth/base.ts`.
 - **Transport is stateless Streamable HTTP**, because a per-request server in serverless mode holds no cross-request state or long-lived connection.
 - **Scoping a call.**
   - The route sets `req.auth` (`McpAuthInfo`, whose `extra` carries the user, their instance role and hidden list) on the bridged request; `@mastra/mcp` relays it as `authInfo`.
-  - `mcpScopeFromCall(requestContext, workspaceId)` checks the id against `mcpVisibleWorkspaces`, then the shared `resolveWorkspaceScope` resolves resources and fresh tokens, cookie-free.
+  - `mcpSurface` reads the caller's `AccountCtx`; for a tool that declares `workspaceId`, `mcpWorkspaceFromCall(requestContext, workspaceId)` checks the id against `mcpVisibleWorkspaces`, then the shared `resolveWorkspaceScope` resolves resources and fresh tokens, cookie-free.
   - The visible list and each workspace's scope are memoized per request (`WeakMap<RequestContext, …>`), so several calls in one HTTP request resolve each workspace once.
 - **Account and instance tools.** `listWorkspaces` and `getWorkspace` are how a model finds its `workspaceId`s.
-  - Account tools run on `mcpAccountFromCall`.
+  - An MCP-only tool's `ToolCtx` carries the caller's `AccountCtx` and `reachable` (the visible workspaces), plus the `McpWorkspace` when it declares `workspaceId`.
   - Instance tools are one-line calls into `src/dashboard/stats.ts`, `system.ts`, `system-checks.ts` and `preflight.ts`; `getPreflightWarnings` reads the last deploy's warnings ([dashboard.md](dashboard.md)).
 - **Managing clients.** Every `mcp.*` procedure runs under `appSession` and finds a client by `(clientId, userId)`.
   - `mcp.getClient` takes the slug and answers `null` (the page's 404) for a slug the user does not own.

@@ -42,7 +42,7 @@ import {
 import type { SendDecision } from "@/workflow/reconcile";
 
 import { type MailHandle, type MailListing, mailHandleOf, mailValue } from "./mail";
-import { type Output } from "./output";
+import { type Output, type OrFailure } from "./output";
 import {
   cancelScheduledOutput,
   cancelSnoozeOutput,
@@ -200,7 +200,7 @@ export async function snoozeEmail(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
   args: { id: string; wakeAt: string },
-): Promise<Output<typeof snoozeEmailOutput>> {
+): Promise<OrFailure<typeof snoozeEmailOutput>> {
   const result = await snoozeMessage(mailScopeFor(ctx, mailbox), args);
   if (!result.ok || !result.wakeAt) {
     return { error: result.error ?? "Could not snooze that email" };
@@ -216,7 +216,7 @@ export async function snoozeEmail(
 export async function cancelSnooze(
   mailbox: AgentMailbox,
   id: string,
-): Promise<Output<typeof cancelSnoozeOutput>> {
+): Promise<OrFailure<typeof cancelSnoozeOutput>> {
   const result = await cancelMessageSnooze(mailbox, id);
   if (!result.cancelled) {
     return { error: result.reason ?? "That snooze could not be cancelled" };
@@ -232,7 +232,7 @@ export async function cancelSnooze(
 export async function unsnoozeEmail(
   mailbox: AgentMailbox,
   id: string,
-): Promise<Output<typeof unsnoozeEmailOutput>> {
+): Promise<OrFailure<typeof unsnoozeEmailOutput>> {
   const result = await unsnoozeMessage(mailbox, id);
   if (!result.cancelled) {
     return { error: result.reason ?? "That snooze could not be cancelled" };
@@ -263,7 +263,7 @@ export async function scheduleEmail(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
   args: { payload: DraftPayload; scheduledFor: string; signature: boolean },
-): Promise<Output<typeof scheduleEmailOutput>> {
+): Promise<OrFailure<typeof scheduleEmailOutput>> {
   const mail = mailScopeFor(ctx, mailbox);
   const from = await sendingMailbox(mail);
   const scheduled = await scheduleMessage(mail, from, {
@@ -308,7 +308,7 @@ export async function listScheduled(
 export async function cancelScheduled(
   mailbox: AgentMailbox,
   scheduleId: string,
-): Promise<Output<typeof cancelScheduledOutput>> {
+): Promise<OrFailure<typeof cancelScheduledOutput>> {
   const result = await cancelScheduledMessage(mailbox, scheduleId);
   if (!result.cancelled) {
     return { error: result.reason ?? "That message could not be called back" };
@@ -319,7 +319,7 @@ export async function cancelScheduled(
 export async function retryScheduled(
   mailbox: AgentMailbox,
   scheduleId: string,
-): Promise<Output<typeof retryScheduledOutput>> {
+): Promise<OrFailure<typeof retryScheduledOutput>> {
   const result = await retryScheduledMessage(mailbox, scheduleId);
   if (!result) return { error: "That scheduled message is gone" };
   if (result.state === "refused") return { error: result.message };

@@ -8,7 +8,7 @@ import { RATE_LIMITS } from "@/services/rate-limits";
 import type { AnalysisResult } from "@/types/analysis";
 
 import { getRaw, mailHandleOf } from "./mail";
-import type { Output } from "./output";
+import type { OrFailure } from "./output";
 import { analyzePhishingOutput } from "./schema";
 import type { AgentMailbox } from "./scope";
 
@@ -55,7 +55,7 @@ export async function analyzePhishing(args: {
   userId: string;
   id: string;
   headers?: Headers;
-}): Promise<Output<typeof analyzePhishingOutput>> {
+}): Promise<OrFailure<typeof analyzePhishingOutput>> {
   const { id } = args;
   try {
     const { analysis, cached } = await analyzeMessage({
@@ -75,9 +75,9 @@ export async function analyzePhishing(args: {
     };
   } catch (err) {
     if (err instanceof PhishingRefusal || err instanceof RateLimitedError) {
-      return { id, error: err.message };
+      return { error: err.message };
     }
     console.error("[agent-tool]", err);
-    return { id, error: sanitizeError(err) };
+    return { error: sanitizeError(err) };
   }
 }

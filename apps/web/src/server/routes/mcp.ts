@@ -12,14 +12,20 @@ import { config } from "@/config";
 import { db } from "@/db";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "@/db/auth-schema";
 import { mcpClient } from "@/db/schema";
+import {
+  isMcpToolEnabled,
+  knownMcpToolPrefs,
+  mcpToolsFor,
+  sensitiveToolsTurnedOn,
+} from "@/mastra/roster/keys";
 import { MCP_AUDIENCE } from "@/mcp/auth";
 import { createManualMcpClient, setMcpClientTools } from "@/mcp/clients";
 import { MCP_PRESETS } from "@/mcp/presets";
 import { uniqueMcpClientSlug } from "@/mcp/slug";
-import { isMcpToolEnabled, mcpToolsFor, sensitiveToolsTurnedOn } from "@/mcp/tools";
 import { listMcpWorkspaces } from "@/mcp/workspaces";
 import { RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
+import { platformPolicy } from "@/workspace/policy";
 
 import { appSession } from "../middlewares/app-session";
 import {
@@ -270,7 +276,7 @@ export const mcpRouter = {
     .handler(async ({ input, context }) => {
       const row = await ownedClient(input.clientId, context.appUser.userId);
 
-      await setMcpClientTools(input.clientId, row.capabilities, input.tools);
+      await setMcpClientTools(input.clientId, row.capabilities, knownMcpToolPrefs(input.tools));
 
       const turnedOn = sensitiveToolsTurnedOn(row.capabilities.tools, input.tools);
       if (turnedOn.length > 0) {
@@ -435,12 +441,15 @@ export const mcpRouter = {
           label: row.label,
           preset: row.preset,
           hiddenWorkspaceIds: row.hiddenWorkspaceIds,
-          tools: mcpToolsFor({
-            instanceRole: await instanceRoleOf({
-              id: context.appUser.userId,
-              email: context.appUser.user.email,
-            }),
-          })
+          tools: mcpToolsFor(
+            {
+              instanceRole: await instanceRoleOf({
+                id: context.appUser.userId,
+                email: context.appUser.user.email,
+              }),
+            },
+            platformPolicy(),
+          )
             .filter((tool) => isMcpToolEnabled(tools, tool.key))
             .map((tool) => ({ key: tool.key, label: tool.label })),
         };
@@ -533,7 +542,7 @@ export const mcpRouter = {
       if (existing) {
         await db
           .update(mcpClient)
-          .set({ capabilities: { tools: input.tools }, hiddenWorkspaceIds })
+          .set({ capabilities: { tools: knownMcpToolPrefs(input.tools) }, hiddenWorkspaceIds })
           .where(eq(mcpClient.clientId, input.clientId));
         await approved();
         return { status: true as const };
@@ -547,7 +556,7 @@ export const mcpRouter = {
         slug: await uniqueMcpClientSlug(context.appUser.userId, label),
         preset: null,
         enabled: true,
-        capabilities: { tools: input.tools },
+        capabilities: { tools: knownMcpToolPrefs(input.tools) },
         hiddenWorkspaceIds,
         createdAt: new Date(),
       });

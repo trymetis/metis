@@ -11,7 +11,6 @@ import {
   calendarEventSchema,
   calendarProviderSchema,
   calendarSourceErrorSchema,
-  cancelWorkflowRunOutputSchema,
   connectionResourceSchema,
   contactSchema,
   customLabelColorSchema,
@@ -42,7 +41,6 @@ import {
   grantedInstanceRoleSchema,
   mailProviderSchema,
   previewDecisionOutputSchema,
-  resumeWorkflowRunOutputSchema,
   runStatusSchema,
   subscriptionSenderSchema,
   workflowRunDetailSchema,
@@ -54,7 +52,6 @@ import { themeSourceSchema } from "@/server/schema";
 import { MAIL_SIGNATURE_SCOPES } from "@/types/mail";
 import { STEP_CATEGORIES } from "@/workflow/steps/types";
 
-import { failureOutput, orFailure } from "./output";
 import { eventRecord, fileChangeRecord, fileRecord } from "./records";
 
 export * from "./records";
@@ -67,16 +64,24 @@ export const sentOutput = z.object({ id: z.string().nullable(), addedBcc: z.arra
 
 export const deletedEventOutput = z.object({ calendarId: z.string(), eventId: z.string() });
 
-export const respondedEventOutput = z.union([
-  eventRecord,
-  eventRecord.pick({ id: true, accountId: true, calendarId: true, myResponse: true }),
-]);
+export const respondedEventOutput = eventRecord
+  .partial()
+  .required({ id: true, accountId: true, calendarId: true });
 
-export const changedFileOutput = z.union([fileRecord, fileChangeRecord]);
+export const changedFileOutput = fileChangeRecord.extend(
+  fileRecord.omit({ id: true, driveId: true, name: true, parentId: true }).partial().shape,
+);
 
 export const deletedContactOutput = z.object({ bookId: z.string(), contactId: z.string() });
 
 // mail
+export const listMailboxesOutput = z.object({
+  count: z.number(),
+  mailboxes: z.array(
+    z.object({ mailboxId: z.string(), provider: mailProviderSchema, email: z.string() }),
+  ),
+});
+
 export const emailSummaryOutput = z.object({
   id: z.string(),
   threadId: z.string().optional(),
@@ -113,28 +118,22 @@ export const aggregateInboxOutput = z.object({
 
 export const searchMailOutput = z.object({ count: z.number(), emails: z.array(searchHitOutput) });
 
-export const getBodyOutput = z.union([
-  z.object({
-    id: z.string(),
-    from: z.string().optional(),
-    to: z.array(z.string()).optional(),
-    subject: z.string().optional(),
-    date: z.string().optional(),
-    hasContent: z.boolean(),
-    body: z.string(),
-  }),
-  z.object({ id: z.string(), error: z.string() }),
-]);
+export const getBodyOutput = z.object({
+  id: z.string(),
+  from: z.string().optional(),
+  to: z.array(z.string()).optional(),
+  subject: z.string().optional(),
+  date: z.string().optional(),
+  hasContent: z.boolean(),
+  body: z.string(),
+});
 
-export const getThreadOutput = z.union([
-  z.object({
-    mailbox: z.string(),
-    threadId: z.string(),
-    count: z.number(),
-    emails: z.array(emailSummaryOutput),
-  }),
-  z.object({ threadId: z.string(), error: z.string() }),
-]);
+export const getThreadOutput = z.object({
+  mailbox: z.string(),
+  threadId: z.string(),
+  count: z.number(),
+  emails: z.array(emailSummaryOutput),
+});
 
 export const starOutput = z.object({
   success: z.literal(true),
@@ -164,16 +163,15 @@ export const listAttachmentsOutput = z.object({
   ),
 });
 
-export const getAttachmentTextOutput = z.union([
-  z.object({
-    attachmentId: z.string(),
-    filename: z.string(),
-    kind: z.string(),
-    truncated: z.boolean(),
-    text: z.string(),
-  }),
-  z.object({ error: z.string(), filename: z.string().optional(), mimeType: z.string().optional() }),
-]);
+export const getAttachmentTextOutput = z.object({
+  attachmentId: z.string(),
+  filename: z.string(),
+  kind: z.string(),
+  truncated: z.boolean(),
+  text: z.string(),
+});
+
+export const draftOutput = z.object({ id: z.string() });
 
 export const getRawEmailOutput = z.object({
   mailboxId: z.string(),
@@ -216,66 +214,61 @@ export const listSignaturesOutput = z.object({
   note: z.string(),
 });
 
-export const saveSignatureOutput = orFailure(
-  z.object({
-    saved: z.literal(true),
-    scope: z.enum(MAIL_SIGNATURE_SCOPES),
-    signature: signatureOutput,
-  }),
-);
+export const saveSignatureOutput = z.object({
+  saved: z.literal(true),
+  scope: z.enum(MAIL_SIGNATURE_SCOPES),
+  signature: signatureOutput,
+});
 
-export const deleteSignatureOutput = orFailure(
-  z.object({
-    deleted: z.literal(true),
-    scope: z.enum(MAIL_SIGNATURE_SCOPES),
-    signatureId: z.string(),
-  }),
-);
+export const deleteSignatureOutput = z.object({
+  deleted: z.literal(true),
+  scope: z.enum(MAIL_SIGNATURE_SCOPES),
+  signatureId: z.string(),
+});
 
-export const setMailFooterOutput = orFailure(footerOutput.extend({ updated: z.literal(true) }));
+export const setMailFooterOutput = footerOutput.extend({ updated: z.literal(true) });
 
 // labels
 export const listLabelsOutput = z.object({
   labels: z.array(z.object({ key: z.string(), builtIn: z.boolean() })),
 });
 
-export const setLabelOutput = orFailure(
-  z.object({ success: z.literal(true), mailboxId: z.string(), id: z.string(), label: z.string() }),
-);
+export const setLabelOutput = z.object({
+  success: z.literal(true),
+  mailboxId: z.string(),
+  id: z.string(),
+  label: z.string(),
+});
 
-export const setLabelsOutput = orFailure(
-  z.object({
-    success: z.literal(true),
-    mailboxId: z.string(),
-    label: z.string(),
-    count: z.number(),
-    previous: z.record(z.string(), z.string().nullable()),
-  }),
-);
+export const setLabelsOutput = z.object({
+  success: z.literal(true),
+  mailboxId: z.string(),
+  label: z.string(),
+  count: z.number(),
+  previous: z.record(z.string(), z.string().nullable()),
+});
 
-export const createLabelOutput = orFailure(
-  z.object({
-    created: z.literal(true),
-    mailboxId: z.string(),
-    key: z.string(),
-    name: z.string(),
-    color: customLabelColorSchema,
-  }),
-);
+export const createLabelOutput = z.object({
+  created: z.literal(true),
+  mailboxId: z.string(),
+  key: z.string(),
+  name: z.string(),
+  color: customLabelColorSchema,
+});
 
-export const updateLabelOutput = orFailure(
-  z.object({
-    updated: z.literal(true),
-    mailboxId: z.string(),
-    key: z.string(),
-    name: z.string(),
-    color: customLabelColorSchema,
-  }),
-);
+export const updateLabelOutput = z.object({
+  updated: z.literal(true),
+  mailboxId: z.string(),
+  key: z.string(),
+  name: z.string(),
+  color: customLabelColorSchema,
+});
 
-export const deleteLabelOutput = orFailure(
-  z.object({ deleted: z.literal(true), mailboxId: z.string(), key: z.string() }),
-);
+export const deleteLabelOutput = z.object({
+  deleted: z.literal(true),
+  mailboxId: z.string(),
+  key: z.string(),
+});
 
 export const clearLabelOutput = z.object({
   success: z.literal(true),
@@ -284,17 +277,25 @@ export const clearLabelOutput = z.object({
 });
 
 // inbox
-export const snoozeEmailOutput = orFailure(
-  z.object({ snoozed: z.literal(true), mailboxId: z.string(), id: z.string(), wakeAt: z.string() }),
-);
+export const snoozeEmailOutput = z.object({
+  snoozed: z.literal(true),
+  mailboxId: z.string(),
+  id: z.string(),
+  wakeAt: z.string(),
+});
 
-export const cancelSnoozeOutput = orFailure(
-  z.object({ cancelled: z.literal(true), mailboxId: z.string(), id: z.string(), note: z.string() }),
-);
+export const cancelSnoozeOutput = z.object({
+  cancelled: z.literal(true),
+  mailboxId: z.string(),
+  id: z.string(),
+  note: z.string(),
+});
 
-export const unsnoozeEmailOutput = orFailure(
-  z.object({ unsnoozed: z.literal(true), mailboxId: z.string(), id: z.string() }),
-);
+export const unsnoozeEmailOutput = z.object({
+  unsnoozed: z.literal(true),
+  mailboxId: z.string(),
+  id: z.string(),
+});
 
 export const listSnoozedOutput = z.object({
   mailbox: z.string(),
@@ -312,16 +313,14 @@ export const listSnoozedOutput = z.object({
   ),
 });
 
-export const scheduleEmailOutput = orFailure(
-  z.object({
-    scheduled: z.literal(true),
-    mailboxId: z.string(),
-    scheduleId: z.string(),
-    scheduledFor: z.string(),
-    addedBcc: z.array(z.string()),
-    note: z.string(),
-  }),
-);
+export const scheduleEmailOutput = z.object({
+  scheduled: z.literal(true),
+  mailboxId: z.string(),
+  scheduleId: z.string(),
+  scheduledFor: z.string(),
+  addedBcc: z.array(z.string()),
+  note: z.string(),
+});
 
 export const listScheduledOutput = z.object({
   mailbox: z.string(),
@@ -342,18 +341,18 @@ export const listScheduledOutput = z.object({
   ),
 });
 
-export const cancelScheduledOutput = orFailure(
-  z.object({ cancelled: z.literal(true), mailboxId: z.string(), scheduleId: z.string() }),
-);
+export const cancelScheduledOutput = z.object({
+  cancelled: z.literal(true),
+  mailboxId: z.string(),
+  scheduleId: z.string(),
+});
 
-export const retryScheduledOutput = orFailure(
-  z.object({
-    state: z.literal("resumed"),
-    mailboxId: z.string(),
-    scheduleId: z.string(),
-    message: z.string(),
-  }),
-);
+export const retryScheduledOutput = z.object({
+  state: z.literal("resumed"),
+  mailboxId: z.string(),
+  scheduleId: z.string(),
+  message: z.string(),
+});
 
 export const muteOutput = z.object({
   muted: z.boolean(),
@@ -532,10 +531,12 @@ export const getFileOutput = entrySummaryOutput.extend({
   isProviderDocument: z.boolean(),
 });
 
-export const getFileTextOutput = z.union([
-  z.object({ fileId: z.string(), name: z.string(), truncated: z.boolean(), text: z.string() }),
-  failureOutput.extend({ providerUrl: z.string().nullable().optional() }),
-]);
+export const getFileTextOutput = z.object({
+  fileId: z.string(),
+  name: z.string(),
+  truncated: z.boolean(),
+  text: z.string(),
+});
 
 export const listPinsOutput = z.object({
   count: z.number(),
@@ -544,18 +545,14 @@ export const listPinsOutput = z.object({
   ),
 });
 
-export const pinFolderOutput = orFailure(
-  z.object({
-    pinned: z.literal(true),
-    driveId: z.string(),
-    folderId: z.string(),
-    label: z.string(),
-  }),
-);
+export const pinFolderOutput = z.object({
+  pinned: z.literal(true),
+  driveId: z.string(),
+  folderId: z.string(),
+  label: z.string(),
+});
 
-export const unpinFolderOutput = orFailure(
-  z.object({ unpinned: z.literal(true), pinId: z.string() }),
-);
+export const unpinFolderOutput = z.object({ unpinned: z.literal(true), pinId: z.string() });
 
 export const getDriveQuotaOutput = z.object({
   quotas: z.array(
@@ -600,47 +597,43 @@ export const findMemberMailOutput = z.object({
   ),
 });
 
-export const findMemberFilesOutput = z.union([
-  z.object({ member: memberRef, drives: z.array(z.never()), note: z.string() }),
-  listDrivesOutput.extend({ member: memberRef }),
-  z.object({
-    member: memberRef,
-    drives: listDrivesOutput.shape.drives,
-    query: z.string(),
-    count: z.number(),
-    entries: z.array(entrySummaryOutput),
-    errors: searchDrivesOutput.shape.errors,
-  }),
-]);
+export const findMemberFilesOutput = z.object({
+  member: memberRef,
+  drives: listDrivesOutput.shape.drives,
+  note: z.string().optional(),
+  query: z.string().optional(),
+  count: z.number().optional(),
+  entries: z.array(entrySummaryOutput).optional(),
+  errors: searchDrivesOutput.shape.errors,
+});
 
-export const findMemberEventsOutput = orFailure(
-  z.object({
-    member: memberRef,
-    window: z.object({ timeMin: z.string(), timeMax: z.string() }),
-    count: z.number(),
-    events: z.array(
-      z.object({
-        eventId: z.string(),
-        calendarAccountId: z.string().optional(),
-        calendarId: z.string(),
-        calendarName: z.string().optional(),
-        title: z.string(),
-        start: z.string(),
-        end: z.string(),
-        allDay: z.boolean(),
-        response: attendeeResponseSchema.optional(),
-        organizer: z.boolean(),
-      }),
-    ),
-    errors: z.array(calendarSourceErrorSchema).optional(),
-  }),
-);
+export const findMemberEventsOutput = z.object({
+  member: memberRef,
+  window: z.object({ timeMin: z.string(), timeMax: z.string() }),
+  count: z.number(),
+  events: z.array(
+    z.object({
+      eventId: z.string(),
+      calendarAccountId: z.string().optional(),
+      calendarId: z.string(),
+      calendarName: z.string().optional(),
+      title: z.string(),
+      start: z.string(),
+      end: z.string(),
+      allDay: z.boolean(),
+      response: attendeeResponseSchema.optional(),
+      organizer: z.boolean(),
+    }),
+  ),
+  errors: z.array(calendarSourceErrorSchema).optional(),
+});
 
 // phishing
-export const analyzePhishingOutput = z.union([
-  analysisResultSchema.extend({ id: z.string(), risk_score: z.number(), cached: z.boolean() }),
-  z.object({ id: z.string(), error: z.string() }),
-]);
+export const analyzePhishingOutput = analysisResultSchema.extend({
+  id: z.string(),
+  risk_score: z.number(),
+  cached: z.boolean(),
+});
 
 // account
 export const listWorkspacesOutput = z.object({
@@ -713,46 +706,41 @@ export const createWorkspaceOutput = z.object({
   note: z.string(),
 });
 
-export const attachResourceOutput = orFailure(
-  z.object({
-    attached: z.literal(true),
-    kind: connectionResourceSchema,
-    resourceId: z.string(),
-    workspaceId: z.string(),
-    aiEnabled: z.literal(false),
-    note: z.string(),
-  }),
-);
+export const attachResourceOutput = z.object({
+  attached: z.literal(true),
+  kind: connectionResourceSchema,
+  resourceId: z.string(),
+  workspaceId: z.string(),
+  aiEnabled: z.literal(false),
+  note: z.string(),
+});
 
-export const listSignupInvitesOutput = orFailure(
-  z.object({
-    count: z.number(),
-    invites: z.array(
-      z.object({
-        inviteId: z.string(),
-        email: z.string(),
-        instanceRole: grantedInstanceRoleSchema.nullable(),
-        invitedBy: z.string().nullable(),
-        expiresAt: z.string(),
-        expired: z.boolean(),
-        createdAt: z.string(),
-      }),
-    ),
-  }),
-);
+export const listSignupInvitesOutput = z.object({
+  count: z.number(),
+  invites: z.array(
+    z.object({
+      inviteId: z.string(),
+      email: z.string(),
+      instanceRole: grantedInstanceRoleSchema.nullable(),
+      invitedBy: z.string().nullable(),
+      expiresAt: z.string(),
+      expired: z.boolean(),
+      createdAt: z.string(),
+    }),
+  ),
+});
 
-export const createSignupInviteOutput = orFailure(
-  z.object({
-    invited: z.literal(true),
-    inviteId: z.string(),
-    email: z.string(),
-    expiresAt: z.string(),
-  }),
-);
+export const createSignupInviteOutput = z.object({
+  invited: z.literal(true),
+  inviteId: z.string(),
+  email: z.string(),
+  expiresAt: z.string(),
+});
 
-export const revokeSignupInviteOutput = orFailure(
-  z.object({ revoked: z.literal(true), inviteId: z.string() }),
-);
+export const revokeSignupInviteOutput = z.object({
+  revoked: z.literal(true),
+  inviteId: z.string(),
+});
 
 // admin
 export const themeSummary = z.object({
@@ -761,50 +749,45 @@ export const themeSummary = z.object({
   source: themeSourceSchema,
 });
 
-export const listInvitesOutput = orFailure(
-  z.object({
-    count: z.number(),
-    invites: z.array(
-      z.object({
-        inviteId: z.string(),
-        email: z.string(),
-        role: workspaceRoleSchema,
-        expiresAt: z.string(),
-        createdAt: z.string(),
-      }),
-    ),
-  }),
-);
+export const listInvitesOutput = z.object({
+  count: z.number(),
+  invites: z.array(
+    z.object({
+      inviteId: z.string(),
+      email: z.string(),
+      role: workspaceRoleSchema,
+      expiresAt: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+});
 
-export const removeMemberOutput = orFailure(
-  z.object({
-    removed: z.literal(true),
-    memberId: z.string(),
-    email: z.string(),
-    note: z.string(),
-  }),
-);
+export const removeMemberOutput = z.object({
+  removed: z.literal(true),
+  memberId: z.string(),
+  email: z.string(),
+  note: z.string(),
+});
 
-export const revokeInviteOutput = orFailure(
-  z.object({ revoked: z.literal(true), inviteId: z.string() }),
-);
+export const revokeInviteOutput = z.object({ revoked: z.literal(true), inviteId: z.string() });
 
-export const listThemesOutput = orFailure(
-  z.object({ selectedThemeId: z.string(), themes: z.array(themeSummary) }),
-);
+export const listThemesOutput = z.object({
+  selectedThemeId: z.string(),
+  themes: z.array(themeSummary),
+});
 
-export const setWorkspaceThemeOutput = orFailure(
-  z.object({ updated: z.literal(true), themeId: z.string(), name: z.string() }),
-);
+export const setWorkspaceThemeOutput = z.object({
+  updated: z.literal(true),
+  themeId: z.string(),
+  name: z.string(),
+});
 
-export const createWorkspaceThemeOutput = orFailure(
-  z.object({
-    created: z.literal(true),
-    themeId: z.string(),
-    name: z.string(),
-    selected: z.boolean(),
-  }),
-);
+export const createWorkspaceThemeOutput = z.object({
+  created: z.literal(true),
+  themeId: z.string(),
+  name: z.string(),
+  selected: z.boolean(),
+});
 
 // instance
 export const instanceStatsOutput = dashboardStatsOutputSchema;
@@ -827,7 +810,9 @@ export const instanceMcpClientsOutput = dashboardMcpOutputSchema;
 
 export const instanceAuditLogOutput = dashboardAuditOutputSchema.extend({
   events: z.array(
-    auditEventSchema.omit({ ip: true, userAgent: true }).extend({ sentence: z.string() }),
+    auditEventSchema
+      .omit({ ip: true, userAgent: true })
+      .extend({ createdAt: z.string(), sentence: z.string() }),
   ),
 });
 
@@ -893,35 +878,45 @@ export const listWorkflowStepsOutput = z.object({
 
 export const listWorkflowRunsOutput = z.object({ runs: z.array(workflowRunSchema) });
 
-export const getWorkflowRunOutput = orFailure(z.object({ run: workflowRunDetailSchema }));
+export const getWorkflowRunOutput = z.object({ run: workflowRunDetailSchema });
 
-export const cancelWorkflowRunOutput = orFailure(
-  z.intersection(z.object({ runId: z.string() }), cancelWorkflowRunOutputSchema),
-);
+export const cancelWorkflowRunOutput = z.object({
+  runId: z.string(),
+  state: z.enum(["cancelled", "stopping", "finished"]),
+  message: z.string(),
+  unresolved: z.number().optional(),
+  inFlight: z.number().optional(),
+  status: runStatusSchema.optional(),
+});
 
-export const resumeWorkflowRunOutput = orFailure(
-  z.intersection(z.object({ runId: z.string() }), resumeWorkflowRunOutputSchema),
-);
+export const resumeWorkflowRunOutput = z.object({
+  runId: z.string(),
+  state: z.enum(["resumed", "refused"]),
+  message: z.string(),
+  retrying: z.number().optional(),
+  kept: z.number().optional(),
+  status: runStatusSchema.optional(),
+});
 
-export const workflowWriteOutput = orFailure(z.object({ workflow: workflowSchema }));
+export const workflowWriteOutput = z.object({ workflow: workflowSchema });
 
-export const toggleWorkflowOutput = orFailure(
-  z.object({ success: z.literal(true), workflowId: z.string(), enabled: z.boolean() }),
-);
+export const toggleWorkflowOutput = z.object({
+  success: z.literal(true),
+  workflowId: z.string(),
+  enabled: z.boolean(),
+});
 
-export const deleteWorkflowOutput = orFailure(
-  z.object({ success: z.literal(true), workflowId: z.string() }),
-);
+export const deleteWorkflowOutput = z.object({ success: z.literal(true), workflowId: z.string() });
 
-export const applyWorkflowsOutput = orFailure(
-  z.object({ queued: z.literal(true), runId: z.string(), note: z.string() }),
-);
+export const applyWorkflowsOutput = z.object({
+  queued: z.literal(true),
+  runId: z.string(),
+  note: z.string(),
+});
 
-export const previewDecisionOutput = orFailure(
-  z.object({
-    mailboxId: z.string(),
-    count: z.number(),
-    items: previewDecisionOutputSchema.shape.items,
-    note: z.string(),
-  }),
-);
+export const previewDecisionOutput = z.object({
+  mailboxId: z.string(),
+  count: z.number(),
+  items: previewDecisionOutputSchema.shape.items,
+  note: z.string(),
+});

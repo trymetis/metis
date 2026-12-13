@@ -14,8 +14,8 @@ import {
 } from "@/connections/types";
 import { SIGNATURE_HTML_MAX, SIGNATURE_NAME_MAX } from "@/mail/signature-markup";
 import { summaryCardSchema, summarySpecSchema } from "@/mail/summary-catalog";
+import type { McpToolKey } from "@/mastra/roster/keys";
 import { MCP_PRESET_IDS } from "@/mcp/presets";
-import { MCP_TOOL_KEYS } from "@/mcp/tools";
 import { LOCAL_MAIL_STATES, SEARCH_KINDS } from "@/search/fields";
 import { MAX_SEARCH_LENGTH } from "@/search/query";
 import {
@@ -272,6 +272,11 @@ export const revokeRemoteAllowInputSchema = z.object({
   id: z.string().min(1),
 });
 
+const mcpToolPrefsSchema = z.partialRecord(
+  z.custom<McpToolKey>((key) => typeof key === "string"),
+  z.boolean(),
+);
+
 const totpCodeSchema = z
   .string()
   .trim()
@@ -284,7 +289,7 @@ export const mcpClientSchema = z.object({
   preset: z.enum(MCP_PRESET_IDS).nullable(),
   activeGrants: z.number(),
   enabled: z.boolean(),
-  tools: z.partialRecord(z.enum(MCP_TOOL_KEYS), z.boolean()),
+  tools: mcpToolPrefsSchema,
   hiddenWorkspaceIds: z.array(z.string()),
   createdAt: z.date(),
   lastUsedAt: z.date().nullable(),
@@ -343,7 +348,7 @@ export const setMcpClientEnabledInputSchema = z.object({
 
 export const setMcpClientToolsInputSchema = z.object({
   clientId: z.string().min(1),
-  tools: z.partialRecord(z.enum(MCP_TOOL_KEYS), z.boolean()),
+  tools: mcpToolPrefsSchema,
 });
 
 export const setMcpClientHiddenWorkspacesInputSchema = z.object({
@@ -401,7 +406,7 @@ export type PublicMcpClient = z.infer<typeof publicMcpClientOutputSchema>;
 export const registerMcpConsentClientInputSchema = z.object({
   clientId: z.string().min(1),
   hiddenWorkspaceIds: mcpHiddenWorkspaceIdsSchema.optional(),
-  tools: z.partialRecord(z.enum(MCP_TOOL_KEYS), z.boolean()),
+  tools: mcpToolPrefsSchema,
   code: totpCodeSchema,
 });
 

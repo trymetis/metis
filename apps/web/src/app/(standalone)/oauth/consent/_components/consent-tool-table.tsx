@@ -1,13 +1,13 @@
 import { cn } from "@metis/ui/lib/utils";
 
 import { recordOf } from "@/lib/records";
+import { isMcpToolKey, isSensitiveTool, type McpToolKey } from "@/mastra/roster/keys";
 import {
   CONSENT_ACCESS,
   CONSENT_BUCKETS,
   type ConsentAction,
   type ConsentBucket,
 } from "@/mcp/consent-access";
-import { isMcpToolKey, isSensitiveTool, type McpToolKey } from "@/mcp/tools";
 
 interface ConsentTool {
   key: McpToolKey;

@@ -1,5 +1,9 @@
 import "server-only";
-import { aiEnabled as instanceAiEnabled, phishingDetectionEnabled } from "@/config/runtime";
+import {
+  decisionEnabled,
+  aiEnabled as instanceAiEnabled,
+  phishingDetectionEnabled,
+} from "@/config/runtime";
 import type { WorkspaceAiPolicy, WorkspacePhishingDetectionPolicy } from "@/types/workspace";
 
 export interface WorkspacePolicy {
@@ -21,10 +25,13 @@ export interface ScopePolicy extends ResolvedPolicy {
   workspaceAi: boolean;
 }
 
-export function platformPolicy(): ResolvedPolicy {
+export type Platform = ResolvedPolicy & { decisionWorkflowNode: boolean };
+
+export function platformPolicy(): Platform {
   return {
     ai: instanceAiEnabled(),
     phishingDetection: phishingDetectionEnabled(),
+    decisionWorkflowNode: decisionEnabled("workflowNode"),
   };
 }
 

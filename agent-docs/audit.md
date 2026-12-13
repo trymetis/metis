@@ -14,7 +14,7 @@ See also [AGENTS.md](../AGENTS.md), [workspaces.md](workspaces.md) (the data exp
 | Writing and reading       | `src/audit/index.ts` → `recordAuditEvent`, `appActor`, `AuditActor`, `listUserAuditEvents`, `listWorkspaceAuditEvents`, `listInstanceAuditEvents`, `exportUserAuditEvents`                                                |
 | Retention                 | `src/audit/prune.ts` → `pruneAuditEvents` · run by the `system:audit-prune` workflow (`src/workflow/builtins/system.ts`) · `METIS_AUDIT_RETENTION_DAYS` in `src/config/schema.ts` → `auditConfigSchema`                   |
 | Procedures                | `src/server/routes/audit.ts` → `audit.mine`, `audit.workspace` · `src/server/routes/dashboard.ts` → `dashboard.audit` (`src/dashboard/stats.ts` → `dashboardAudit`)                                                       |
-| Instance MCP tool         | `getInstanceAuditLog` in `src/mastra/mcp/tools/instance.ts` (body `src/ops/instance.ts` → `instanceAuditLog`)                                                                                                             |
+| Instance MCP tool         | `getInstanceAuditLog` in `src/mastra/roster/tools.ts` (body `src/ops/instance.ts` → `instanceAuditLog`)                                                                                                                   |
 | Sentences                 | `src/audit/format.ts` → `formatAuditEvent` (one sentence per event), `auditPhrase` (its fixed wording, for search) · names looked up in `src/audit/index.ts` → `memberNames`                                              |
 | UI                        | shared list `src/components/audit-event-list.tsx` → `AuditEventList` · `src/app/settings/security/_components/security-activity-section.tsx` · `src/app/w/[slug]/settings/activity/page.tsx` · `src/app/dashboard/audit/` |
 | Export                    | `src/account/export.ts` → `securityActivity` ([workspaces.md](workspaces.md))                                                                                                                                             |
@@ -25,7 +25,7 @@ See also [AGENTS.md](../AGENTS.md), [workspaces.md](workspaces.md) (the data exp
 
 - **The log records security-relevant changes, never reads or mail content.**
   - Account: two-factor disabled, sign-in alerts turned off ([auth.md](auth.md)), account deleted.
-  - MCP: a client added by hand, a CIMD client approved at consent, a disabled client re-enabled, a sensitive tool switched on (`sensitiveToolsTurnedOn` in `src/mcp/tools.ts`).
+  - MCP: a client added by hand, a CIMD client approved at consent, a disabled client re-enabled, a sensitive tool switched on (`sensitiveToolsTurnedOn` in `src/mastra/roster/keys.ts`).
   - Resources: a grant revoked (`connection.deleted`), a mailbox, calendar, drive or address book deleted or detached from a workspace, for all four kinds alike.
   - Workspaces: role changes, ownership transfers, member removals, workspace deletion, the mail footer changed or turned off (`workspace.mail_footer_changed`, [mail.md](mail.md)).
   - Invites, account and workspace alike: sent, accepted, declined and revoked, and the Owner being shown a link whose email failed (`invite.*`); a workspace invite's events carry its `workspace_id`.

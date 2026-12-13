@@ -1,10 +1,6 @@
-import { MCP_TOOL_MANIFEST } from "@/mcp/tools";
+import { TOOL_LABELS } from "@/mastra/roster/keys";
 import type { AuditEvent } from "@/server/schema";
 import { type AuditAction, type AuditResourceKind, AUDIT_RESOURCE_NOUNS } from "@/types/audit";
-
-const TOOL_LABELS = new Map<string, string>(
-  MCP_TOOL_MANIFEST.map((tool) => [tool.key, tool.label]),
-);
 
 const ROLE_PHRASES: Record<string, string> = {
   owner: "an owner",

@@ -8,11 +8,36 @@ import {
 import { decisionEnabled } from "@/services/decision";
 import { phishingDetectionEnabled } from "@/services/phishing-detection";
 
-import { type SearchableTools, workspaceSearchableTools } from "./tools/workspace-tools";
+import { agentSurface, buildTools } from "./roster/build";
+import type { ToolKey } from "./roster/keys";
 
-function toolSearch(tools: SearchableTools) {
+export const RESIDENT_TOOL_KEYS = [
+  "listMailboxes",
+  "aggregateInbox",
+  "searchMail",
+  "listCalendars",
+  "listDrives",
+] as const satisfies readonly ToolKey[];
+
+const residentKeys = new Set<string>(RESIDENT_TOOL_KEYS);
+
+const workspaceSurface = agentSurface("workspace", ["workspaceId"]);
+
+function platform(phishingDetection: boolean, decisionWorkflowNode: boolean) {
+  return { ai: true, phishingDetection, decisionWorkflowNode };
+}
+
+export const workspaceResidentTools = buildTools(workspaceSurface, {
+  platform: platform(true, true),
+  only: (key) => residentKeys.has(key),
+});
+
+function toolSearch(phishingDetection: boolean, decisionWorkflowNode: boolean) {
   return new ToolSearchProcessor({
-    tools,
+    tools: buildTools(workspaceSurface, {
+      platform: platform(phishingDetection, decisionWorkflowNode),
+      only: (key) => !residentKeys.has(key),
+    }),
     storage: "context",
     search: {
       topK: 5,
@@ -22,27 +47,24 @@ function toolSearch(tools: SearchableTools) {
   });
 }
 
-function toolSearches(rosters: typeof workspaceSearchableTools.withPhishingDetection) {
-  return {
-    withDecisionSteps: toolSearch(rosters.withDecisionSteps),
-    withoutDecisionSteps: toolSearch(rosters.withoutDecisionSteps),
-  };
-}
-
-const toolSearchWithPhishingDetection = toolSearches(
-  workspaceSearchableTools.withPhishingDetection,
-);
-const toolSearchWithoutPhishingDetection = toolSearches(
-  workspaceSearchableTools.withoutPhishingDetection,
-);
+const searches = {
+  withPhishingDetection: {
+    withDecisionSteps: toolSearch(true, true),
+    withoutDecisionSteps: toolSearch(true, false),
+  },
+  withoutPhishingDetection: {
+    withDecisionSteps: toolSearch(false, true),
+    withoutDecisionSteps: toolSearch(false, false),
+  },
+};
 
 export function workspaceToolSearch(): ToolSearchProcessor {
-  const searches = phishingDetectionEnabled()
-    ? toolSearchWithPhishingDetection
-    : toolSearchWithoutPhishingDetection;
+  const byPhishing = phishingDetectionEnabled()
+    ? searches.withPhishingDetection
+    : searches.withoutPhishingDetection;
   return decisionEnabled("workflowNode")
-    ? searches.withDecisionSteps
-    : searches.withoutDecisionSteps;
+    ? byPhishing.withDecisionSteps
+    : byPhishing.withoutDecisionSteps;
 }
 
 export const sortedTools = {
