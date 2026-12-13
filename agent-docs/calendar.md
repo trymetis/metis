@@ -37,6 +37,9 @@ The calendar resource, per-workspace visibility, `CalendarAdapter` and its Googl
   - Google reads `conferenceData` (video entry point for the link, phone entry points for dial-in); Microsoft reads `onlineMeeting` and `onlineMeetingProvider`, with the Teams conference ID as each number's PIN.
   - Zoho reads `conference_data.meetingdata`, falling back to `app_data.meetingdata.meetinglink`; CalDAV reads RFC 7986 `CONFERENCE` properties, then the known-host heuristic in `meetingUrlFrom`.
   - `conferenceName` names a solution from the join link's host when the provider does not.
+- **A calendar write returns the event its reply carries; nothing reads the event back after writing it.**
+  - `createEvent` and `updateEvent` return a `CalendarEvent`: Google, Microsoft and Zoho map their reply with the mapper `getEvent` uses (Zoho falls back to the body it sent when the reply holds no event); CalDAV maps the VEVENT it built or the merged object it saved (`writtenEvent` in `caldav.ts`).
+  - `respondToEvent` returns `CalendarEvent | null`: Google maps its `events.patch` reply and CalDAV its merged object; Microsoft returns `null`, because Graph answers accept and decline with 202 and no body, and the caller sets `myResponse` on the event it holds (the workflow `calendar.respond` runner).
 - **A Zoho write re-reads the event first and sends its latest `etag`**, because Zoho refuses an edit or delete without one; so the last write wins, as with the other providers (`latestWritable` in `zoho.ts`).
   - Zoho's update replaces the whole event, so an edit resends every writable field read back (`zohoWritableSchema`) with the change on top, including `dateandtime`, which Zoho requires on every edit.
 - **Zoho occurrences are listed one by one and edited one by one.** Each window fetches the series listing (full details) and the `byinstance=true` listing (one entry per occurrence, minimal details) and merges them (`expandInstances`).

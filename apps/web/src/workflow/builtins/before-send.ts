@@ -97,7 +97,7 @@ export async function prepareOutgoing(opts: {
   workspaceId: string;
   mailboxId: string;
   mailboxEmail: string;
-  userId: string;
+  userId: string | null;
   payload: DraftPayload;
   signature?: MailSignatureKind | null;
 }): Promise<{ payload: DraftPayload; addedBcc: string[] }> {

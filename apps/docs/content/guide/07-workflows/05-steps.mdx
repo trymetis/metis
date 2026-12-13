@@ -7,7 +7,7 @@ This page lists every step you can add, grouped the way the step palette groups 
 
 Most settings can be a fixed value or an expression that uses values from earlier steps. Settings such as **Message**, **Event** and **File** start as `item`, which means "the item that reached this step". See [Expressions](/guide/workflows/expressions).
 
-Steps that send or create something are marked **Sends or creates** below. On the canvas, their card has a small dot on the corner of the step's icon. Point at it to see "Sends or creates". Metis Suite never repeats them. If it cannot tell whether one went through, for example because the provider did not answer, the step is marked "Needs review" instead, so nothing is sent or created twice.
+Steps that send or create something are marked **Sends or creates** below. On the canvas, their card has a small dot on the corner of the step's icon. Point at it to see "Sends or creates". Metis Suite never repeats them. If it cannot tell whether one went through, for example because the provider did not answer, the step is marked "needs review" instead, so nothing is sent or created twice.
 
 Fields that take email addresses accept several, separated by commas, for example `ada@example.com, team@example.com`.
 
@@ -50,7 +50,8 @@ Good to know:
 - **Mute the thread** mutes the conversation for the person the workflow runs as.
 - **Add signature** "Adds the default signature of the person the workflow runs as." **Create a draft** and **Send mail** use their default for new messages. **Reply** and **Forward** use their default for replies and forwards. In the signature, `{{name}}` becomes that person's account name. See [Signatures and the mail footer](/guide/mail/signatures).
 - **Send mail**, **Reply** and **Forward** also add the workspace's [mail footer](/guide/mail/signatures#the-workspace-mail-footer), when it is on. **Create a draft** does not. In **Forward**, the signature and the footer come after the forwarded message.
-- In a [test run](/guide/workflows/test-a-workflow), what these steps report they would send does not show the signature or the footer.
+- **Send mail**, **Reply** and **Forward** also get the BCC addresses that enabled **Before mail is sent** workflows add. On the run's page, the step then shows, for example, "Bcc added: archive@example.com". **Create a draft** gets no BCC. See [Add a BCC to outgoing mail](/guide/workflows/add-a-bcc-to-outgoing-mail#which-mail-gets-the-bcc).
+- In a [test run](/guide/workflows/test-a-workflow), what these steps report they would send does not show the signature, the footer or a BCC a workflow would add.
 - To move a message, use **Archive**, **Move to trash** or **Move to Inbox**. On Cloudflare Email, Resend and Amazon SES mailboxes, **Move to Inbox** returns the message to the folder it was in before it was archived or deleted, which may not be the Inbox.
 
 ## Calendar
@@ -89,6 +90,47 @@ The cards of **List events**, **Get an event**, **Create an event**, **Find free
 | **Delete a file**                                 | "Deletes a file or folder."                                                                 | **File**                                                                                                                      |
 
 On a drive with a [folder restriction](/guide/drive/folder-restrictions), **Search files** fails with the reason the drive gave if it cannot check that every result is in a folder the workspace can see. It never passes on a partial list. The run is retried like any other failure (see [Automatic retries](/guide/workflows/run-and-check-history#automatic-retries)). If the step's **When this step fails** setting is **Route the item to an Error output** or **Pass the item on unchanged**, that setting applies instead, and the run is not retried.
+
+### Copy a file
+
+**Copy a file** has no size limit of its own. The size limit your administrator sets for drives that send files through your Metis server does not apply. Which copies work depends on the two drives:
+
+| Copy                                                                                                                                | Works                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Within one Google Drive, one S3 storage drive or one WebDAV drive                                                                   | Yes. These usually finish quickly. On Amazon S3, files up to 5 GB.                                                      |
+| Within one FTP, FTPS or SFTP drive                                                                                                  | Yes. A large file can run out of time, and some servers block it (see below).                                           |
+| From one drive to another, when each is a WebDAV, FTP, FTPS or SFTP drive, or S3 storage that sends files through your Metis server | Yes. A large file can run out of time, and some servers block a copy between two drives on the same server (see below). |
+| Between any other S3 storage drive and another drive                                                                                | No                                                                                                                      |
+| To, from or within OneDrive                                                                                                         | No                                                                                                                      |
+| Between a Google Drive and any other drive, including another Google Drive                                                          | No                                                                                                                      |
+
+Ask your administrator which S3 storage drives send files through your Metis server.
+
+A copy has to finish within the time Metis Suite gives a step: up to 45 seconds by default. Your administrator can change this. The larger the file, the longer the copy takes. If the copy takes longer than that time, it is stopped before it finishes. The step shows "needs review" with "The tick ran out of budget during a provider call", and the run shows **failed** or **partial**. This message means the copy ran out of time. To clear the step, click **Resolve**. When it lists no match, click **Close without retrying** (see [Resolve a step with an unconfirmed outcome](/guide/workflows/cancel-and-retry-runs#resolve-a-step-with-an-unconfirmed-outcome)). Copy smaller files, or ask your administrator to give steps more time. Running the workflow again with the same file usually runs out of time again.
+
+If the stopped copy was replacing a file with the same name on an FTP, FTPS or SFTP drive, that file can be left cut short. The **Resolve** dialog can then list it as a match, with its size in bytes. Before you click **This is it**, check that the size matches the original file. See [Resolve a step with an unconfirmed outcome](/guide/workflows/cancel-and-retry-runs#resolve-a-step-with-an-unconfirmed-outcome).
+
+Other cases where the copy does not go through:
+
+- **The File setting points to a folder.** Only files can be copied.
+- **WebDAV, within one drive:** a file with the same name is already in the target folder. Pick another **Name**, or remove the other file first.
+- **S3 storage, FTP, FTPS or SFTP, within one drive:** you copy a file into its own folder with the same name. Fill in another **Name**.
+- **Amazon S3, within one drive:** the file is larger than 5 GB. Other S3 storage providers have their own limits.
+
+A copy replaces a file with the same name in the target folder without warning. This happens within one S3 storage, FTP, FTPS or SFTP drive, and from one drive to another. Within one Google Drive, the copy is added next to the other file, and both keep the same name.
+
+When a copy does not go through for one of the reasons above, or between drives that cannot copy, the step shows "needs review" with "That didn't go through. Try again." Trying again does not help in these cases. Click **Resolve**, then **Close without retrying** (see [Resolve a step with an unconfirmed outcome](/guide/workflows/cancel-and-retry-runs#resolve-a-step-with-an-unconfirmed-outcome)). Then change the step's settings, or download the file and upload it to the other drive yourself.
+
+#### When a copy is blocked
+
+On some FTP, FTPS or SFTP servers, depending on how your administrator set them up, a workflow cannot copy within the server. This applies to a copy within one drive on that server, and to a copy between two drives on the same server. Copies between different servers are not affected.
+
+When this happens, nothing is copied. The step shows **blocked**, and the run shows **blocked**, or **partial** when other steps finished. The step's badge reads "blocked · This copy can't be done on this drive. Ask your administrator to fix it, then click Retry failed steps on this run."
+
+To fix it:
+
+1. Ask your administrator to change how the server is set up.
+2. The step is not tried again on its own. Once your administrator tells you it is fixed, open the run and click **Retry failed steps**. See [Retry a run](/guide/workflows/cancel-and-retry-runs#retry-a-run).
 
 ## Contacts
 

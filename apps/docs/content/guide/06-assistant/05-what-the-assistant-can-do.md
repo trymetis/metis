@@ -33,6 +33,8 @@ The Workspace Assistant can do everything below, across all the mailboxes, calen
 
 When the assistant sends an email, schedules one or creates a draft, it adds your default signature for new messages after the text. It leaves the signature out if you ask for none, and may leave it out when the text already ends with a sign-off. Updating a draft never adds a signature. Email it sends or schedules also gets the workspace's mail footer, when it is on. Drafts do not. See [Signatures and the mail footer](/guide/mail/signatures).
 
+If your workspace has a workflow that adds a BCC address to outgoing mail, email the assistant sends or schedules gets that address too, the same as mail you send yourself. The approval request shows only the recipients the assistant chose, not that address. After it sends or schedules an email, the assistant can tell you which addresses a workflow added. See [Add a BCC to outgoing mail](/guide/workflows/add-a-bcc-to-outgoing-mail).
+
 When phishing detection is off for a mailbox, the check reports that phishing detection is turned off for this mailbox. If your Metis Suite server has no phishing detection, the assistant cannot check for phishing.
 
 ### Signatures

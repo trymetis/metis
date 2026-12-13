@@ -13,6 +13,7 @@ import type {
   DriveQuota,
   DriveStream,
   DriveUploadSession,
+  MovedEntry,
   NewUpload,
 } from "@/types/drive";
 
@@ -44,8 +45,9 @@ export interface DriveAdapter {
     signal: AbortSignal,
   ): Promise<DriveEntry>;
   createFolder(parentId: string | null, name: string): Promise<DriveEntry>;
-  rename(fileId: string, name: string): Promise<void>;
-  move(fileId: string, newParentId: string | null): Promise<void>;
+  rename(fileId: string, name: string): Promise<MovedEntry>;
+  move(fileId: string, newParentId: string | null): Promise<MovedEntry>;
+  copy?(fileId: string, parentId: string | null, name: string): Promise<DriveEntry>;
   delete(fileId: string): Promise<void>;
   quota(): Promise<DriveQuota | null>;
   changes?(folderId: string | null, cursor: string | null): Promise<DriveChangeSignal | null>;

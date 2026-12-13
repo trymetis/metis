@@ -71,6 +71,7 @@ export function driveConfigFromEnv(e: Env): Record<string, unknown> {
     relayMaxMb: e.METIS_DRIVE_RELAY_MAX_MB,
     relayConcurrency: e.METIS_DRIVE_RELAY_CONCURRENCY,
     relaySecret: e.METIS_DRIVE_RELAY_SECRET,
+    spoolDir: e.METIS_WORKFLOW_SPOOL_DIR,
   };
 }
 

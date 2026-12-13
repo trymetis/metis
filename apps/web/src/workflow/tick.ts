@@ -1,5 +1,6 @@
 import "server-only";
 import { getInstanceConfig } from "@/config/runtime";
+import { spoolState } from "@/drive/spool";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 
 import { emitAppEvent } from "./app-events";
@@ -317,7 +318,7 @@ export async function runWorkflowTick(opts: TickOptions = {}): Promise<TickSumma
 
   const error = failure ? formatTickFailure(failure) : undefined;
   const remaining = await pendingRunCount(clock()).catch(() => 0);
-  await recordTick(clock(), error ?? null).catch((err) => {
+  await recordTick(clock(), error ?? null, await spoolState()).catch((err) => {
     console.error(
       `[workflow] could not record tick health invocation=${owner} code=${errorCode(err)}`,
     );

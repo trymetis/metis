@@ -163,18 +163,14 @@ async function get(accessToken: string, _bookId: string, contactId: string): Pro
   return contact;
 }
 
-async function create(
-  accessToken: string,
-  _bookId: string,
-  draft: ContactDraft,
-): Promise<{ id: string; bookId: string }> {
+async function create(accessToken: string, _bookId: string, draft: ContactDraft): Promise<Contact> {
   const res = await call(zohoCreatedSchema, accessToken, "/contacts?source=Metis", {
     method: "POST",
     body: JSON.stringify({ contacts: [toZoho(draft)] }),
   });
   const id = res?.contacts?.contact_id;
   if (!id) throw new Error("Zoho did not return the new contact's id");
-  return { id, bookId: ZOHO_BOOK_ID };
+  return { ...draft, id, bookId: ZOHO_BOOK_ID, groupIds: [] };
 }
 
 async function update(
@@ -182,11 +178,12 @@ async function update(
   _bookId: string,
   contactId: string,
   draft: ContactDraft,
-): Promise<void> {
+): Promise<Contact> {
   await call(zohoOneSchema, accessToken, `/contacts/${encodeURIComponent(contactId)}`, {
     method: "PUT",
     body: JSON.stringify({ contacts: toZoho(draft) }),
   });
+  return { ...draft, id: contactId, bookId: ZOHO_BOOK_ID };
 }
 
 async function remove(accessToken: string, _bookId: string, contactId: string): Promise<void> {

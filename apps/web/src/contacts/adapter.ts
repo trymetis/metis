@@ -22,8 +22,8 @@ export interface ContactsAdapter {
   listGroups(): Promise<ContactGroup[]>;
   list(opts: ListContactsOptions): Promise<Contact[]>;
   get(bookId: string, contactId: string): Promise<Contact>;
-  create(bookId: string, draft: ContactDraft): Promise<{ id: string; bookId: string }>;
-  update(bookId: string, contactId: string, draft: ContactDraft): Promise<void>;
+  create(bookId: string, draft: ContactDraft): Promise<Contact>;
+  update(bookId: string, contactId: string, draft: ContactDraft): Promise<Contact>;
   delete(bookId: string, contactId: string): Promise<void>;
   lookup(emails: string[], bookIds: string[]): Promise<Contact[]>;
 }

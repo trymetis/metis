@@ -62,7 +62,7 @@ Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [workflow
   - **Found in the Sent listing:** by id, in the sender mailbox's Sent listing, at most `SENT_SCAN_PAGES` pages, read under the run's principal. `getMessage` is not used, because Gmail, Microsoft and Zoho return only the id and body from it.
   - **Sender and subject** match exactly, with "(no subject)" counting as empty.
   - **To and Cc** are compared as two separate address sets, each equal to the expected one, including when empty.
-  - **Bcc** is compared whenever the Sent copy shows it, and must then equal the expected one, even when that had none.
+  - **Bcc** is compared whenever the Sent copy shows it, and must then include every expected address; extra ones are allowed, because Before mail is sent workflows add Bcc when the step sends, after the expected recipients were recorded.
   - **Date:** between `CLOCK_SKEW_MS` before and `DISPATCH_GRACE_MS` after the send step's `started_at` (`dispatchWindow`). That column is written only when a step run is created or reclaimed, and a `dispatching` or `unknown` one is never reclaimed, so later re-marks cannot move it.
   - **Unique:** it is not another run's receipt, and not indistinguishable from an id-less completed send in that mailbox (Microsoft returns a `null` id) that settled within `CLOCK_SKEW_MS` of it with the same `fingerprint`.
 - **Whether a Sent copy shows Bcc depends on the provider.**
@@ -105,7 +105,6 @@ Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [workflow
   - Run detail returns each item's input and output while they are kept, the trigger event, the run's `flow.return` output, and every wait with its approvers and decision.
 - **What an openable run still hides.**
   - An item whose input or output names a mailbox, calendar, drive or address book the caller cannot see loses its detail, error, input and output, and keeps its status.
-  - Any address in an error, detail or approval request that is not one of the caller's visible mailboxes, calendars or drives reads `[hidden address]`.
 - **A run's page is the graph beside a details column** (`workflow-run-detail.tsx`).
   - The header holds the title, a status badge and the actions; under it, `RunFacts` shows trigger, start (or due), duration and attempt, each cell only when it applies.
   - An error sits in a red banner with Retry.

@@ -376,9 +376,12 @@ async function getMessage(accessToken: string, id: string): Promise<Partial<Emai
 
   const headers = msg.payload?.headers ?? [];
   const bcc = parseRecipientList(getHeader(headers, "Bcc")).map((r) => r.email);
+  const attachments: Attachment[] = [];
+  if (msg.payload) collectAttachments(msg.payload, attachments);
   return {
     bodyHtml,
     bodyText,
+    attachments,
     id,
     ...(bcc.length > 0 && { bcc }),
     references: getHeader(headers, "References") || undefined,

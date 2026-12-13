@@ -2,7 +2,7 @@ import { expect } from "vitest";
 
 import type { Account } from "../../clients/harness";
 import type { Rpc } from "../../clients/rpc";
-import { until } from "./poll";
+import { uniqueName, until } from "./poll";
 import { mailboxScope, scope } from "./session";
 
 export const SETTLED = ["completed", "failed", "partial", "blocked", "cancelled"];
@@ -212,5 +212,35 @@ export async function restoreLabels(rpc: Rpc, account: Account, before: LabelMap
   const restored = await labelMap(rpc, account);
   for (const [id, info] of Object.entries(before)) {
     expect(restored[id]?.label, id).toBe(info.label);
+  }
+}
+
+export async function withSubjectBcc<T>(
+  rpc: Rpc,
+  account: Account,
+  args: { subject: string; address: string },
+  run: () => Promise<T>,
+): Promise<T> {
+  const { workflow } = await rpc<{ workflow: { id: string } }>("workflows.create", {
+    ...scope(account),
+    workflow: {
+      name: uniqueName(),
+      enabled: true,
+      graph: graphOf(
+        [
+          node("sending", "trigger.mail.beforeSend", at(0)),
+          node("only", "logic.filter", at(1), {
+            condition: cel(`item.subject == ${JSON.stringify(args.subject)}`),
+          }),
+          node("bcc", "mail.addBcc", at(2), { address: lit(args.address) }),
+        ],
+        [edge("sending", "only"), edge("only", "bcc")],
+      ),
+    },
+  });
+  try {
+    return await run();
+  } finally {
+    await rpc("workflows.delete", { ...scope(account), id: workflow.id });
   }
 }

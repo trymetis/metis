@@ -81,7 +81,12 @@ export const contactsRouter = {
         const adapter = await adapterForAddressBook(account);
         const created = await adapter.create(input.bookId, withDisplayName(input.contact));
         await forgetBookLists(context.addressBook.workspaceId);
-        return { ...created, accountId: account.accountId, addressBookSlug: account.accountSlug };
+        return {
+          id: created.id,
+          bookId: created.bookId,
+          accountId: account.accountId,
+          addressBookSlug: account.accountSlug,
+        };
       } catch (err) {
         throw fail(err);
       }

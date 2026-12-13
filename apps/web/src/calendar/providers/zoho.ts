@@ -30,8 +30,8 @@ export function zohoCalendar(accessToken: string, selfEmail: string): CalendarAd
       listCalendars,
       listEvents: (token, opts) => listEvents(token, opts, selfEmail),
       getEvent: (token, c, e) => getEvent(token, c, e, selfEmail),
-      createEvent,
-      updateEvent,
+      createEvent: (token, draft) => createEvent(token, draft, selfEmail),
+      updateEvent: (token, c, e, patch) => updateEvent(token, c, e, patch, selfEmail),
       deleteEvent,
       respondToEvent,
       searchAst: (token, search) =>
@@ -555,19 +555,22 @@ function eventDataPath(calendarId: string, suffix: string, body: unknown) {
 async function createEvent(
   accessToken: string,
   draft: EventDraft,
-): Promise<{ id: string; calendarId: string }> {
+  selfEmail: string,
+): Promise<CalendarEvent> {
   const calendarId =
     draft.calendarId ?? (await listCalendars(accessToken)).find((c) => c.primary)?.id;
   if (!calendarId) throw new Error("No Zoho calendar to write to");
 
+  const body = toZohoBody(draft);
   const data = await call(
     zohoEventsSchema,
     accessToken,
-    eventDataPath(calendarId, "/events", toZohoBody(draft)),
+    eventDataPath(calendarId, "/events", body),
     { method: "POST" },
   );
   const created = data?.events?.[0];
-  return { id: created?.uid ?? created?.eventid ?? "", calendarId };
+  const id = created?.uid ?? created?.eventid ?? "";
+  return toEvent(created ?? zohoEventSchema.parse(body), calendarId, undefined, selfEmail, id);
 }
 
 async function updateEvent(
@@ -575,7 +578,8 @@ async function updateEvent(
   calendarId: string,
   eventId: string,
   patch: EventPatch,
-): Promise<void> {
+  selfEmail: string,
+): Promise<CalendarEvent> {
   const ref = decodeEventId(eventId);
   const current = await latestWritable(accessToken, calendarId, ref);
   const changes = toZohoBody(patch);
@@ -588,12 +592,15 @@ async function updateEvent(
         },
     );
   }
-  await call(
-    z.unknown(),
+  const body = writeBody(ref, current, changes);
+  const data = await call(
+    zohoEventsSchema,
     accessToken,
-    eventDataPath(calendarId, `/events/${encodeUid(ref.uid)}`, writeBody(ref, current, changes)),
+    eventDataPath(calendarId, `/events/${encodeUid(ref.uid)}`, body),
     { method: "PUT" },
   );
+  const updated = data?.events?.[0] ?? zohoEventSchema.parse(body);
+  return toEvent(updated, calendarId, undefined, selfEmail, eventId);
 }
 
 async function deleteEvent(
@@ -623,7 +630,7 @@ async function deleteEvent(
   });
 }
 
-async function respondToEvent(): Promise<void> {
+async function respondToEvent(): Promise<null> {
   throw new BadRequestError(
     "Zoho Calendar doesn't let guests reply through its API. Reply in Zoho Calendar or from the invitation email.",
   );

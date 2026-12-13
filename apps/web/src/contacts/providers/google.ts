@@ -122,11 +122,7 @@ async function get(h: Handle, _bookId: string, contactId: string): Promise<Conta
   return contact;
 }
 
-function create(
-  h: Handle,
-  _bookId: string,
-  draft: ContactDraft,
-): Promise<{ id: string; bookId: string }> {
+function create(h: Handle, _bookId: string, draft: ContactDraft): Promise<Contact> {
   return serialized(writeKey(h), async () => {
     const res = await client(h).people.createContact({
       personFields: PERSON_FIELDS,
@@ -137,19 +133,25 @@ function create(
         })),
       },
     });
-    if (!res.data.resourceName) throw new Error("Google did not return the new contact's id");
-    return { id: res.data.resourceName, bookId: GOOGLE_BOOK_ID };
+    const contact = toContact(res.data);
+    if (!contact) throw new Error("Google did not return the new contact's id");
+    return contact;
   });
 }
 
-function update(h: Handle, _bookId: string, contactId: string, draft: ContactDraft): Promise<void> {
+function update(
+  h: Handle,
+  _bookId: string,
+  contactId: string,
+  draft: ContactDraft,
+): Promise<Contact> {
   return serialized(writeKey(h), async () => {
     const api = client(h);
     const current = await api.people.get({
       resourceName: contactId,
       personFields: "metadata,memberships",
     });
-    await api.people.updateContact({
+    const res = await api.people.updateContact({
       resourceName: contactId,
       updatePersonFields: UPDATE_FIELDS,
       personFields: PERSON_FIELDS,
@@ -168,6 +170,9 @@ function update(h: Handle, _bookId: string, contactId: string, draft: ContactDra
           : { resourceNamesToRemove: [contactId] },
       });
     }
+    const contact = toContact(res.data);
+    if (!contact) throw new Error("Google returned a contact without an id");
+    return { ...contact, groupIds: [...after] };
   });
 }
 

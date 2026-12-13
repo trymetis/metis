@@ -219,8 +219,8 @@ export function matchSent(
   const matched = ["sender", "subject", "to", "cc"];
   const shownBcc = addressSet(email.bcc);
   if (shownBcc.size > 0) {
-    if (!sameSet(shownBcc, addressSet(opts.expected.bcc))) {
-      return { ok: false, reason: "its Bcc recipients do not match" };
+    if (![...addressSet(opts.expected.bcc)].every((address) => shownBcc.has(address))) {
+      return { ok: false, reason: "its Bcc recipients do not include every expected one" };
     }
     matched.push("bcc");
   }

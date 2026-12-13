@@ -3,7 +3,7 @@ title: Add a BCC to outgoing mail
 description: Build a workflow that copies the mail you send to another address, such as an archive.
 ---
 
-A workflow that starts with **Before mail is sent** runs each time someone in the workspace sends a message from the mail app, just before it goes out. With an **Add a Bcc** step, it adds an address as a blind copy (BCC). The people you write to do not see a BCC address.
+A workflow that starts with **Before mail is sent** runs each time a message is sent from a mailbox in the workspace, just before it goes out. This covers mail sent from the mail app, by the AI assistant, by a connected AI client and by a workflow. With an **Add a Bcc** step, it adds an address as a blind copy (BCC). The people you write to do not see a BCC address.
 
 Use this to keep a copy of your sent mail in an archive mailbox, or to copy a team address on everything you send.
 
@@ -27,7 +27,7 @@ Use this to keep a copy of your sent mail in an archive mailbox, or to copy a te
 8. Drag from the output on the right of **Before mail is sent** to the input on the left of **Add a Bcc**.
 9. A new workflow starts turned off. Click the switch next to the name so that it says **Enabled**, then click **Save**.
 
-From now on, every message anyone in the workspace sends from the chosen mailboxes in the mail app, including scheduled messages, gets the extra BCC address.
+From now on, every message sent from the chosen mailboxes gets the extra BCC address. See [Which mail gets the BCC](#which-mail-gets-the-bcc).
 
 ## Copy only some messages
 
@@ -44,17 +44,47 @@ To add the BCC only to some messages, put an **If** or a **Filter** step between
    item.to.exists(a, a.endsWith("@example.com"))
    ```
 
-The message being sent has these fields: `to`, `cc`, `bcc`, `subject`, `body` (the plain text) and `mailboxId`. The workspace's [mail footer](/guide/mail/signatures#the-workspace-mail-footer) is not part of the message these workflows see. See [Expressions](/guide/workflows/expressions#build-a-condition-from-rows) for how to build or write a condition.
+The message being sent has these fields: `to`, `cc`, `bcc`, `subject`, `body` (the plain text) and `mailboxId`. The workspace's [mail footer](/guide/mail/signatures#the-workspace-mail-footer) is not part of the message these workflows see.
+
+Whether `body` holds the signature depends on how the message is sent:
+
+- **From the mail app:** `body` holds the signature, because the signature is part of the text you send.
+- **By the AI assistant, a connected AI client or a workflow's Send mail, Reply or Forward step:** `body` does not hold the signature. The signature is still added to the message that goes out.
+
+So a condition on `body` that looks for words from your signature matches only mail sent from the mail app.
+
+See [Expressions](/guide/workflows/expressions#build-a-condition-from-rows) for how to build or write a condition.
+
+## Which mail gets the BCC
+
+Mail sent from the chosen mailboxes gets the BCC when it is sent:
+
+- from the mail app, including scheduled messages;
+- by the AI assistant, when it sends an email or schedules one;
+- by a connected AI client, with **Send email** or **Schedule email**;
+- by a workflow's **Send mail**, **Reply** or **Forward** step.
+
+For a scheduled message, the BCC is worked out when the message is scheduled, not when it goes out.
+
+These do not get the BCC:
+
+- **Drafts.** A draft saved in the mail app, by the assistant, by an AI client or by a workflow's **Create a draft** step gets no BCC while it is a draft.
+- **Unsubscribe emails.** When you unsubscribe from a newsletter and Metis Suite does it by sending an email for you, that email gets no BCC.
+
+## Who sees the added BCC
+
+- **In the mail app:** after someone clicks **Send** or schedules a message, the notice adds the addresses a workflow added, for example "A workflow added Bcc: archive@example.com". The notice then stays on screen for 10 seconds.
+- **In a workflow run:** on the run's page, a **Send mail**, **Reply** or **Forward** step that got a BCC shows it after the "sent as" detail, in its badge and on the item's row, for example "Bcc added: archive@example.com". A [test run](/guide/workflows/test-a-workflow) only shows what these steps would send, without the BCC.
+- **With the AI assistant:** after it sends or schedules an email, the assistant can tell you which addresses a workflow added. The approval request shows only the recipients the assistant chose.
+- **With an AI client:** the results of **Send email** and **Schedule email** list the added addresses in `addedBcc`. See [What an MCP client can do](/guide/assistant/what-an-mcp-client-can-do).
 
 ## Good to know
 
-- **Only mail sent from the mail app.** Messages sent from the chosen mailboxes in the mail app get the BCC, including scheduled messages. For a scheduled message, the BCC is worked out when you schedule it. Mail sent by the AI assistant, a connected AI client or a workflow's **Send mail**, **Reply** or **Forward** step does not.
 - **Attachments are not visible here.** The message these workflows see has no attachments, so a condition on `item.attachments` never matches.
 - **An address is never added twice.** If the address is already on the message as a recipient, Cc or BCC, it is not added again.
 - **Only a few steps work here.** After **Before mail is sent**, you can use only **If**, **Switch**, **Filter**, **Stop** and **Add a Bcc**. Any other step shows a problem such as "Label cannot run before a message is sent", and the workflow cannot be saved. **Before mail is sent** must also be the workflow's only trigger.
 - **It follows the creator's access.** A workflow adds its address only to mail sent from mailboxes its creator can reach in the workspace.
 - **Several workflows can add addresses.** If more than one enabled workflow applies to a message, each one adds its address.
-- **The sender is told.** After someone clicks **Send** or schedules a message, the notice adds the addresses a workflow added, for example "A workflow added Bcc: archive@example.com". The notice then stays on screen for 10 seconds.
 - **Changes are recorded.** Creating, editing, turning on or off and deleting a workflow that starts with **Before mail is sent** is recorded, and the row says the workflow "can add a Bcc to mail members send". Workspace owners and admins see it on the workspace [Activity](/guide/workspaces/workspace-activity) page.
 - **No runs in the history.** These workflows run as part of sending, so they do not appear on the **Runs** page.
 - **Turned off means no copy.** A disabled workflow adds nothing.

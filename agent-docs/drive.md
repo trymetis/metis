@@ -94,6 +94,11 @@ See also [AGENTS.md](../AGENTS.md), [drive-providers.md](drive-providers.md), [d
   - The relay route holds a signature, not a session, so it builds the adapter from the drive id and calls `readStream` / `writeStream` directly.
   - `workspaceDrives.roots` builds the adapter too, because it lists every top-level folder unfiltered for the visibility picker; it carries the same owner, admin or drive-owner check as `workspaceDrives.setVisibility`, so a member never sees the names of hidden roots.
 - **Composite ids `<driveId>:<providerFileId>` are produced only by the aggregate surface**, and a cross-drive `move` is refused.
+- **`rename` and `move` return what changed, `{ id, name, parentId, entry }` (`MovedEntry` in `src/types/drive.ts`), and every caller keeps the new id; nothing reads the entry back.**
+  - Google (`files.update` with the same `fields` as its other reads) and Graph (`PATCH`) return the updated item as `entry`.
+  - S3, WebDAV, FTP and SFTP return the new path as `id` with `entry: null`, because their protocols answer with a status only, and a path-addressed id changes on every rename or move.
+  - The surface tags `id`, `parentId` and `entry` like any entry (`tagMoved`), so the aggregate surface returns composite ids.
+- **`copy` is optional and copies one file within one drive natively** (`DriveAdapter.copy`): Google `files.copy`, S3 `CopyObject`, WebDAV `COPY` with `Overwrite: F`. The surface returns `null` when the adapter has none, or, on the aggregate surface, when the target is another drive; the caller then streams ([workflow-graph.md](workflow-graph.md)).
 - **`visible_root_ids` is an app-level restriction, never provider isolation**: the token still reads the whole drive, so describe it as a product guarantee only. Empty means no restriction.
 - **Every read except a root listing, and every write, checks the entry's top-level ancestor.**
   - Root listings filter cheaply.

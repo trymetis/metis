@@ -10,6 +10,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
 - Gateway push needs Cloudflare Email, Resend and Amazon SES gateway releases with push; with an older gateway, its mailboxes keep being scanned as before.
+- Contains a database migration that adds a column recording whether the process that runs workflows has a spool folder.
+- A workflow **Copy a file** within an FTP or SFTP server whose Pool size is 1 now needs `METIS_WORKFLOW_SPOOL_DIR` set to a writable folder on the process that runs workflows (the worker under `bullmq`, else the app); without it the step is blocked. Deploy checks, the System overview and every settings save warn about such servers until the process that runs workflows reports a writable spool folder, and warn when the folder it is given cannot be written.
 
 ### Added
 
@@ -17,11 +19,21 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - Cloudflare Email, Resend and Amazon SES server entries take an optional `pushReregisterSec`, which repeats each mailbox's push registration that often so a gateway that lost it gets it back.
 - When a gateway refuses a push registration, the workflow trigger shows why in the editor and the dashboard's System overview counts the failing triggers; a workflow public URL that is not `https://` gets a warning on save and on the System overview.
 
+### Changed
+
+- Workflow run history and pending approvals show email addresses as they are, instead of replacing addresses outside the workspace's own accounts with "[hidden address]".
+- Mail sent by the AI assistant, a connected AI client or a workflow's **Send mail**, **Reply** or **Forward** step now gets the Bcc that **Before mail is sent** workflows add, like mail sent from the composer. The assistant and AI clients are told which addresses were added when they send or schedule, and a workflow run shows them on the step.
+
 ### Fixed
 
 - Compact summary cards on message rows and above an opened message no longer overlap the date or the next pane when the space is narrow, such as with a message or the agent open: they show fewer details and their buttons become icons until there is room.
 - Links on summary cards, such as **Track**, **Join**, **Pay** and **View order**, are announced as links by screen readers instead of as buttons.
 - In search, results from an earlier query no longer show under what you are typing, so a late answer can no longer move the highlight and make Enter open a message instead of the command you picked.
+- The assistant and MCP keep a message's new id after archiving, restoring or deleting it on IMAP, Outlook and Zoho, so the next action on that message works.
+- The assistant and MCP return a file's new id after renaming or moving it on S3, WebDAV, FTP and SFTP drives, so the next action on that file works.
+- Workflow **Move a file** and **Rename a file** steps work on S3, WebDAV, FTP and SFTP drives.
+- Workflow **Copy a file** copies files larger than 10 MB, and copies within one Google Drive.
+- Contacts that a workflow creates, edits or deletes show in Contacts straight away.
 
 ## Releases
 

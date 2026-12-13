@@ -184,20 +184,32 @@ async function create(
   credentials: CaldavCredentials,
   bookId: string,
   draft: ContactDraft,
-): Promise<{ id: string; bookId: string }> {
+): Promise<Contact> {
   const client = await getClient(credentials);
   const book = await findBook(credentials, bookId);
   const uid = crypto.randomUUID();
   const filename = `${uid}.vcf`;
+  const data = buildVCard(draft, uid);
   const res = await client.createVCard({
     addressBook: book,
     filename,
-    vCardString: buildVCard(draft, uid),
+    vCardString: data,
     fetchOptions: fetchOptions(credentials),
   });
   if (!res.ok) throw new Error(`The CardDAV server refused the new contact (${res.status})`);
   const base = book.url.endsWith("/") ? book.url : `${book.url}/`;
-  return { id: new URL(filename, base).toString(), bookId };
+  return written(new URL(filename, base).toString(), data, res, bookId, draft);
+}
+
+function written(
+  url: string,
+  data: string,
+  res: Response,
+  bookId: string,
+  draft: ContactDraft,
+): Contact {
+  const etag = res.headers.get("etag") ?? undefined;
+  return parseVCard({ url, etag, data }, bookId) ?? { ...draft, id: url, bookId, etag };
 }
 
 async function update(
@@ -205,14 +217,16 @@ async function update(
   bookId: string,
   contactId: string,
   draft: ContactDraft,
-): Promise<void> {
+): Promise<Contact> {
   const client = await getClient(credentials);
   const card = await fetchCard(credentials, bookId, contactId);
+  const data = mergeVCard(String(card.data), draft);
   const res = await client.updateVCard({
-    vCard: { url: card.url, etag: card.etag, data: mergeVCard(String(card.data), draft) },
+    vCard: { url: card.url, etag: card.etag, data },
     fetchOptions: fetchOptions(credentials),
   });
   if (!res.ok) throw new Error(`The CardDAV server refused the change (${res.status})`);
+  return written(card.url, data, res, bookId, draft);
 }
 
 async function remove(

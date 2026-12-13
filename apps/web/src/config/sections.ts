@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { recordOf } from "@/lib/records";
+import type { SpoolState } from "@/types/drive";
 import { CONFIG_SECTIONS, type ConfigSection } from "@/types/instance-config";
 
 import { type BootConfig, serverlessHost, suppliedByEnv, suppliedByFile } from ".";
@@ -187,6 +188,25 @@ function anyProviderConfigured(instance: InstanceConfig): boolean {
     instance.ftpServers.length > 0 ||
     instance.sftpServers.length > 0
   );
+}
+
+export function spoolWarnings(instance: InstanceConfig, state: SpoolState | null): string[] {
+  const servers = [
+    ...instance.ftpServers.map((server) => ({ ...server, kind: "FTP" })),
+    ...instance.sftpServers.map((server) => ({ ...server, kind: "SFTP" })),
+  ];
+  if (servers.length === 0 || state === "ready") return [];
+  if (state === "broken") {
+    return [
+      "The process that runs workflows has METIS_WORKFLOW_SPOOL_DIR set to a folder it cannot write to, so every workflow Copy a file within one FTP or SFTP server is blocked until that folder exists and is writable.",
+    ];
+  }
+  return servers
+    .filter((server) => server.poolSize === 1)
+    .map(
+      (server) =>
+        `The ${server.kind} server "${server.name}" has Pool size 1, so a workflow Copy a file within its drives is blocked unless the process that runs workflows has METIS_WORKFLOW_SPOOL_DIR set to a writable folder, or the Pool size is 2 or more.`,
+    );
 }
 
 export function instanceConfigWarnings(instance: InstanceConfig): string[] {

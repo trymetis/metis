@@ -11,6 +11,7 @@ import type {
   DriveListing,
   DriveQuota,
   DriveUploadSession,
+  MovedEntry,
   NewUpload,
 } from "@/types/drive";
 
@@ -244,18 +245,23 @@ async function createFolder(
   return toEntry(created);
 }
 
-async function rename(accessToken: string, fileId: string, name: string): Promise<void> {
-  await getGraphClient(accessToken).api(itemPath(fileId)).patch({ name });
+function moved(item: DriveItem): MovedEntry {
+  const entry = toEntry(item);
+  return { id: entry.id, name: entry.name, parentId: entry.parentId, entry };
+}
+
+async function rename(accessToken: string, fileId: string, name: string): Promise<MovedEntry> {
+  return moved(await getGraphClient(accessToken).api(itemPath(fileId)).patch({ name }));
 }
 
 async function move(
   accessToken: string,
   fileId: string,
   newParentId: string | null,
-): Promise<void> {
+): Promise<MovedEntry> {
   const parentReference = newParentId ? { id: newParentId } : { path: "/drive/root" };
 
-  await getGraphClient(accessToken).api(itemPath(fileId)).patch({ parentReference });
+  return moved(await getGraphClient(accessToken).api(itemPath(fileId)).patch({ parentReference }));
 }
 
 async function deleteEntry(accessToken: string, fileId: string): Promise<void> {

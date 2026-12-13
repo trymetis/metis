@@ -155,6 +155,42 @@ test("Create a contact then Update a contact save it with the changed field", as
   }
 });
 
+test("a contact that Create a contact saves is found by the saved-contact lookup at once", async () => {
+  const { rpc, account } = await ana();
+  const book = await addressBookId(rpc, account);
+  const name = uniqueName();
+  const email = `${name}@demo.trymetis.email`;
+  const lookup = async () =>
+    (
+      await rpc<{ matches: { email: string }[] }>("contacts.lookup", {
+        ...scope(account),
+        emails: [email],
+      })
+    ).matches.map((m) => m.email);
+  try {
+    expect(await lookup()).toEqual([]);
+    const run = await runOnce(
+      rpc,
+      account,
+      graphOf(
+        [
+          node("manual", "trigger.manual", at(0)),
+          node("create", "contacts.create", at(1), {
+            addressbook: lit(book),
+            name: lit(name),
+            email: lit(email),
+          }),
+        ],
+        [edge("manual", "create")],
+      ),
+    );
+    expect(run.status).toBe("completed");
+    expect(await lookup()).toEqual([email]);
+  } finally {
+    for (const contact of await find(rpc, account, name)) await remove(rpc, account, contact);
+  }
+});
+
 test("Search contacts then Delete a contact removes it from the address book", async () => {
   const { rpc, account } = await ana();
   const book = await addressBookId(rpc, account);

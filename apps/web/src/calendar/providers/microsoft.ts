@@ -284,10 +284,7 @@ async function getEvent(
   return toEvent(raw, calendarId);
 }
 
-async function createEvent(
-  accessToken: string,
-  draft: EventDraft,
-): Promise<{ id: string; calendarId: string }> {
+async function createEvent(accessToken: string, draft: EventDraft): Promise<CalendarEvent> {
   const path = draft.calendarId ? `/me/calendars/${draft.calendarId}/events` : "/me/events";
 
   const body = toGraphBody(draft);
@@ -297,16 +294,19 @@ async function createEvent(
   }
 
   const created: GraphEvent = await getGraphClient(accessToken).api(path).post(body);
-  return { id: created.id ?? "", calendarId: draft.calendarId ?? "" };
+  return toEvent(created, draft.calendarId ?? "");
 }
 
 async function updateEvent(
   accessToken: string,
-  _calendarId: string,
+  calendarId: string,
   eventId: string,
   patch: EventPatch,
-): Promise<void> {
-  await getGraphClient(accessToken).api(`/me/events/${eventId}`).patch(toGraphBody(patch));
+): Promise<CalendarEvent> {
+  const updated: GraphEvent = await getGraphClient(accessToken)
+    .api(`/me/events/${eventId}`)
+    .patch(toGraphBody(patch));
+  return toEvent(updated, calendarId);
 }
 
 async function deleteEvent(
@@ -329,11 +329,12 @@ async function respondToEvent(
   _calendarId: string,
   eventId: string,
   response: AttendeeResponse,
-): Promise<void> {
+): Promise<null> {
   const action = RESPOND_PATH[response];
   if (!action) throw new Error("Outlook cannot reset an invite response");
 
   await getGraphClient(accessToken)
     .api(`/me/events/${eventId}/${action}`)
     .post({ sendResponse: true });
+  return null;
 }

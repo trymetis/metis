@@ -601,15 +601,6 @@ export async function requestWorkflowRun(
   return { runId };
 }
 
-const ADDRESS = /[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[a-z]{2,}/gi;
-
-function maskAddresses(text: string | null | undefined, visible: Set<string>): string | null {
-  if (!text) return null;
-  return text.replace(ADDRESS, (address) =>
-    visible.has(address.toLowerCase()) ? address : "[hidden address]",
-  );
-}
-
 function resourcesOf(value: unknown, depth = 0): { kind: ResourceKind; id: string }[] {
   if (depth > 3 || !value || typeof value !== "object") return [];
   if (Array.isArray(value))
@@ -628,17 +619,6 @@ function resourcesOf(value: unknown, depth = 0): { kind: ResourceKind; id: strin
   return found;
 }
 
-function visibleAddresses(scope: WorkspaceScope): Set<string> {
-  return new Set(
-    [
-      ...scope.mailboxes.map((m) => m.email),
-      ...scope.calendars.map((c) => c.email),
-      ...scope.drives.map((d) => d.email),
-      ...scope.addressBooks.map((a) => a.email),
-    ].map((email) => email.toLowerCase()),
-  );
-}
-
 export async function getWorkspaceRun(
   scope: WorkspaceScope,
   runId: string,
@@ -655,8 +635,6 @@ export async function getWorkspaceRun(
   }
 
   const allowed = accessible(scope);
-  const visible = visibleAddresses(scope);
-  const mask = (text: string | null | undefined) => maskAddresses(text, visible);
   const hidden = (value: unknown) => resourcesOf(value).some((r) => !allowed[r.kind].has(r.id));
 
   const requester = run.input.requestedByUserId ?? null;
@@ -703,8 +681,8 @@ export async function getWorkspaceRun(
           attempts: stepRun.attempts,
           startedAt: stepRun.startedAt?.toISOString() ?? null,
           finishedAt: stepRun.finishedAt?.toISOString() ?? null,
-          detail: conceal || typeof stored?.detail !== "string" ? null : mask(stored.detail),
-          error: conceal ? null : mask(stepRun.error),
+          detail: conceal || typeof stored?.detail !== "string" ? null : stored.detail || null,
+          error: conceal ? null : stepRun.error || null,
           operation: stepRun.receipt?.operation ?? null,
           title: conceal
             ? null
@@ -732,7 +710,7 @@ export async function getWorkspaceRun(
               ? {
                   outcome: stepRun.resolution.outcome,
                   reason: stepRun.resolution.reason,
-                  note: conceal ? null : mask(stepRun.resolution.note),
+                  note: conceal ? null : stepRun.resolution.note || null,
                   resolvedAt: stepRun.resolvedAt.toISOString(),
                   resolvedBy: person(stepRun.resolvedByUserId),
                 }
@@ -741,7 +719,7 @@ export async function getWorkspaceRun(
       });
     const nodeLines = lines
       .filter((line) => line.nodeId === nodeId)
-      .map((line) => ({ status: line.status, count: line.count, detail: mask(line.detail) }));
+      .map((line) => ({ status: line.status, count: line.count, detail: line.detail || null }));
     const taken = new Set(
       row.stepRuns
         .filter((stepRun) => stepRun.nodeId === nodeId && stepRun.status === "completed")
@@ -778,9 +756,9 @@ export async function getWorkspaceRun(
     startedAt: run.startedAt?.toISOString() ?? null,
     finishedAt: run.finishedAt?.toISOString() ?? null,
     attempts: run.attempts,
-    error: mask(run.error),
+    error: run.error || null,
     upgraded: run.upgraded,
-    steps: lines.map((line) => ({ ...line, detail: mask(line.detail) ?? undefined })),
+    steps: lines.map((line) => ({ ...line, detail: line.detail || undefined })),
     revision: row.revision,
     revisionCreatedAt: row.revisionCreatedAt.toISOString(),
     revisionAuthor: person(row.revisionAuthorUserId),
@@ -806,7 +784,7 @@ export async function getWorkspaceRun(
       status: wait.status,
       wakeAt: wait.wakeAt?.toISOString() ?? null,
       deadlineAt: wait.deadlineAt?.toISOString() ?? null,
-      request: wait.request ? mask(wait.request) : null,
+      request: wait.request || null,
       approvers: (wait.approvers ?? []).flatMap((id) => {
         const found = person(id);
         return found ? [found] : [];
@@ -953,7 +931,6 @@ export async function pageWorkspaceRuns(opts: {
       }
     }
   }
-  const visible = visibleAddresses(opts.scope);
   const runs = seen.map((row) => ({
     id: row.id,
     workflowId: row.workflowId,
@@ -963,12 +940,9 @@ export async function pageWorkspaceRuns(opts: {
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
     attempts: row.attempts,
-    error: maskAddresses(row.error, visible),
+    error: row.error || null,
     upgraded: row.upgraded,
-    steps: (row.summary ?? []).map((line) => ({
-      ...line,
-      detail: maskAddresses(line.detail, visible) ?? undefined,
-    })),
+    steps: (row.summary ?? []).map((line) => ({ ...line, detail: line.detail || undefined })),
   }));
   return { runs, nextCursor: more && before ? encodeCursor(before) : null };
 }
@@ -985,13 +959,12 @@ export async function latestWorkspaceRuns(
 
 export async function listPendingApprovals(scope: WorkspaceScope): Promise<PendingApproval[]> {
   const rows = await listOpenApprovals({ workspaceId: scope.workspaceId, userId: scope.userId });
-  const visible = visibleAddresses(scope);
   return rows.map((row) => ({
     id: row.id,
     runId: row.runId,
     workflowId: row.workflowId,
     workflowName: row.workflowName,
-    request: maskAddresses(row.request, visible) ?? "",
+    request: row.request ?? "",
     createdAt: row.createdAt.toISOString(),
     deadlineAt: row.deadlineAt?.toISOString() ?? null,
   }));

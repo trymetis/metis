@@ -3,7 +3,16 @@ import { expect, test } from "vitest";
 import type { Rpc } from "../../clients/rpc";
 import { uniqueName, until } from "../support/poll";
 import { ana, mailboxScope, scope } from "../support/session";
-import { at, edge, getRun, graphOf, lit, node, waitForRun } from "../support/workflow";
+import {
+  at,
+  edge,
+  getRun,
+  graphOf,
+  lit,
+  node,
+  waitForRun,
+  withSubjectBcc,
+} from "../support/workflow";
 
 const OUTSIDE_DOMAIN = "discard.demo.trymetis.email";
 const SIGNATURE = "Workflow signature from the e2e suite";
@@ -114,3 +123,50 @@ test(
   },
   4 * 60_000,
 );
+
+test("Send mail gets the Bcc a before-send workflow adds, and its step names the added address", async () => {
+  const { rpc, account } = await ana();
+  const box = mailboxScope(account);
+  const ws = scope(account);
+  const { mailboxes } = await rpc<{ mailboxes: { mailboxId: string; slug: string }[] }>(
+    "workspaceMailboxes.list",
+    ws,
+  );
+  const mailboxId = mailboxes.find((m) => m.slug === account.mailboxSlug)?.mailboxId;
+  if (!mailboxId) throw new Error("the seeded mailbox is not in the workspace");
+  const subject = `${uniqueName()} bcc`;
+  const archive = `archive@${OUTSIDE_DOMAIN}`;
+  const graph = graphOf(
+    [
+      node("manual", "trigger.manual", at(0)),
+      node("send", "mail.send", at(1), {
+        mailbox: lit(mailboxId),
+        to: lit([`sent@${OUTSIDE_DOMAIN}`]),
+        subject: lit(subject),
+        body: lit("Sent by a workflow"),
+        signature: lit(false),
+      }),
+    ],
+    [edge("manual", "send")],
+  );
+  await withSubjectBcc(rpc, account, { subject, address: archive }, async () => {
+    const { workflow } = await rpc<{ workflow: { id: string } }>("workflows.create", {
+      ...ws,
+      workflow: { name: uniqueName(), enabled: true, graph },
+    });
+    try {
+      const { runId } = await rpc<{ runId: string }>("workflows.run", { ...ws, id: workflow.id });
+      const run = await waitForRun(rpc, account, runId, 120_000);
+      expect(run.status, (await getRun(rpc, account, runId)).error ?? "").toBe("completed");
+      const detail = await rpc<{
+        run: { nodes: { nodeId: string; lines: { status: string; detail: string | null }[] }[] };
+      }>("workflows.getRun", { ...ws, runId });
+      const line = detail.run.nodes.find((n) => n.nodeId === "send")?.lines[0];
+      expect(line?.detail).toContain(`Bcc added: ${archive}`);
+    } finally {
+      await rpc("workflows.delete", { ...ws, id: workflow.id });
+    }
+  });
+  const copy = await findIn(rpc, box, "sent", subject);
+  await rpc("mail.messages.delete", { ...box, id: copy?.id });
+});

@@ -9,10 +9,13 @@ import {
   createEventValue,
   deleteContactValue,
   deleteEventOp,
+  copyFileOp,
+  CopyNotPossibleError,
   deleteFileOp,
   downloadAttachment,
   ensureFolder,
   type EventValue,
+  type FileChange,
   findFolderPath,
   freeSlots,
   getContactValue,
@@ -63,12 +66,20 @@ function eventRef(params: Params) {
   return { accountId, calendarId, id, value: event };
 }
 
+function keepCalendarName(event: EventValue, held: Record<string, unknown>): EventValue {
+  return event.calendar ? event : { ...event, calendar: str(held.calendar) };
+}
+
 function fileRef(params: Params, name = "file") {
   const file = record(params[name]);
   const driveId = str(file.driveId);
   const id = str(file.id);
   if (!driveId || !id) throw new Error("This step needs a file");
   return { driveId, id, value: file };
+}
+
+function changedFile(held: Record<string, unknown>, change: FileChange) {
+  return change.file ?? { ...held, id: change.id, name: change.name, parentId: change.parentId };
 }
 
 function contactRef(params: Params) {
@@ -188,7 +199,8 @@ const calendarUpdate: Runner = {
     if (typeof params.allDay === "boolean") patch.allDay = params.allDay;
     const attendees = list(params, "attendees");
     if (attendees.length > 0) patch.attendees = attendees;
-    return emit(await updateEventValue(account, ref.calendarId, ref.id, patch), "updated");
+    const updated = await updateEventValue(account, ref.calendarId, ref.id, patch);
+    return emit(keepCalendarName(updated, ref.value), "updated");
   },
   preview(_ctx, params) {
     return emit(eventRef(params).value, "would update the event");
@@ -224,8 +236,11 @@ const calendarRespond: Runner = {
       throw new Error("Respond with accepted, tentative or declined");
     }
     const account = await ctx.calendar(ref.accountId);
-    await respondEventOp(account, ref.calendarId, ref.id, response);
-    return emit({ ...ref.value, myResponse: response }, response, {
+    const answered = await respondEventOp(account, ref.calendarId, ref.id, response);
+    const event = answered
+      ? keepCalendarName(answered, ref.value)
+      : { ...ref.value, myResponse: response };
+    return emit(event, response, {
       operation: "respond",
       providerMessageId: ref.id,
       resourceId: account.accountId,
@@ -400,7 +415,7 @@ const move: Runner = {
     const ref = fileRef(params);
     const drive = await ctx.drive(ref.driveId);
     const parentId = await resolveFolderPath(drive, text(params, "folder"));
-    return emit(await moveFileOp(drive, ref.id, parentId), "moved");
+    return emit(changedFile(ref.value, await moveFileOp(drive, ref.id, parentId)), "moved");
   },
   preview(_ctx, params) {
     return emit(fileRef(params).value, "would move the file");
@@ -411,7 +426,10 @@ const rename: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
     const drive = await ctx.drive(ref.driveId);
-    return emit(await renameFileOp(drive, ref.id, text(params, "name")), "renamed");
+    return emit(
+      changedFile(ref.value, await renameFileOp(drive, ref.id, text(params, "name"))),
+      "renamed",
+    );
   },
   preview(_ctx, params) {
     return emit({ ...fileRef(params).value, name: text(params, "name") }, "would rename the file");
@@ -429,15 +447,16 @@ const copy: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
     const source = await ctx.drive(ref.driveId);
-    const bytes = await readFileBytes(source, ref.id, ctx.signal);
     const target = await ctx.drive(text(params, "drive"));
     const parentId = await resolveFolderPath(target, text(params, "folder"));
-    const file = await writeFileBytes(target, {
+    const file = await copyFileOp(source, ref.id, target, {
       parentId,
-      name: text(params, "name") || bytes.name,
-      mimeType: bytes.mimeType,
-      data: bytes.data,
+      name: text(params, "name"),
       signal: ctx.signal,
+    }).catch((err: unknown) => {
+      if (!(err instanceof CopyNotPossibleError)) throw err;
+      console.error(`[workflow] Copy a file blocked: ${err.detail}`);
+      throw new BlockedError(err.message);
     });
     return emit(file, `copied to ${file.name}`, {
       operation: "upload",
@@ -517,7 +536,7 @@ const contactsCreate: Runner = {
       throw new Error("A contact needs a name, an email or an organization");
     }
     const bookId = text(params, "book") || (await primaryBookId(account));
-    const created = await createContactValue(account, bookId, fields);
+    const created = await createContactValue(account, ctx.principal.workspaceId, bookId, fields);
     return emit(created, `saved ${created.name || created.email}`, {
       operation: "create-contact",
       providerMessageId: created.id,
@@ -542,7 +561,13 @@ const contactsUpdate: Runner = {
     const ref = contactRef(params);
     const account = await ctx.addressBook(ref.addressBookId);
     return emit(
-      await updateContactValue(account, ref.bookId, ref.id, contactFields(params)),
+      await updateContactValue(
+        account,
+        ctx.principal.workspaceId,
+        ref.bookId,
+        ref.id,
+        contactFields(params),
+      ),
       "updated",
     );
   },
@@ -555,7 +580,7 @@ const contactsDelete: Runner = {
   async run(ctx, params) {
     const ref = contactRef(params);
     const account = await ctx.addressBook(ref.addressBookId);
-    await deleteContactValue(account, ref.bookId, ref.id);
+    await deleteContactValue(account, ctx.principal.workspaceId, ref.bookId, ref.id);
     return emit(ref.value, "deleted");
   },
   preview(_ctx, params) {

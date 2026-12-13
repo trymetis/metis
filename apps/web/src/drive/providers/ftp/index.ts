@@ -20,6 +20,7 @@ import type {
   DriveQuota,
   DriveStream,
   DriveUploadSession,
+  MovedEntry,
   NewUpload,
 } from "@/types/drive";
 
@@ -315,10 +316,11 @@ async function relocate(
   credentials: FtpCredentials,
   fileId: string,
   destination: string,
-): Promise<void> {
+): Promise<MovedEntry> {
   const source = checkId(fileId);
   const target = checkId(destination);
-  if (source === target) return;
+  const moved = { id: target, name: nameOf(target), parentId: parentOf(target), entry: null };
+  if (source === target) return moved;
   if (source.endsWith("/") && target.startsWith(source)) {
     throw new Error("A folder cannot be moved into itself");
   }
@@ -331,22 +333,27 @@ async function relocate(
       serverPath(credentials, held, target),
     ),
   );
+  return moved;
 }
 
-async function rename(credentials: FtpCredentials, fileId: string, name: string): Promise<void> {
+async function rename(
+  credentials: FtpCredentials,
+  fileId: string,
+  name: string,
+): Promise<MovedEntry> {
   const parent = parentOf(checkId(fileId)) ?? "";
   const folder = fileId.endsWith("/");
-  await relocate(credentials, fileId, `${parent}${checkName(name)}${folder ? "/" : ""}`);
+  return relocate(credentials, fileId, `${parent}${checkName(name)}${folder ? "/" : ""}`);
 }
 
 async function move(
   credentials: FtpCredentials,
   fileId: string,
   newParentId: string | null,
-): Promise<void> {
+): Promise<MovedEntry> {
   const id = checkId(fileId);
   const folder = id.endsWith("/");
-  await relocate(credentials, id, `${folderPrefix(newParentId)}${nameOf(id)}${folder ? "/" : ""}`);
+  return relocate(credentials, id, `${folderPrefix(newParentId)}${nameOf(id)}${folder ? "/" : ""}`);
 }
 
 async function deleteEntry(credentials: FtpCredentials, fileId: string): Promise<void> {

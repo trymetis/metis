@@ -18,6 +18,7 @@ import { DEFAULT_THEME_ID } from "@/theme/system";
 import type { ThemePalette } from "@/theme/tokens";
 import type { AnalysisResult } from "@/types/analysis";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_KINDS, AUDIT_VIAS, type AuditDetail } from "@/types/audit";
+import { SPOOL_STATES } from "@/types/drive";
 import type { ExportLocation, ExportRecipient } from "@/types/export";
 import { INSTANCE_CONFIG_KINDS } from "@/types/instance-config";
 import { GRANTED_INSTANCE_ROLES } from "@/types/instance-role";
@@ -844,6 +845,7 @@ export const workflowTick = sqliteTable("workflow_tick", {
   lastError: text("last_error"),
   lastTickAt: timestamp("last_tick_at"),
   lastSuccessAt: timestamp("last_success_at"),
+  spoolState: text("spool_state", { enum: SPOOL_STATES }),
   updatedAt: timestamp("updated_at").notNull(),
 });
 

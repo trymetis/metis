@@ -13,6 +13,7 @@ import type {
   DriveEntry,
   DriveSourceError,
   DriveUploadSession,
+  MovedEntry,
   NewUpload,
   TaggedDriveEntry,
   TaggedDriveListing,
@@ -112,8 +113,9 @@ export interface DriveSurface {
     signal: AbortSignal,
   ): Promise<TaggedDriveEntry>;
   createFolder(parentId: string | null, name: string): Promise<TaggedDriveEntry>;
-  rename(fileId: string, name: string): Promise<void>;
-  move(fileId: string, newParentId: string | null): Promise<void>;
+  rename(fileId: string, name: string): Promise<MovedEntry<TaggedDriveEntry>>;
+  move(fileId: string, newParentId: string | null): Promise<MovedEntry<TaggedDriveEntry>>;
+  copy(fileId: string, parentId: string | null, name: string): Promise<TaggedDriveEntry | null>;
   delete(fileId: string): Promise<void>;
 }
 
@@ -130,6 +132,7 @@ interface DriveScope {
   account: ResolvedDrive;
   client(): Promise<DriveAdapter>;
   tag(entry: DriveEntry): TaggedDriveEntry;
+  tagMoved(moved: MovedEntry): MovedEntry<TaggedDriveEntry>;
   assertVisible(fileId: string | null): Promise<void>;
   visibleOnly(entries: DriveEntry[]): Promise<VisibleEntries>;
 }
@@ -175,20 +178,31 @@ function createScope(account: ResolvedDrive, composite: boolean, strict = false)
     throw new Error("That folder is nested too deeply to check");
   }
 
+  function tagId(id: string): string {
+    return composite ? compositeDriveId(account.driveId, id) : id;
+  }
+
+  function tag(entry: DriveEntry): TaggedDriveEntry {
+    return {
+      ...entry,
+      id: tagId(entry.id),
+      parentId: entry.parentId ? tagId(entry.parentId) : entry.parentId,
+      driveId: account.driveId,
+      driveSlug: account.driveSlug,
+    };
+  }
+
   return {
     account,
     client,
+    tag,
 
-    tag(entry) {
+    tagMoved(moved) {
       return {
-        ...entry,
-        id: composite ? compositeDriveId(account.driveId, entry.id) : entry.id,
-        parentId:
-          composite && entry.parentId
-            ? compositeDriveId(account.driveId, entry.parentId)
-            : entry.parentId,
-        driveId: account.driveId,
-        driveSlug: account.driveSlug,
+        id: tagId(moved.id),
+        name: moved.name,
+        parentId: moved.parentId ? tagId(moved.parentId) : moved.parentId,
+        entry: moved.entry ? tag(moved.entry) : null,
       };
     },
 
@@ -318,14 +332,22 @@ function singleSurface(scope: DriveScope): Omit<DriveSurface, "isAggregate" | "d
     async rename(fileId, name) {
       await scope.assertVisible(fileId);
       const adapter = await scope.client();
-      await adapter.rename(fileId, name);
+      return scope.tagMoved(await adapter.rename(fileId, name));
     },
 
     async move(fileId, newParentId) {
       await scope.assertVisible(fileId);
       await scope.assertVisible(newParentId);
       const adapter = await scope.client();
-      await adapter.move(fileId, newParentId);
+      return scope.tagMoved(await adapter.move(fileId, newParentId));
+    },
+
+    async copy(fileId, parentId, name) {
+      await scope.assertVisible(fileId);
+      await scope.assertVisible(parentId);
+      const adapter = await scope.client();
+      if (!adapter.copy) return null;
+      return scope.tag(await adapter.copy(fileId, parentId, name));
     },
 
     async delete(fileId) {
@@ -524,7 +546,7 @@ export function aggregateDriveSurface(drives: ResolvedDrive[]): DriveSurface {
 
     async rename(fileId, name) {
       const { driveId, fileId: id } = requireFile(fileId);
-      await surfaceFor(driveId).inner.rename(id, name);
+      return surfaceFor(driveId).inner.rename(id, name);
     },
 
     async move(fileId, newParentId) {
@@ -536,7 +558,17 @@ export function aggregateDriveSurface(drives: ResolvedDrive[]): DriveSurface {
       if (target.driveId !== driveId) {
         throw new Error("Files cannot be moved between drives");
       }
-      await surfaceFor(driveId).inner.move(id, target.fileId);
+      return surfaceFor(driveId).inner.move(id, target.fileId);
+    },
+
+    async copy(fileId, parentId, name) {
+      const { driveId, fileId: id } = requireFile(fileId);
+      if (parentId === null) {
+        throw new Error("Pick a folder to copy into");
+      }
+      const target = splitCompositeId(parentId);
+      if (target.driveId !== driveId) return null;
+      return surfaceFor(driveId).inner.copy(id, target.fileId || null, name);
     },
 
     async delete(fileId) {

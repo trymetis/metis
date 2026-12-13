@@ -7,46 +7,47 @@ This page lists the limits a workflow has to fit, how long run data is kept, and
 
 ## Sizes
 
-| Item                                             | Limit                                                                              |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Workflow name                                    | 1 to 80 characters                                                                 |
-| Step name                                        | 60 characters                                                                      |
-| Steps in one workflow                            | 100                                                                                |
-| Connections in one workflow                      | 200                                                                                |
-| Expression                                       | 2,000 characters                                                                   |
-| Text with `{{ }}` values                         | 20,000 characters                                                                  |
-| Declared fields (inputs, body fields, AI fields) | 30, with names up to 40 characters and descriptions up to 300                      |
-| **Set fields** values                            | 30                                                                                 |
-| **Switch** cases                                 | 20, with names up to 40 characters                                                 |
-| **Classify** categories                          | 2 to 20, with names up to 40 characters                                            |
-| Inputs on a **Merge** or **Wait for all** step   | 16                                                                                 |
-| **Loop**                                         | 100 entries                                                                        |
-| **Download a file**                              | Files up to 10 MB                                                                  |
-| **Read a file**                                  | The first 20,000 characters                                                        |
-| **Agent**                                        | 1 to 20 tool calls, 1 to 30 minutes                                                |
-| **List a folder** and **Search mail**            | Up to 100 messages                                                                 |
-| **List events**                                  | Up to 250 events                                                                   |
-| Drive **List a folder**                          | Up to 500 files                                                                    |
-| **Search files**                                 | Up to 200 files                                                                    |
-| **Ask** questions                                | 20 in one step, 500 characters each                                                |
-| **Pick one** answer name                         | 40 characters                                                                      |
-| "When it applies" note                           | 200 characters                                                                     |
-| Text sent to the model by **Ask**                | The first 8,000 characters of a long body                                          |
-| **Try on recent mail**                           | 10 newest inbox messages, up to 10 tries a minute                                  |
-| Webhook required headers                         | 10                                                                                 |
-| Webhook body                                     | 256 KB                                                                             |
-| Webhook requests                                 | 120 a minute for each webhook                                                      |
-| Approval note                                    | 500 characters                                                                     |
-| **Runs at the same time**                        | 1 to 20                                                                            |
-| Rate limit period                                | 1 to 10080 minutes                                                                 |
-| Test runs                                        | Up to 10 a minute                                                                  |
-| Opening or resolving unconfirmed steps           | Up to 20 a minute, together with unconfirmed sends                                 |
-| Items to pick from in a test run                 | The 15 newest                                                                      |
-| Pinned sample                                    | 64 KB                                                                              |
-| Runs in the editor's **Runs** tab                | The latest 20                                                                      |
-| Runs on the **Runs** page                        | Up to 50 at a time. **Load older runs** shows up to 50 more, with no overall limit |
-| Undo                                             | The last 100 changes                                                               |
-| Automatic retries                                | A few attempts, with a growing wait between them                                   |
+| Item                                             | Limit                                                                                                                                                                                                                           |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workflow name                                    | 1 to 80 characters                                                                                                                                                                                                              |
+| Step name                                        | 60 characters                                                                                                                                                                                                                   |
+| Steps in one workflow                            | 100                                                                                                                                                                                                                             |
+| Connections in one workflow                      | 200                                                                                                                                                                                                                             |
+| Expression                                       | 2,000 characters                                                                                                                                                                                                                |
+| Text with `{{ }}` values                         | 20,000 characters                                                                                                                                                                                                               |
+| Declared fields (inputs, body fields, AI fields) | 30, with names up to 40 characters and descriptions up to 300                                                                                                                                                                   |
+| **Set fields** values                            | 30                                                                                                                                                                                                                              |
+| **Switch** cases                                 | 20, with names up to 40 characters                                                                                                                                                                                              |
+| **Classify** categories                          | 2 to 20, with names up to 40 characters                                                                                                                                                                                         |
+| Inputs on a **Merge** or **Wait for all** step   | 16                                                                                                                                                                                                                              |
+| **Loop**                                         | 100 entries                                                                                                                                                                                                                     |
+| **Download a file**                              | Files up to 10 MB                                                                                                                                                                                                               |
+| **Copy a file**                                  | No size limit of its own (5 GB within one Amazon S3 drive). It must finish in time, some drives cannot copy, and some FTP, FTPS or SFTP servers block copies within them. See [Copy a file](/guide/workflows/steps#copy-a-file) |
+| **Read a file**                                  | The first 20,000 characters                                                                                                                                                                                                     |
+| **Agent**                                        | 1 to 20 tool calls, 1 to 30 minutes                                                                                                                                                                                             |
+| **List a folder** and **Search mail**            | Up to 100 messages                                                                                                                                                                                                              |
+| **List events**                                  | Up to 250 events                                                                                                                                                                                                                |
+| Drive **List a folder**                          | Up to 500 files                                                                                                                                                                                                                 |
+| **Search files**                                 | Up to 200 files                                                                                                                                                                                                                 |
+| **Ask** questions                                | 20 in one step, 500 characters each                                                                                                                                                                                             |
+| **Pick one** answer name                         | 40 characters                                                                                                                                                                                                                   |
+| "When it applies" note                           | 200 characters                                                                                                                                                                                                                  |
+| Text sent to the model by **Ask**                | The first 8,000 characters of a long body                                                                                                                                                                                       |
+| **Try on recent mail**                           | 10 newest inbox messages, up to 10 tries a minute                                                                                                                                                                               |
+| Webhook required headers                         | 10                                                                                                                                                                                                                              |
+| Webhook body                                     | 256 KB                                                                                                                                                                                                                          |
+| Webhook requests                                 | 120 a minute for each webhook                                                                                                                                                                                                   |
+| Approval note                                    | 500 characters                                                                                                                                                                                                                  |
+| **Runs at the same time**                        | 1 to 20                                                                                                                                                                                                                         |
+| Rate limit period                                | 1 to 10080 minutes                                                                                                                                                                                                              |
+| Test runs                                        | Up to 10 a minute                                                                                                                                                                                                               |
+| Opening or resolving unconfirmed steps           | Up to 20 a minute, together with unconfirmed sends                                                                                                                                                                              |
+| Items to pick from in a test run                 | The 15 newest                                                                                                                                                                                                                   |
+| Pinned sample                                    | 64 KB                                                                                                                                                                                                                           |
+| Runs in the editor's **Runs** tab                | The latest 20                                                                                                                                                                                                                   |
+| Runs on the **Runs** page                        | Up to 50 at a time. **Load older runs** shows up to 50 more, with no overall limit                                                                                                                                              |
+| Undo                                             | The last 100 changes                                                                                                                                                                                                            |
+| Automatic retries                                | A few attempts, with a growing wait between them                                                                                                                                                                                |
 
 ## How long run data is kept
 
@@ -141,5 +142,7 @@ A workflow can hold up to 100 steps and 200 connections. If yours needs more, sp
 - **Watching is not instant.** Triggers that watch mail, calendars and drives start shortly after the change, not at the same moment.
 - **What is already there is skipped.** When a watching trigger starts, the mail, events or files already there do not start runs.
 - **Drive triggers watch one folder.** Files in folders inside it are not watched.
+- **A copy has to finish in time.** A large **Copy a file** can run out of time. See [Copy a file](/guide/workflows/steps#copy-a-file).
+- **Some servers block copies within them.** A **Copy a file** within one FTP, FTPS or SFTP server can be blocked by how your administrator set up that server. The step shows "This copy can't be done on this drive. Ask your administrator to fix it, then click Retry failed steps on this run." See [When a copy is blocked](/guide/workflows/steps#when-a-copy-is-blocked).
 - **A workflow can only reach what its creator can reach.** It uses the mailboxes, calendars, drives and address books of the person who created it.
 - **Unconfirmed steps wait for a person.** If Metis Suite cannot tell whether a step that sends or creates something went through, you resolve it from the run's details. See [Cancel and retry runs](/guide/workflows/cancel-and-retry-runs#resolve-a-step-with-an-unconfirmed-outcome).

@@ -38,6 +38,7 @@ import {
 } from "@/db/schema";
 import { keysOf } from "@/lib/guards";
 import { recordOf } from "@/lib/records";
+import type { SpoolState } from "@/types/drive";
 import type { DraftPayload } from "@/types/mail";
 
 import { nextCronAt } from "./cron";
@@ -2517,7 +2518,11 @@ export async function releaseDiscovery(token: string, error?: string | null): Pr
     .where(and(eq(workflowTick.id, TICK_ID), eq(workflowTick.leaseToken, token)));
 }
 
-export async function recordTick(at: Date, error: string | null): Promise<void> {
+export async function recordTick(
+  at: Date,
+  error: string | null,
+  spoolState: SpoolState,
+): Promise<void> {
   await db
     .insert(workflowTick)
     .values({
@@ -2525,6 +2530,7 @@ export async function recordTick(at: Date, error: string | null): Promise<void> 
       lastTickAt: at,
       lastSuccessAt: error ? null : at,
       lastError: error,
+      spoolState,
       updatedAt: at,
     })
     .onConflictDoUpdate({
@@ -2537,6 +2543,7 @@ export async function recordTick(at: Date, error: string | null): Promise<void> 
               lastSuccessAt: sql`max(coalesce(${workflowTick.lastSuccessAt}, 0), ${at.getTime()})`,
             }),
         lastError: sql`case when coalesce(${workflowTick.lastTickAt}, 0) <= ${at.getTime()} then ${error} else ${workflowTick.lastError} end`,
+        spoolState,
         updatedAt: sql`max(${workflowTick.updatedAt}, ${at.getTime()})`,
       },
     });

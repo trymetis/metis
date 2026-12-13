@@ -33,6 +33,7 @@ import type {
   DriveQuota,
   DriveStream,
   DriveUploadSession,
+  MovedEntry,
   NewUpload,
 } from "@/types/drive";
 
@@ -59,6 +60,8 @@ export function s3Drive(credentials: S3Credentials, scope: RelayScope | undefine
         afterSearchChange(searchScope(c), createFolder(c, parentId, name)),
       rename: (c, fileId, name) => afterSearchChange(searchScope(c), rename(c, fileId, name)),
       move: (c, fileId, parentId) => afterSearchChange(searchScope(c), move(c, fileId, parentId)),
+      copy: (c, fileId, parentId, name) =>
+        afterSearchChange(searchScope(c), copy(c, fileId, parentId, name)),
       delete: (c, fileId) => afterSearchChange(searchScope(c), deleteEntry(c, fileId)),
       quota: () => quota(),
     },
@@ -533,8 +536,8 @@ async function deleteKeys(credentials: S3Credentials, keys: string[]): Promise<v
   }
 }
 
-async function copyKey(credentials: S3Credentials, from: string, to: string): Promise<void> {
-  await s3Send(() =>
+async function copyKey(credentials: S3Credentials, from: string, to: string): Promise<Date | null> {
+  const copied = await s3Send(() =>
     s3Client(credentials.serverId).send(
       new CopyObjectCommand({
         Bucket: credentials.bucket,
@@ -543,16 +546,21 @@ async function copyKey(credentials: S3Credentials, from: string, to: string): Pr
       }),
     ),
   );
+  return copied.CopyObjectResult?.LastModified ?? null;
+}
+
+function moved(key: string): MovedEntry {
+  return { id: key, name: nameOf(key), parentId: parentOf(key), entry: null };
 }
 
 async function relocate(
   credentials: S3Credentials,
   fileId: string,
   destination: string,
-): Promise<void> {
+): Promise<MovedEntry> {
   const source = resolveKey(credentials, fileId);
   const target = resolveKey(credentials, destination);
-  if (source === target) return;
+  if (source === target) return moved(target);
   if (source.endsWith("/") && target.startsWith(source)) {
     throw new Error("A folder cannot be moved into itself");
   }
@@ -564,7 +572,7 @@ async function relocate(
         new DeleteObjectCommand({ Bucket: credentials.bucket, Key: source }),
       ),
     );
-    return;
+    return moved(target);
   }
 
   const keys = await listAllKeys(credentials, source);
@@ -573,25 +581,54 @@ async function relocate(
     await copyKey(credentials, key, `${target}${key.slice(source.length)}`);
   }
   await deleteKeys(credentials, keys);
+  return moved(target);
 }
 
-async function rename(credentials: S3Credentials, fileId: string, name: string): Promise<void> {
+async function rename(
+  credentials: S3Credentials,
+  fileId: string,
+  name: string,
+): Promise<MovedEntry> {
   const parent = parentOf(fileId) ?? rootPrefix(credentials);
   const destination = fileId.endsWith("/")
     ? `${parent}${checkName(name)}/`
     : `${parent}${checkName(name)}`;
-  await relocate(credentials, fileId, destination);
+  return relocate(credentials, fileId, destination);
 }
 
 async function move(
   credentials: S3Credentials,
   fileId: string,
   newParentId: string | null,
-): Promise<void> {
+): Promise<MovedEntry> {
   const prefix = resolvePrefix(credentials, newParentId);
   const name = nameOf(fileId);
   const destination = fileId.endsWith("/") ? `${prefix}${name}/` : `${prefix}${name}`;
-  await relocate(credentials, fileId, destination);
+  return relocate(credentials, fileId, destination);
+}
+
+async function copy(
+  credentials: S3Credentials,
+  fileId: string,
+  parentId: string | null,
+  name: string,
+): Promise<DriveEntry> {
+  const source = resolveKey(credentials, fileId);
+  if (source.endsWith("/")) throw new Error("That is a folder, not a file");
+  const target = `${resolvePrefix(credentials, parentId)}${checkName(name)}`;
+  if (target === source) throw new Error("A file cannot be copied onto itself");
+  const modified = await copyKey(credentials, source, target);
+  return {
+    id: target,
+    name: nameOf(target),
+    kind: "file",
+    mimeType: null,
+    size: null,
+    modifiedAt: modified?.toISOString() ?? null,
+    parentId: parentOf(target),
+    webUrl: null,
+    native: false,
+  };
 }
 
 async function deleteEntry(credentials: S3Credentials, fileId: string): Promise<void> {

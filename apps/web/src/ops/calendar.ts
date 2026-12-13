@@ -185,7 +185,7 @@ export async function createEvent(
     eventId: created.id,
     calendarId: created.calendarId,
     calendarAccountId: account.accountId,
-    title: input.title,
+    title: created.title,
   };
 }
 
@@ -197,7 +197,7 @@ export async function updateEvent(
 ): Promise<Output<typeof updateEventOutput>> {
   assertWritable(account, calendarId);
   const adapter = await adapterForCalendar(account);
-  await adapter.updateEvent(calendarId, eventId, {
+  const updated = await adapter.updateEvent(calendarId, eventId, {
     title: input.title,
     description: input.description,
     location: input.location,
@@ -207,7 +207,7 @@ export async function updateEvent(
     attendees: input.attendees,
     timeZone: input.timeZone,
   });
-  return { updated: true, eventId };
+  return { updated: true, eventId: updated.id };
 }
 
 export async function deleteEvent(

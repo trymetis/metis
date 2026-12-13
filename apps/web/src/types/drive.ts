@@ -13,6 +13,16 @@ export interface DriveEntry {
   native: boolean;
 }
 
+export const SPOOL_STATES = ["unset", "ready", "broken"] as const;
+export type SpoolState = (typeof SPOOL_STATES)[number];
+
+export interface MovedEntry<E extends DriveEntry = DriveEntry> {
+  id: string;
+  name: string;
+  parentId: string | null;
+  entry: E | null;
+}
+
 export interface DriveListing {
   entries: DriveEntry[];
   cursor: string | null;

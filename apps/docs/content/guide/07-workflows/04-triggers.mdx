@@ -185,7 +185,7 @@ To try these triggers with **Test**, pin or paste a sample event first. See [Tes
 
 "Runs on each outgoing message before it leaves, so the workflow can amend it. Only logic and draft steps may follow."
 
-This trigger runs each time someone in the workspace sends a message from the mail app, just before it goes out. This includes scheduled messages. Mail sent by the AI assistant, a connected AI client or a workflow does not trigger it.
+This trigger runs each time a message is sent from a mailbox in the workspace, just before it goes out. This includes mail sent from the mail app, by the AI assistant, by a connected AI client and by a workflow's **Send mail**, **Reply** or **Forward** step. For a scheduled message, it runs when the message is scheduled, not when it goes out. Drafts do not trigger it. See [Which mail gets the BCC](/guide/workflows/add-a-bcc-to-outgoing-mail#which-mail-gets-the-bcc).
 
 Its only setting is **Only from**: pick one mailbox, or leave it empty for every mailbox ("Leave empty for every mailbox."). The card says "Every mailbox in this workspace" or "Sent from" and the address.
 

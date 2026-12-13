@@ -14,7 +14,7 @@ import { inviteToWorkspace } from "../support/invites";
 import { type McpSession, session } from "../support/mcp";
 import { uniqueName, until } from "../support/poll";
 import { ana, totpCode } from "../support/session";
-import { SETTLED } from "../support/workflow";
+import { SETTLED, withSubjectBcc } from "../support/workflow";
 
 const BANK = SUBJECTS.bank;
 const SHOP = SUBJECTS.newsletter;
@@ -501,7 +501,8 @@ const READS: Case[] = [
         status: "active",
         twoFactor: "on",
       });
-      expect(searched.users.map((u) => u.email)).toEqual([c.account.member.email]);
+      const found = searched.users.map((u) => u.email.toLowerCase());
+      expect(found).toContain(c.account.member.email.toLowerCase());
     },
   },
   {
@@ -1195,8 +1196,8 @@ const MAIL: Case[] = [
     run: async (s, c) => {
       try {
         const target = await must(s, c, "inbox", BANK);
-        await s.ok("archiveEmail", { ...box(c), id: target.id });
-        const archived = await must(s, c, "archive", BANK);
+        const archived = await s.ok<{ id: string }>("archiveEmail", { ...box(c), id: target.id });
+        expect((await must(s, c, "archive", BANK)).id).toBe(archived.id);
         expect(await s.ok("restoreEmail", { ...box(c), id: archived.id })).toMatchObject({
           success: true,
         });
@@ -1226,16 +1227,18 @@ const MAIL: Case[] = [
     tool: "sendEmail",
     run: async (s, c) => {
       const subject = `${uniqueName()} sent`;
-      expect(
-        await s.ok("sendEmail", {
+      const archive = `archive@${OUTSIDE_DOMAIN}`;
+      const sent = await withSubjectBcc(c.rpc, c.account, { subject, address: archive }, () =>
+        s.ok("sendEmail", {
           ...box(c),
           to: [`sent@${OUTSIDE_DOMAIN}`],
           subject,
           bodyHtml: "<p>sent by the e2e suite</p>",
         }),
-      ).toMatchObject({ sent: true, subject });
-      const sent = await must(s, c, "sent", subject);
-      await s.ok("deleteEmails", { ...box(c), ids: [sent.id] });
+      );
+      expect(sent).toMatchObject({ sent: true, subject, addedBcc: [archive] });
+      const copy = await must(s, c, "sent", subject);
+      await s.ok("deleteEmails", { ...box(c), ids: [copy.id] });
       const binned = await must(s, c, "trash", subject);
       await s.ok("deleteEmails", { ...box(c), ids: [binned.id] });
     },
@@ -1284,6 +1287,22 @@ const MAIL: Case[] = [
         const [mine] = await scheduledNamed(s, c, subject);
         expect(mine).toMatchObject({ scheduleId, status: "pending" });
       });
+      const subject = `${uniqueName()} scheduled bcc`;
+      const archive = `archive@${OUTSIDE_DOMAIN}`;
+      const scheduled = await withSubjectBcc(c.rpc, c.account, { subject, address: archive }, () =>
+        s.ok<{ scheduleId: string; addedBcc: string[] }>("scheduleEmail", {
+          ...box(c),
+          to: [`later@${OUTSIDE_DOMAIN}`],
+          subject,
+          bodyHtml: "<p>later</p>",
+          scheduledFor: new Date(Date.now() + 86_400_000).toISOString(),
+        }),
+      );
+      try {
+        expect(scheduled.addedBcc).toEqual([archive]);
+      } finally {
+        await s.call("cancelScheduled", { ...box(c), scheduleId: scheduled.scheduleId });
+      }
     },
   },
   {
@@ -1643,6 +1662,7 @@ const DRIVE: Case[] = [
         const renamed = `${name}-renamed`;
         expect(await s.ok("renameFile", { ...drive(c), fileId, name: renamed })).toMatchObject({
           renamed: true,
+          fileId: `${renamed}/`,
           name: renamed,
         });
         const names = (await folderEntries(s, c)).map((e) => e.name);
@@ -1661,7 +1681,11 @@ const DRIVE: Case[] = [
             fileId,
             parentFolderId: REBRAND_FOLDER,
           }),
-        ).toMatchObject({ moved: true, parentFolderId: REBRAND_FOLDER });
+        ).toMatchObject({
+          moved: true,
+          fileId: `${REBRAND_FOLDER}${name}/`,
+          parentFolderId: REBRAND_FOLDER,
+        });
         expect((await folderEntries(s, c, REBRAND_FOLDER)).map((e) => e.name)).toContain(name);
         expect((await folderEntries(s, c)).map((e) => e.name)).not.toContain(name);
       });

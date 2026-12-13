@@ -121,27 +121,27 @@ async function get(accessToken: string, bookId: string, contactId: string): Prom
   return contact;
 }
 
-async function create(
-  accessToken: string,
-  bookId: string,
-  draft: ContactDraft,
-): Promise<{ id: string; bookId: string }> {
+async function create(accessToken: string, bookId: string, draft: ContactDraft): Promise<Contact> {
   const created: GraphContact = await graph(accessToken)
     .api(contactsPath(bookId))
     .post(toGraph(draft));
-  if (!created.id) throw new Error("Outlook did not return the new contact's id");
-  return { id: created.id, bookId };
+  const contact = toContact(created, bookId);
+  if (!contact) throw new Error("Outlook did not return the new contact's id");
+  return contact;
 }
 
 async function update(
   accessToken: string,
-  _bookId: string,
+  bookId: string,
   contactId: string,
   draft: ContactDraft,
-): Promise<void> {
-  await graph(accessToken)
+): Promise<Contact> {
+  const updated: GraphContact = await graph(accessToken)
     .api(`/me/contacts/${encodeURIComponent(contactId)}`)
     .patch(toGraph(draft));
+  const contact = toContact(updated, bookId);
+  if (!contact) throw new Error("Outlook returned a contact without an id");
+  return contact;
 }
 
 async function remove(accessToken: string, _bookId: string, contactId: string): Promise<void> {

@@ -28,8 +28,8 @@ export function caldavCalendar(credentials: CaldavCredentials, selfEmail: string
       listCalendars,
       listEvents: (c, opts) => listEvents(c, opts, selfEmail),
       getEvent: (c, cal, e) => getEvent(c, cal, e, selfEmail),
-      createEvent,
-      updateEvent,
+      createEvent: (c, draft) => createEvent(c, draft, selfEmail),
+      updateEvent: (c, cal, e, patch) => updateEvent(c, cal, e, patch, selfEmail),
       deleteEvent,
       respondToEvent: (c, cal, e, r) => respondToEvent(c, cal, e, r, selfEmail),
       searchAst: (c, search) => textEventSearch((opts) => listEvents(c, opts, selfEmail), search),
@@ -608,7 +608,26 @@ function setAttendees(component: ICAL.Component, attendees: string[]) {
   }
 }
 
-function buildVEvent(draft: EventDraft, uid: string): string {
+function writtenEvent(
+  component: ICAL.Component,
+  calendar: DAVCalendar,
+  eventId: string,
+  selfEmail: string,
+): CalendarEvent {
+  const bounds = boundsOf(component);
+  const recurring = component.hasProperty("rrule") || component.hasProperty("recurrence-id");
+  return toCalendarEvent(
+    component,
+    bounds.start,
+    bounds.end,
+    calendar,
+    eventId,
+    recurring,
+    selfEmail,
+  );
+}
+
+function buildVEvent(draft: EventDraft, uid: string): ICAL.Component {
   const root = new ICAL.Component(["vcalendar", [], []]);
   root.updatePropertyWithValue("prodid", "-//Metis Suite//CalDAV//EN");
   root.updatePropertyWithValue("version", "2.0");
@@ -630,13 +649,14 @@ function buildVEvent(draft: EventDraft, uid: string): string {
   setAttendees(vevent, draft.attendees ?? []);
 
   root.addSubcomponent(vevent);
-  return root.toString();
+  return root;
 }
 
 async function createEvent(
   credentials: CaldavCredentials,
   draft: EventDraft,
-): Promise<{ id: string; calendarId: string }> {
+  selfEmail: string,
+): Promise<CalendarEvent> {
   const client = await getClient(credentials);
   const calendars = await davCalendars(credentials);
   const calendar = draft.calendarId
@@ -646,10 +666,11 @@ async function createEvent(
 
   const uid = crypto.randomUUID();
   const filename = `${uid}.ics`;
+  const root = buildVEvent(draft, uid);
   const response = await client.createCalendarObject({
     calendar,
     filename,
-    iCalString: buildVEvent(draft, uid),
+    iCalString: root.toString(),
     fetchOptions: fetchOptions(credentials),
   });
   if (!response.ok) {
@@ -657,7 +678,9 @@ async function createEvent(
   }
 
   const base = calendar.url.endsWith("/") ? calendar.url : `${calendar.url}/`;
-  return { id: `${base}${filename}`, calendarId: calendar.url };
+  const vevent = root.getFirstSubcomponent("vevent");
+  if (!vevent) throw new Error("Event not found");
+  return writtenEvent(vevent, calendar, `${base}${filename}`, selfEmail);
 }
 
 function cloneOccurrence(master: ICAL.Component, time: ICAL.Time): ICAL.Component {
@@ -746,9 +769,10 @@ async function updateEvent(
   calendarId: string,
   eventId: string,
   patch: EventPatch,
-): Promise<void> {
+  selfEmail: string,
+): Promise<CalendarEvent> {
   const { objectUrl, occurrence } = splitEventId(eventId);
-  const { object } = await fetchObject(credentials, calendarId, objectUrl);
+  const { calendar, object } = await fetchObject(credentials, calendarId, objectUrl);
   const { root, masters, overrides } = parseObject(object);
 
   if (!occurrence) {
@@ -756,7 +780,7 @@ async function updateEvent(
     if (!target) throw new Error("Event not found");
     applyPatch(target, patch);
     await putObject(credentials, object, root, "update");
-    return;
+    return writtenEvent(target, calendar, eventId, selfEmail);
   }
 
   let target = overrides.get(occurrence);
@@ -773,6 +797,7 @@ async function updateEvent(
 
   applyPatch(target, patch);
   await putObject(credentials, object, root, "update");
+  return writtenEvent(target, calendar, eventId, selfEmail);
 }
 
 async function deleteEvent(
@@ -816,9 +841,9 @@ async function respondToEvent(
   eventId: string,
   response: AttendeeResponse,
   selfEmail: string,
-): Promise<void> {
+): Promise<CalendarEvent> {
   const { objectUrl, occurrence } = splitEventId(eventId);
-  const { object } = await fetchObject(credentials, calendarId, objectUrl);
+  const { calendar, object } = await fetchObject(credentials, calendarId, objectUrl);
   const { root, masters, overrides } = parseObject(object);
 
   let target = occurrence
@@ -851,6 +876,7 @@ async function respondToEvent(
   setTime(target, "last-modified", ICAL.Time.now());
 
   await putObject(credentials, object, root, "response");
+  return writtenEvent(target, calendar, eventId, selfEmail);
 }
 
 export async function caldavVerify(credentials: CaldavCredentials): Promise<void> {

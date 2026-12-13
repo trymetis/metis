@@ -55,7 +55,7 @@ The four credential drive adapters: what the operator configures versus what the
 - **Every id stays inside the root.** `checkId` rejects `..`, `.`, empty segments, backslashes and NUL, and every URL is built from the root.
 - **`PROPFIND` goes through tsdav; GET, PUT, MKCOL, MOVE (`Overwrite: F`) and DELETE are plain `fetch` with Basic auth**, because tsdav's `createObject` sends `If-None-Match: *` and tsdav has no download, MOVE or COPY.
 - **`allowInsecureTls` passes an insecure undici dispatcher to every request.**
-- **Move and rename are a native MOVE.**
+- **Move and rename are a native MOVE; copy is a native COPY**, both with `Overwrite: F`, so an existing name is refused instead of replaced.
 
 ### FTP / FTPS
 
@@ -105,5 +105,6 @@ The four credential drive adapters: what the operator configures versus what the
 
 - **S3 folders are synthesized** from `ListObjectsV2` with `Delimiter=/`; create folder writes a zero-byte `…/` key.
 - **S3 rename and move copy every key beneath a prefix, then remove them with batched `DeleteObjects`** (1,000 keys per request, the S3 maximum).
+- **S3 `copy` is one `CopyObject`**, so a single file over 5 GB, S3's limit for it, cannot be copied; it overwrites a key of the same name, as an upload does.
 - **S3 `quota()` returns null**, because no cheap total exists.
 - **WebDAV, FTP and SFTP search is a breadth-first walk** bounded by the walk-search constants in the code map.

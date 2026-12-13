@@ -115,7 +115,7 @@ export const calendarEventsRouter = {
           timeZone: input.timeZone,
           addMeeting: input.addMeeting,
         });
-        return { ...created, accountId: account.accountId };
+        return { id: created.id, calendarId: created.calendarId, accountId: account.accountId };
       } catch (err) {
         throw fail(err);
       }

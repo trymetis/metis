@@ -15,6 +15,7 @@ import type {
   DriveListing,
   DriveQuota,
   DriveUploadSession,
+  MovedEntry,
   NewUpload,
 } from "@/types/drive";
 
@@ -34,6 +35,7 @@ export function googleDrive(accessToken: string, selfEmail: string): DriveAdapte
       createFolder,
       rename,
       move,
+      copy,
       delete: deleteEntry,
       quota,
       changes,
@@ -416,27 +418,49 @@ async function createFolder(
   return toEntry(res.data);
 }
 
-async function rename(accessToken: string, fileId: string, name: string): Promise<void> {
-  await getDriveClient(accessToken).files.update({
+function moved(file: drive_v3.Schema$File): MovedEntry {
+  const entry = toEntry(file);
+  return { id: entry.id, name: entry.name, parentId: entry.parentId, entry };
+}
+
+async function rename(accessToken: string, fileId: string, name: string): Promise<MovedEntry> {
+  const res = await getDriveClient(accessToken).files.update({
     fileId,
+    fields: FIELDS,
     requestBody: { name },
   });
+  return moved(res.data);
 }
 
 async function move(
   accessToken: string,
   fileId: string,
   newParentId: string | null,
-): Promise<void> {
+): Promise<MovedEntry> {
   const client = getDriveClient(accessToken);
   const current = await client.files.get({ fileId, fields: "parents" });
 
-  await client.files.update({
+  const res = await client.files.update({
     fileId,
     addParents: newParentId ?? ROOT,
     removeParents: current.data.parents?.join(",") || undefined,
-    fields: "id",
+    fields: FIELDS,
   });
+  return moved(res.data);
+}
+
+async function copy(
+  accessToken: string,
+  fileId: string,
+  parentId: string | null,
+  name: string,
+): Promise<DriveEntry> {
+  const res = await getDriveClient(accessToken).files.copy({
+    fileId,
+    fields: FIELDS,
+    requestBody: { name, parents: [parentId ?? ROOT] },
+  });
+  return toEntry(res.data);
 }
 
 async function deleteEntry(accessToken: string, fileId: string): Promise<void> {

@@ -384,6 +384,7 @@ export const sftpServersSchema = serverListSchema("sftp", sftpServerSchema);
 
 export const driveConfigSchema = z.object({
   relaySecret: z.string().min(32).optional(),
+  spoolDir: z.string().trim().min(1).optional(),
 });
 
 export const relaySectionSchema = z.object({

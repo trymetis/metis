@@ -286,18 +286,18 @@ export async function renameFile(
   view: DriveSurface,
   args: { fileId: string; name: string },
 ): Promise<Output<typeof renameFileOutput>> {
-  await view.rename(args.fileId, args.name);
-  return { renamed: true, fileId: args.fileId, name: args.name };
+  const renamed = await view.rename(args.fileId, args.name);
+  return { renamed: true, fileId: renamed.id, name: renamed.name };
 }
 
 export async function moveFile(
   view: DriveSurface,
   args: { fileId: string; parentFolderId?: string },
 ): Promise<Output<typeof moveFileOutput>> {
-  await view.move(args.fileId, args.parentFolderId ?? null);
+  const moved = await view.move(args.fileId, args.parentFolderId ?? null);
   return {
     moved: true,
-    fileId: args.fileId,
+    fileId: moved.id,
     parentFolderId: args.parentFolderId ?? null,
   };
 }

@@ -67,6 +67,8 @@ These are off for a new client. Turn on only the ones you need.
 
 When a client uses **Send email**, **Schedule email** or **Create draft**, your default signature for new messages is added after the text, unless the client asks for none. **Update draft** never adds a signature. Email sent with **Send email** or **Schedule email** also gets the workspace's mail footer, when it is on. Drafts do not. See [Signatures and the mail footer](/guide/mail/signatures).
 
+Email sent with **Send email** or **Schedule email** also gets the BCC addresses that the workspace's enabled **Before mail is sent** workflows add, the same as mail sent from the mail app. The results of **Send email** and **Schedule email** list those addresses in `addedBcc`, which is an empty list when none were added. Drafts get no BCC. See [Add a BCC to outgoing mail](/guide/workflows/add-a-bcc-to-outgoing-mail).
+
 When a client creates, changes or deletes an event, or responds to an invitation, the attendees are notified. A contact a client creates, changes or deletes is changed at your provider, the same as in Contacts. A client can move files only within the same drive. **Attach to workspace** adds one of your own mailboxes, calendars, drives or address books to a workspace, with AI off for it there. What a client attaches is visible to every member of that workspace. An address book it attaches shows no contacts until someone switches its address books on. See [Show and hide address books](/guide/contacts/show-and-hide-address-books).
 
 ## Account invites

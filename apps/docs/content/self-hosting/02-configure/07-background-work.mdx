@@ -191,7 +191,108 @@ See [Manage components](/self-hosting/operate/manage-components).
 
 Each tick takes up to **Batch size** pieces of work and runs **Concurrency** of them at a time, until the budget runs out. A backlog drains over several ticks on its own. To drain it faster, call the tick endpoint more often (`cron`), or raise the batch size and concurrency.
 
-You can also set the starting values before the first start, with `METIS_WORKFLOW_RUNNER_DRIVER`, `METIS_WORKFLOW_CADENCE_SEC`, `METIS_WORKFLOW_TICK_BUDGET_MS`, `METIS_WORKFLOW_BATCH_SIZE`, `METIS_WORKFLOW_CONCURRENCY`, `METIS_WORKFLOW_REDIS_URL`, `METIS_WORKFLOW_QUEUE_PREFIX` and `CRON_SECRET`. The settings in the next two sections have their own variables, listed there. All of these are read only by the first preflight of a new instance. On an instance that already runs, set the fields on the **Workflow runner** page instead.
+A workflow step has to finish within the tick that runs it. This matters most for the workflow step **Copy a file**. Some copies send the whole file through your server, with no size limit: copies from one drive to another (WebDAV, FTP, FTPS, SFTP, or S3 on `relay`), and copies within one FTP, FTPS or SFTP drive. Other copies between two drives, such as to or from Google Drive or OneDrive, do not work. See [Copy a file](/guide/workflows/steps#copy-a-file). A large file can take longer than the default 45 seconds. A copy that runs past **Tick budget (ms)** is stopped, and your users see the step marked "needs review".
+
+If your users copy large files this way, raise **Tick budget (ms)**:
+
+- **Under `cron`**, **Tick budget (ms)** is at most 55000. For longer copies, use `internal` or `bullmq`.
+- **Under `bullmq`**, also give the worker a stop timeout longer than the new budget (see [bullmq](#bullmq)). A server the `metis` CLI runs gives the worker 75 seconds, so keep **Tick budget (ms)** under 75000 there.
+
+Under `internal`, a copy still running when the app stops, for example during an update, is cut off and shows "needs review". Under `cron`, the app finishes a tick request in progress before it exits, but only within its stop timeout. A server the `metis` CLI runs gives the app 30 seconds, so a longer copy is cut off there and shows "needs review". Under `bullmq`, the worker lets a running copy finish first, as long as its stop timeout is longer than **Tick budget (ms)**.
+
+Also keep in mind for **Copy a file**:
+
+- **S3 servers set to `direct`.** A copy to or from a drive on such a server works only within that one drive. To let users copy between drives, set **Transfers** to `relay` on that server. See [Drive transfers](/self-hosting/configure/drive-transfers).
+- **FTP and SFTP servers with Pool size 1.** A copy within one FTP or SFTP server is blocked there unless you set a spool folder. See [Copies within one FTP or SFTP server](#copies-within-one-ftp-or-sftp-server).
+- **Relay limits.** **Max transfer size (MB)** and **Transfers per user, per process** apply to files people upload and download in the app. Workflow copies do not count against them.
+
+You can also set the starting values before the first start, with `METIS_WORKFLOW_RUNNER_DRIVER`, `METIS_WORKFLOW_CADENCE_SEC`, `METIS_WORKFLOW_TICK_BUDGET_MS`, `METIS_WORKFLOW_BATCH_SIZE`, `METIS_WORKFLOW_CONCURRENCY`, `METIS_WORKFLOW_REDIS_URL`, `METIS_WORKFLOW_QUEUE_PREFIX` and `CRON_SECRET`. The settings in [Keep run data](#keep-run-data) and [Webhooks and push](#webhooks-and-push) have their own variables, listed there. All of these are read only by the first preflight of a new instance. On an instance that already runs, set the fields on the **Workflow runner** page instead.
+
+## Copies within one FTP or SFTP server
+
+This section is about the workflow step **Copy a file** when both ends are on one FTP (or FTPS) or SFTP entry in your [server lists](/self-hosting/configure/server-lists#ftp-and-ftps): a copy within one drive, or a copy between two drives connected through the same entry. Copies between different servers or different kinds of drive, and copies within Google Drive, S3 or WebDAV, are not affected.
+
+How these copies work depends on the entry's **Pool size** and on the `METIS_WORKFLOW_SPOOL_DIR` variable:
+
+| Setup                                                       | What happens                                                                                             |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `METIS_WORKFLOW_SPOOL_DIR` not set, **Pool size** 2 or more | The copy works. No file is saved on your server.                                                         |
+| `METIS_WORKFLOW_SPOOL_DIR` not set, **Pool size** 1         | The copy is blocked before anything is read.                                                             |
+| `METIS_WORKFLOW_SPOOL_DIR` set to a writable folder         | Every such copy, whatever the **Pool size**, first saves the whole file in that folder, then uploads it. |
+
+When a copy is blocked, the user sees the step as **blocked**, and the run as **blocked**, or **partial** when other steps finished, with "This copy can't be done on this drive. Ask your administrator to fix it, then click Retry failed steps on this run." Nothing is copied. A blocked step is not tried again on its own: once you fix the setup, the user clicks **Retry failed steps** on the run. See [Retry a run](/guide/workflows/cancel-and-retry-runs#retry-a-run).
+
+To let these copies work on an entry with **Pool size** 1, do one of these:
+
+- **Raise the Pool size** to 2 or more on the **FTP** or **SFTP** page under **Dashboard**, **System**. Keep it under the server's limit of connections per IP address.
+- **Set a spool folder** with `METIS_WORKFLOW_SPOOL_DIR` (below).
+
+### Set a spool folder
+
+`METIS_WORKFLOW_SPOOL_DIR` is the path of a folder where these copies save the file before they upload it.
+
+- **Set it on the process that runs workflows:** the app under `internal` and `cron`, the worker under `bullmq`. If you switch runners, set it on the new one too.
+- **The folder must already exist and be writable.** The app does not create it.
+- **It is read at startup.** It cannot be changed in the dashboard. In the config file, the key is `drive.spoolDir`. A value that is only spaces stops the app from starting, with an error that names `drive.spoolDir`.
+
+On a server the `metis` CLI runs, the app and the workers both read `.env`. `/tmp` inside the containers is writable, so this works:
+
+```bash
+sudo metis config set METIS_WORKFLOW_SPOOL_DIR=/tmp
+```
+
+It writes `.env` and restarts the app and any workers. The CLI creates no folder or volume for it. `/tmp` inside a container uses the Docker host's disk.
+
+On a container platform, set the variable on the app or worker service and redeploy.
+
+Plan for these effects once the folder is set:
+
+- **Disk space.** Keep enough free space in the folder for the largest file your users copy. If several copies run at once, each one needs room for its own file.
+- **Clean-up.** Each copy saves its file in a new folder inside the spool folder, and removes it when the copy ends, whether it worked or failed.
+- **Leftovers.** If the process is killed during a copy, its folder stays until you remove it. Each copy's folder name starts with `metis-copy-`. If the spool folder is inside the container and not on a volume, it goes away when the container is recreated. Nothing else cleans it up.
+- **Time.** The upload starts only once the whole file is saved, so such a copy takes longer, and reaches **Tick budget (ms)** sooner. A copy that runs past it shows "needs review" to the user. See [Tuning](#tuning).
+- **Problems with the folder.** If the folder is missing, is not writable or runs out of space, every such copy is blocked with the same message, whatever the **Pool size**. A copy that fails for another reason, such as an error reading the source drive, fails as usual and is not shown as blocked.
+
+### Find why a copy was blocked
+
+The log of the process that runs workflows (the app, or the worker under `bullmq`) gets a line that contains `Copy a file blocked:` and the reason:
+
+| Log line                                                                                                               | What to do                                                           |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Copy a file blocked: the FTP server "Office FTP" has Pool size 1 and METIS_WORKFLOW_SPOOL_DIR is not set` (or `SFTP`) | Raise the **Pool size**, or set a spool folder.                      |
+| `Copy a file blocked: the spool folder /tmp could not hold the file:`, then the error and `(METIS_WORKFLOW_SPOOL_DIR)` | Check that the folder exists, is writable and has enough free space. |
+
+### Warnings about the spool folder
+
+The dashboard warns you about these copies. Which warning you see depends on what the last tick reported about the spool folder of the process that runs workflows:
+
+| Last tick reported                                | Warning                                                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| The folder is not set, or no tick has run yet     | One warning for each FTP or SFTP entry whose **Pool size** is 1 (below).                             |
+| The folder is set, but is missing or not writable | One warning, while your server lists have any FTP or SFTP entry, whatever its **Pool size** (below). |
+| The folder is set and writable                    | None.                                                                                                |
+
+The warning for an entry with **Pool size** 1, with the entry's kind and name:
+
+"The FTP server "Office FTP" has Pool size 1, so a workflow Copy a file within its drives is blocked unless the process that runs workflows has METIS_WORKFLOW_SPOOL_DIR set to a writable folder, or the Pool size is 2 or more."
+
+The warning for a folder that is missing or not writable:
+
+"The process that runs workflows has METIS_WORKFLOW_SPOOL_DIR set to a folder it cannot write to, so every workflow Copy a file within one FTP or SFTP server is blocked until that folder exists and is writable."
+
+You see these warnings in these places:
+
+- **Above the cards on Dashboard, System.**
+- **After a save, a restore or a reset.** They show as a message after you click **Save changes** on any settings page, or after you restore a version under **History**. They also show in the **Reset to environment** dialog.
+- **In preflight's output and on [Deploy checks](/self-hosting/operate/owner-dashboard#deploy-checks), under Server checks.** They show on every deploy.
+
+Keep in mind:
+
+- **They follow the last tick.** After you set or fix the folder and restart, the warnings go away after the next tick. That is within **Cadence (seconds)** (60 by default), or under `cron` when your scheduler next calls.
+- **The deploy that sets the folder can still list them.** Preflight runs before the new app or worker has ticked, so it uses what the last tick reported before the deploy. The next deploy no longer lists them.
+- **Free space is not checked.** A full folder gives no warning. The copy is still blocked.
+
+The owner, admins and observers see these warnings. Only the owner and admins can change **Pool size**.
 
 ## Keep run data
 

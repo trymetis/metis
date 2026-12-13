@@ -246,7 +246,7 @@ export async function createContact(
     addressBookId: account.accountId,
     bookId: created.bookId,
     contactId: created.id,
-    name: draft.name.display,
+    name: created.name.display,
   };
 }
 
@@ -262,8 +262,8 @@ export async function updateContact(
     contactId,
   });
   const adapter = await adapterForAddressBook(account);
-  await adapter.update(bookId, contactId, applyInput(toDraft(current), input));
-  return { updated: true, contactId };
+  const updated = await adapter.update(bookId, contactId, applyInput(toDraft(current), input));
+  return { updated: true, contactId: updated.id };
 }
 
 export async function deleteContact(

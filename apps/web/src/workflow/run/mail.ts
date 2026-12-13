@@ -87,12 +87,11 @@ async function blobsToAttachments(ctx: StepCtx, value: unknown): Promise<DraftAt
   }));
 }
 
-async function finished(
+async function signedDraft(
   ctx: StepCtx,
   handle: MailHandle,
   params: Params,
   payload: DraftPayload,
-  opts: { kind: MailSignatureKind; footer: boolean },
 ): Promise<DraftPayload> {
   const workspaceId = ctx.principal.workspaceId ?? ctx.definition.workspaceId;
   if (!workspaceId) return payload;
@@ -104,8 +103,33 @@ async function finished(
       userId: ctx.principal.userId,
     },
     payload,
-    { signature: boolOf(params, "signature", true) ? opts.kind : null, footer: opts.footer },
+    { signature: boolOf(params, "signature", true) ? "new" : null, footer: false },
   );
+}
+
+interface Outgoing {
+  payload: DraftPayload;
+  addedBcc: string[];
+}
+
+async function finished(
+  ctx: StepCtx,
+  handle: MailHandle,
+  params: Params,
+  payload: DraftPayload,
+  kind: MailSignatureKind,
+): Promise<Outgoing> {
+  const workspaceId = ctx.principal.workspaceId ?? ctx.definition.workspaceId;
+  if (!workspaceId) return { payload, addedBcc: [] };
+  const { prepareOutgoing } = await import("../builtins/before-send");
+  return prepareOutgoing({
+    workspaceId,
+    mailboxId: handle.mailboxId,
+    mailboxEmail: handle.email,
+    userId: ctx.principal.userId,
+    payload,
+    signature: boolOf(params, "signature", true) ? kind : null,
+  });
 }
 
 async function payloadOf(ctx: StepCtx, params: Params): Promise<DraftPayload> {
@@ -135,10 +159,17 @@ function sentValue(handle: MailHandle, id: string | null, payload: DraftPayload)
   });
 }
 
-async function dispatchSend(handle: MailHandle, payload: DraftPayload): Promise<StepResult> {
+async function dispatchSend(
+  handle: MailHandle,
+  { payload, addedBcc }: Outgoing,
+): Promise<StepResult> {
   const dispatchedAt = new Date().toISOString();
   const sent = await sendMail(handle, payload);
-  return emit(sentValue(handle, sent.id, payload), sent.id ? `sent as ${sent.id}` : "sent", {
+  const detail = [
+    sent.id ? `sent as ${sent.id}` : "sent",
+    ...(addedBcc.length > 0 ? [`Bcc added: ${addedBcc.join(", ")}`] : []),
+  ].join(" · ");
+  return emit(sentValue(handle, sent.id, payload), detail, {
     operation: "send",
     providerMessageId: sent.id,
     resourceId: handle.mailboxId,
@@ -283,10 +314,7 @@ const toInbox = action(async (_ctx, handle, message) => {
 const draft: Runner = {
   async run(ctx, params) {
     const handle = await ctx.mailbox(text(params, "mailbox"));
-    const payload = await finished(ctx, handle, params, await payloadOf(ctx, params), {
-      kind: "new",
-      footer: false,
-    });
+    const payload = await signedDraft(ctx, handle, params, await payloadOf(ctx, params));
     const created = await createDraftMail(handle, payload);
     return emit(
       {
@@ -335,10 +363,7 @@ const send: Runner = {
     const handle = await ctx.mailbox(text(params, "mailbox"));
     return dispatchSend(
       handle,
-      await finished(ctx, handle, params, await payloadOf(ctx, params), {
-        kind: "new",
-        footer: true,
-      }),
+      await finished(ctx, handle, params, await payloadOf(ctx, params), "new"),
     );
   },
   async preview(ctx, params) {
@@ -391,10 +416,7 @@ const reply: Runner = {
     const handle = await ctx.mailbox(message.mailboxId);
     return dispatchSend(
       handle,
-      await finished(ctx, handle, params, await replyPayload(handle, message, params), {
-        kind: "reply",
-        footer: true,
-      }),
+      await finished(ctx, handle, params, await replyPayload(handle, message, params), "reply"),
     );
   },
   preview(_ctx, params) {
@@ -453,7 +475,7 @@ const forward: Runner = {
           bodyHtml: textToHtml(body),
           attachments,
         },
-        { kind: "reply", footer: true },
+        "reply",
       ),
     );
   },
@@ -492,7 +514,7 @@ const sendScheduled: Runner = {
     const payload = await ctx.draftPayload();
     if (!payload) return nothing("no payload left to send");
     const handle = await ctx.mailbox(text(params, "mailbox"));
-    return dispatchSend(handle, payload);
+    return dispatchSend(handle, { payload, addedBcc: [] });
   },
   async preview(ctx, params) {
     const payload = await ctx.draftPayload();

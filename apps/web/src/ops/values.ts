@@ -11,12 +11,14 @@ import {
   type ResolvedAddressBook,
 } from "@/contacts/aggregate";
 import { emptyDraft, primaryEmail, withDisplayName } from "@/contacts/fields";
+import { forgetBookLists } from "@/contacts/list-cache";
 import {
   adapterForDrive,
   type DriveSurface,
   driveSurfaceFor,
   type ResolvedDrive,
 } from "@/drive/aggregate";
+import { SpoolFolderError, spoolDir, spoolToDisk } from "@/drive/spool";
 import { looksTextual, TEXT_LIMIT } from "@/lib/file-utils";
 import { htmlToText, truncate } from "@/lib/utils";
 import type { MailAdapter } from "@/mail/adapter";
@@ -28,12 +30,13 @@ import type {
   EventPatch,
   WritableAttendeeResponse,
 } from "@/types/calendar";
-import type { DriveEntry } from "@/types/drive";
+import type { DriveEntry, DriveStream, MovedEntry } from "@/types/drive";
 import type { Attachment, DraftPayload, Email, MailFolder } from "@/types/mail";
 
 import type { Output } from "./output";
 
 export const MAX_BLOB_BYTES = 10 * 1024 * 1024;
+const COPY_TIMEOUT_MS = 30 * 60_000;
 const BODY_LIMIT = 20_000;
 
 export interface MailHandle {
@@ -181,10 +184,12 @@ export async function readMail(
   id: string,
   summary?: Partial<Email>,
 ): Promise<MailValue> {
-  const [full, attachments] = await Promise.all([
-    handle.adapter.getMessage(id),
-    handle.adapter.listAttachments(id).catch(() => []),
-  ]);
+  const full = await handle.adapter.getMessage(id);
+  const unknown =
+    full.attachments === undefined && (full.hasAttachments ?? summary?.hasAttachments) !== false;
+  const attachments = unknown
+    ? await handle.adapter.listAttachments(id).catch(() => [])
+    : (full.attachments ?? []);
   return mailValue(handle, { ...summary, ...full, id }, attachments);
 }
 
@@ -322,21 +327,7 @@ export async function createEventValue(
 ): Promise<EventValue> {
   if (draft.calendarId) assertWritable(account, draft.calendarId);
   const adapter = await adapterForCalendar(account);
-  const created = await adapter.createEvent(draft);
-  try {
-    return eventValue(account, await adapter.getEvent(created.calendarId, created.id));
-  } catch {
-    return eventValue(account, {
-      id: created.id,
-      calendarId: created.calendarId,
-      title: draft.title,
-      description: draft.description,
-      location: draft.location,
-      start: draft.start,
-      end: draft.end,
-      allDay: draft.allDay ?? false,
-    });
-  }
+  return eventValue(account, await adapter.createEvent(draft));
 }
 
 export async function updateEventValue(
@@ -347,8 +338,7 @@ export async function updateEventValue(
 ): Promise<EventValue> {
   assertWritable(account, calendarId);
   const adapter = await adapterForCalendar(account);
-  await adapter.updateEvent(calendarId, eventId, patch);
-  return eventValue(account, await adapter.getEvent(calendarId, eventId));
+  return eventValue(account, await adapter.updateEvent(calendarId, eventId, patch));
 }
 
 export async function deleteEventOp(
@@ -366,10 +356,11 @@ export async function respondEventOp(
   calendarId: string,
   eventId: string,
   response: WritableAttendeeResponse,
-): Promise<void> {
+): Promise<EventValue | null> {
   assertWritable(account, calendarId);
   const adapter = await adapterForCalendar(account);
-  await adapter.respondToEvent(calendarId, eventId, response);
+  const event = await adapter.respondToEvent(calendarId, eventId, response);
+  return event ? eventValue(account, event) : null;
 }
 
 function minutesOf(clock: string): number {
@@ -645,24 +636,136 @@ export async function findFolderPath(drive: ResolvedDrive, path: string): Promis
   return parent;
 }
 
+export interface FileChange {
+  id: string;
+  name: string;
+  parentId: string;
+  file: FileValue | null;
+}
+
+function fileChange(driveId: string, moved: MovedEntry): FileChange {
+  return {
+    id: moved.id,
+    name: moved.name,
+    parentId: moved.parentId ?? "",
+    file: moved.entry ? fileValue(driveId, moved.entry) : null,
+  };
+}
+
 export async function moveFileOp(
   drive: ResolvedDrive,
   fileId: string,
   parentId: string | null,
-): Promise<FileValue> {
-  const surface = surfaceOf(drive);
-  await surface.move(fileId, parentId);
-  return fileValue(drive.driveId, await surface.getEntry(fileId));
+): Promise<FileChange> {
+  return fileChange(drive.driveId, await surfaceOf(drive).move(fileId, parentId));
 }
 
 export async function renameFileOp(
   drive: ResolvedDrive,
   fileId: string,
   name: string,
+): Promise<FileChange> {
+  return fileChange(drive.driveId, await surfaceOf(drive).rename(fileId, name));
+}
+
+export class CopyNotPossibleError extends Error {
+  constructor(detail: string) {
+    super(
+      "This copy can't be done on this drive. Ask your administrator to fix it, then click Retry failed steps on this run.",
+    );
+    this.detail = detail;
+  }
+
+  readonly detail: string;
+}
+
+const POOLED_PROVIDERS = new Set(["ftp", "sftp"]);
+
+async function sharedPool(
+  source: ResolvedDrive,
+  target: ResolvedDrive,
+): Promise<{ size: number; server: string; kind: string } | null> {
+  if (!POOLED_PROVIDERS.has(source.provider)) return null;
+  const shared =
+    source.driveId === target.driveId ||
+    (source.server !== null &&
+      source.provider === target.provider &&
+      source.server === target.server);
+  if (!shared) return null;
+  const auth = await source.auth();
+  if (auth.kind !== "credentials") return null;
+  const { credentials } = auth;
+  return credentials.provider === "ftp" || credentials.provider === "sftp"
+    ? {
+        size: credentials.poolSize,
+        server: credentials.server,
+        kind: credentials.provider.toUpperCase(),
+      }
+    : null;
+}
+
+export async function copyFileOp(
+  source: ResolvedDrive,
+  fileId: string,
+  target: ResolvedDrive,
+  args: { parentId: string | null; name: string; signal?: AbortSignal },
 ): Promise<FileValue> {
-  const surface = surfaceOf(drive);
-  await surface.rename(fileId, name);
-  return fileValue(drive.driveId, await surface.getEntry(fileId));
+  const sourceSurface = surfaceOf(source);
+  const entry = await sourceSurface.getEntry(fileId);
+  if (entry.kind === "folder") throw new Error("That is a folder, not a file");
+  const name = args.name || entry.name;
+  if (source.driveId === target.driveId) {
+    const copied = await sourceSurface.copy(fileId, args.parentId, name);
+    if (copied) {
+      return fileValue(target.driveId, {
+        ...copied,
+        mimeType: copied.mimeType ?? entry.mimeType,
+        size: copied.size ?? entry.size,
+      });
+    }
+  }
+  const sameDrive = source.driveId === target.driveId;
+  if (sameDrive && (entry.parentId ?? null) === args.parentId && name === entry.name) {
+    throw new Error("A file cannot be copied onto itself");
+  }
+  const pool = await sharedPool(source, target);
+  const dir = pool === null ? null : spoolDir();
+  if (pool?.size === 1 && !dir) {
+    throw new CopyNotPossibleError(
+      `the ${pool.kind} server "${pool.server}" has Pool size 1 and METIS_WORKFLOW_SPOOL_DIR is not set`,
+    );
+  }
+  const signal = args.signal ?? AbortSignal.timeout(COPY_TIMEOUT_MS);
+  const adapter = await adapterForDrive(source);
+  const stream = await adapter.readStream(fileId, signal);
+  const spooled = dir ? await spooledOrBlocked(dir, stream, signal) : null;
+  try {
+    const written = await surfaceOf(target).writeStream(
+      args.parentId,
+      {
+        name,
+        size: entry.size ?? stream.size ?? 0,
+        mime: entry.mimeType ?? stream.mimeType ?? "application/octet-stream",
+      },
+      spooled?.body ?? stream.body,
+      signal,
+    );
+    return fileValue(target.driveId, written);
+  } finally {
+    if (spooled) await spooled.discard();
+    else stream.release();
+  }
+}
+
+async function spooledOrBlocked(dir: string, stream: DriveStream, signal: AbortSignal) {
+  try {
+    return await spoolToDisk(dir, stream, signal);
+  } catch (err) {
+    if (err instanceof SpoolFolderError) {
+      throw new CopyNotPossibleError(`${err.message} (METIS_WORKFLOW_SPOOL_DIR)`);
+    }
+    throw err;
+  }
 }
 
 export async function deleteFileOp(drive: ResolvedDrive, fileId: string): Promise<FileValue> {
@@ -783,6 +886,7 @@ export async function getContactValue(
 
 export async function createContactValue(
   account: ResolvedAddressBook,
+  workspaceId: string | null,
   bookId: string,
   input: ContactFieldsInput,
 ): Promise<ContactValue> {
@@ -790,26 +894,13 @@ export async function createContactValue(
   const draft = withFields(emptyDraft(), input);
   const adapter = await adapterForAddressBook(account);
   const created = await adapter.create(bookId, draft);
-  try {
-    return await getContactValue(account, created.bookId, created.id);
-  } catch {
-    return {
-      id: created.id,
-      addressBookId: account.accountId,
-      bookId: created.bookId,
-      name: draft.name.display,
-      email: input.email ?? "",
-      emails: draft.emails.map((e) => e.value),
-      phones: draft.phones.map((p) => p.value),
-      organization: draft.organization ?? "",
-      title: draft.title ?? "",
-      notes: draft.notes ?? "",
-    };
-  }
+  await forgetContactLists(workspaceId);
+  return contactValue(created, account.accountId);
 }
 
 export async function updateContactValue(
   account: ResolvedAddressBook,
+  workspaceId: string | null,
   bookId: string,
   contactId: string,
   input: ContactFieldsInput,
@@ -837,16 +928,23 @@ export async function updateContactValue(
     input,
   );
   const adapter = await adapterForAddressBook(account);
-  await adapter.update(bookId, contactId, draft);
-  return getContactValue(account, bookId, contactId);
+  const updated = await adapter.update(bookId, contactId, draft);
+  await forgetContactLists(workspaceId);
+  return contactValue(updated, account.accountId);
 }
 
 export async function deleteContactValue(
   account: ResolvedAddressBook,
+  workspaceId: string | null,
   bookId: string,
   contactId: string,
 ): Promise<void> {
   assertBookVisible(account, bookId);
   const adapter = await adapterForAddressBook(account);
   await adapter.delete(bookId, contactId);
+  await forgetContactLists(workspaceId);
+}
+
+async function forgetContactLists(workspaceId: string | null): Promise<void> {
+  if (workspaceId) await forgetBookLists(workspaceId);
 }

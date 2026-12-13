@@ -615,7 +615,7 @@ export async function systemOverview(): Promise<DashboardSystemOverview> {
   return {
     drivers,
     providers,
-    warnings: [...configWarnings(), ...(await gatewayPushWarnings())],
+    warnings: [...(await configWarnings()), ...(await gatewayPushWarnings())],
     instance: {
       badge:
         setupCode === "live"

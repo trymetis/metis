@@ -11,6 +11,7 @@ import {
   hashSection,
   INSTANCE_SECTIONS,
   instanceConfigWarnings,
+  spoolWarnings,
   validateInstanceConfig,
 } from "@/config/sections";
 import { seedInstanceConfig } from "@/config/seed";
@@ -34,6 +35,7 @@ import type {
   DashboardConfigUpdateInput,
 } from "@/server/schema";
 import { CONFIG_SECTION_LABELS } from "@/types/instance-config";
+import { tickState } from "@/workflow/store";
 
 import {
   changedSecrets,
@@ -72,8 +74,14 @@ export function configState(sections: InstanceSection[]): DashboardConfigState {
   };
 }
 
-export function configWarnings(): string[] {
-  return instanceConfigWarnings(getInstanceConfig());
+export async function configWarnings(
+  instance: InstanceConfig = getInstanceConfig(),
+): Promise<string[]> {
+  const tick = await tickState();
+  return [
+    ...instanceConfigWarnings(instance),
+    ...spoolWarnings(instance, tick?.spoolState ?? null),
+  ];
 }
 
 export function configForm(section: InstanceSection): DashboardConfigForm {
@@ -175,7 +183,7 @@ export async function saveConfigSections(
     Object.assign(candidate, { [edit.section]: parsed.data });
   }
 
-  const warnings = instanceConfigWarnings(candidate);
+  const warnings = await configWarnings(candidate);
   const changed = INSTANCE_SECTIONS.filter(
     (section) => hashSection(candidate[section]) !== hashSection(stored[section]),
   );
@@ -214,7 +222,7 @@ export async function revertConfig(
   const changed = INSTANCE_SECTIONS.filter(
     (section) => hashSection(stored[section]) !== hashSection(restored[section]),
   );
-  const warnings = instanceConfigWarnings(restored);
+  const warnings = await configWarnings(restored);
   if (changed.length === 0) {
     return { saved: false, version: row.version, check: null, warnings };
   }
@@ -272,7 +280,7 @@ export async function resetConfigSection(
   const candidate: InstanceConfig = { ...stored, [section]: instanceSeed[section] };
   const differs = hashSection(stored[section]) !== hashSection(candidate[section]);
   const inUse = differs ? await inUseBy(candidate) : [];
-  const warnings = instanceConfigWarnings(candidate);
+  const warnings = await configWarnings(candidate);
   const view = (current: InstanceConfig, impact: DashboardConfigReset["inUse"]) => ({
     warnings,
     list: isListSection(section),

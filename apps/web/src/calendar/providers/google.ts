@@ -271,10 +271,7 @@ async function getEvent(
   return toEvent(res.data, calendarId);
 }
 
-async function createEvent(
-  accessToken: string,
-  draft: EventDraft,
-): Promise<{ id: string; calendarId: string }> {
+async function createEvent(accessToken: string, draft: EventDraft): Promise<CalendarEvent> {
   const calendarId = draft.calendarId ?? "primary";
   const requestBody = toGoogleBody(draft);
   if (draft.addMeeting) {
@@ -292,7 +289,7 @@ async function createEvent(
     conferenceDataVersion: 1,
     requestBody,
   });
-  return { id: res.data.id ?? "", calendarId };
+  return toEvent(res.data, calendarId);
 }
 
 async function updateEvent(
@@ -300,13 +297,14 @@ async function updateEvent(
   calendarId: string,
   eventId: string,
   patch: EventPatch,
-): Promise<void> {
-  await getCalendarClient(accessToken).events.patch({
+): Promise<CalendarEvent> {
+  const res = await getCalendarClient(accessToken).events.patch({
     calendarId,
     eventId,
     sendUpdates: "all",
     requestBody: toGoogleBody(patch),
   });
+  return toEvent(res.data, calendarId);
 }
 
 async function deleteEvent(
@@ -327,7 +325,7 @@ async function respondToEvent(
   eventId: string,
   response: AttendeeResponse,
   selfEmail: string,
-): Promise<void> {
+): Promise<CalendarEvent> {
   const client = getCalendarClient(accessToken);
   const event = await client.events.get({ calendarId, eventId });
 
@@ -340,10 +338,11 @@ async function respondToEvent(
     a.email?.toLowerCase() === me ? { ...a, responseStatus: response } : a,
   );
 
-  await client.events.patch({
+  const res = await client.events.patch({
     calendarId,
     eventId,
     sendUpdates: "all",
     requestBody: { attendees },
   });
+  return toEvent(res.data, calendarId);
 }

@@ -119,3 +119,26 @@ export function allOk(results: CheckResult[]): void {
     expect(result.status, `${result.label}: ${result.message}`).toBe("ok");
   }
 }
+
+export function setServer(rpc: Rpc, section: string, name: string, values: Values): Promise<Saved> {
+  return withTotp(async (code) => {
+    const form = await sectionForm(rpc, section);
+    expect(form.entries.map((entry) => entry.values.name)).toContain(name);
+    const saved = await rpc<Saved>("dashboard.system.update", {
+      expectedVersion: form.version,
+      sections: [
+        {
+          section,
+          values: {},
+          entries: form.entries.map((entry) => ({
+            id: entry.id,
+            values: entry.values.name === name ? { ...entry.values, ...values } : entry.values,
+          })),
+        },
+      ],
+      code,
+    });
+    expect(saved.saved, `${section} was not saved: ${JSON.stringify(saved.check)}`).toBe(true);
+    return saved;
+  });
+}

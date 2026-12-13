@@ -1,5 +1,6 @@
 import { syncOwnerRole } from "@/auth/instance-role";
 import { decisionEnabled, loadInstanceConfig } from "@/config/runtime";
+import { spoolWarnings } from "@/config/sections";
 import {
   FORCE_KEYS_VARIABLE,
   forcedSections,
@@ -20,6 +21,7 @@ import { migrateDatabase } from "@/db/migrations";
 import { ensureSystemThemes } from "@/theme/store";
 import type { PreflightWarning, PreflightWarningKind } from "@/types/preflight";
 import { ensureSystemWorkflows } from "@/workflow/builtins/system";
+import { tickState } from "@/workflow/store";
 
 import { MIGRATIONS } from "../migrations";
 
@@ -104,6 +106,10 @@ for (const [verb, keys] of [
 }
 
 const instance = await loadInstanceConfig();
+
+for (const warning of spoolWarnings(instance, (await tickState())?.spoolState ?? null)) {
+  warn("server", warning);
+}
 
 const { misconfigured, unreachable } = await verifyConnectServers(instance);
 

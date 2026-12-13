@@ -24,6 +24,7 @@ import { summaryCardSchema } from "@/mail/summary-catalog";
 import { summarizeThread as summarizeConversation } from "@/mail/thread-summary";
 import type { DraftPayload, Email, MailFolder, MailSignatureScope } from "@/types/mail";
 import { MAIL_SIGNATURE_SCOPES } from "@/types/mail";
+import { prepareOutgoing } from "@/workflow/builtins";
 
 import { orFailure, type Output } from "./output";
 import { type AgentMailbox, auditedBy, mailScopeFor, type WorkspaceCtx } from "./scope";
@@ -115,6 +116,7 @@ export const sendOutput = z.object({
   mailboxId: z.string(),
   to: z.array(z.string()),
   subject: z.string(),
+  addedBcc: z.array(z.string()),
 });
 
 export const draftOutput = z.object({
@@ -309,24 +311,28 @@ export async function archive(
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof messageDoneOutput>> {
-  await mailbox.adapter.archiveMessage(id);
-  return { success: true, mailboxId: mailbox.mailboxId, id };
+  const moved = await mailbox.adapter.archiveMessage(id);
+  return { success: true, mailboxId: mailbox.mailboxId, id: moved };
 }
 
 export async function restore(
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof messageDoneOutput>> {
-  await mailbox.adapter.restoreMessage(id);
-  return { success: true, mailboxId: mailbox.mailboxId, id };
+  const moved = await mailbox.adapter.restoreMessage(id);
+  return { success: true, mailboxId: mailbox.mailboxId, id: moved };
 }
 
 export async function trash(
   mailbox: AgentMailbox,
   ids: string[],
 ): Promise<Output<typeof trashOutput>> {
-  await mailbox.adapter.batchDelete(ids);
-  return { deleted: ids.length, mailboxId: mailbox.mailboxId, ids };
+  const moved = await mailbox.adapter.batchDelete(ids);
+  return {
+    deleted: ids.length,
+    mailboxId: mailbox.mailboxId,
+    ids: ids.map((id) => moved.get(id) ?? id),
+  };
 }
 
 function senderOf(ctx: WorkspaceCtx, mailbox: AgentMailbox): SenderContext {
@@ -338,22 +344,34 @@ function senderOf(ctx: WorkspaceCtx, mailbox: AgentMailbox): SenderContext {
   };
 }
 
+async function deliver(
+  ctx: WorkspaceCtx,
+  mailbox: AgentMailbox,
+  draft: DraftPayload,
+  opts: { signature: boolean },
+): Promise<{ id: string | null; payload: DraftPayload; addedBcc: string[] }> {
+  const { payload, addedBcc } = await prepareOutgoing({
+    ...senderOf(ctx, mailbox),
+    payload: draft,
+    signature: opts.signature ? "new" : null,
+  });
+  const sent = await mailbox.adapter.sendMessage(payload);
+  return { id: sent.id, payload, addedBcc };
+}
+
 export async function send(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
   draft: DraftPayload,
   opts: { signature: boolean },
 ): Promise<Output<typeof sendOutput>> {
-  const payload = await finishOutgoing(senderOf(ctx, mailbox), draft, {
-    signature: opts.signature ? "new" : null,
-    footer: true,
-  });
-  await mailbox.adapter.sendMessage(payload);
+  const { payload, addedBcc } = await deliver(ctx, mailbox, draft, opts);
   return {
     sent: true,
     mailboxId: mailbox.mailboxId,
     to: payload.to,
     subject: payload.subject,
+    addedBcc,
   };
 }
 

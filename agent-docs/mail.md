@@ -46,7 +46,10 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - `archiveMessage` and `restoreMessage` return the id after the move: IMAP reads the new UID from `COPYUID` and encodes `[folder, uidvalidity, uid]`; Zoho re-encodes `[folderId, messageId]` with the destination folder; Graph returns the moved message; Gmail and the gateways keep the id.
   - `deleteMessage` returns the id in Trash, or `null` when the message is gone for good (IMAP from Trash, the gateways always).
   - `updateDraft` returns the draft's id after the update (IMAP and Zoho replace the draft).
-  - The workflow archive and restore steps pass the new id downstream, and the agent/MCP `updateDraft` returns it, so a later call never targets a moved message.
+  - The workflow archive, restore and delete steps pass the new id downstream, and the agent/MCP `archiveEmail`, `restoreEmail`, `deleteEmails` and `updateDraft` return it (`src/ops/mail.ts`), so a later call never targets a moved message.
+  - Star and mark read return nothing; the caller holds the state it set.
+- **`getMessage` returns the attachments its read already fetched**, so reading a message is one provider call: Gmail collects them from its `format=full` payload, IMAP and the gateways from their own parse.
+  - Graph and Zoho leave `attachments` out; `readMail` (`src/ops/values.ts`) calls `listAttachments` only when `getMessage` left them out and the message does not say it has none.
 - **`changes` is the one optional adapter method: a change cursor over one folder for workflow feeds** ([workflow-graph.md](workflow-graph.md)).
   - Gmail reads history from a `historyId` (messages added or labelled into the folder); a 404 means the id expired.
   - Microsoft reads a messages delta filtered to mail received from the first call on; a 410 means the token expired.
@@ -130,7 +133,7 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - `sendEmail`, `createDraft` and `scheduleEmail` take `signature` (default true); the workflow steps Create a draft, Send mail, Reply and Forward have **Add signature** (default on), Reply and Forward using the reply default and the workflow's principal as the user.
   - `updateDraft` never adds one, and a body that already holds `data-metis-signature` is left alone.
 - **The footer goes on every message sent through Metis from the workspace, after any quoted text, and never into a draft.**
-  - App sends and scheduled sends get it in `prepareOutgoing` (a scheduled send when it is queued, so `mail.sendScheduled` does not add it again), agent and MCP sends in `send` (`src/ops/mail.ts`), workflow sends in the Send mail, Reply and Forward runners.
+  - Every send gets it in `prepareOutgoing`: app sends, scheduled sends (when queued, so `mail.sendScheduled` does not add it again), agent and MCP sends (`send` in `src/ops/mail.ts`) and the workflow Send mail, Reply and Forward runners; drafts get the signature only (`finishOutgoing` with no footer).
   - It is added after the before-send Bcc policy runs, so policies match what the sender wrote.
   - The unsubscribe `mailto:` send calls the adapter directly and gets neither signature nor footer.
 - **Signature and footer HTML is sanitized on save and again when rendered** (`sanitizeSignatureHtml`): no script, style, form or media tags, no `id`, `class` or `data-` attributes, links only `http(s)`, `mailto` and `tel`, images only `https`.

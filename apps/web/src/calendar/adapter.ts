@@ -30,10 +30,14 @@ export interface CalendarAdapter {
   listCalendars(): Promise<ProviderCalendar[]>;
   listEvents(opts: ListEventsOptions): Promise<EventsResponse>;
   getEvent(calendarId: string, eventId: string): Promise<CalendarEvent>;
-  createEvent(draft: EventDraft): Promise<{ id: string; calendarId: string }>;
-  updateEvent(calendarId: string, eventId: string, patch: EventPatch): Promise<void>;
+  createEvent(draft: EventDraft): Promise<CalendarEvent>;
+  updateEvent(calendarId: string, eventId: string, patch: EventPatch): Promise<CalendarEvent>;
   deleteEvent(calendarId: string, eventId: string): Promise<void>;
-  respondToEvent(calendarId: string, eventId: string, response: AttendeeResponse): Promise<void>;
+  respondToEvent(
+    calendarId: string,
+    eventId: string,
+    response: AttendeeResponse,
+  ): Promise<CalendarEvent | null>;
   searchAst(search: EventAstSearch): Promise<EventsResponse>;
   changes?(calendarIds: string[], cursor: string | null): Promise<CalendarChangeSignal | null>;
 }

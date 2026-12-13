@@ -65,6 +65,7 @@ export const scheduleEmailOutput = orFailure(
     mailboxId: z.string(),
     scheduleId: z.string(),
     scheduledFor: z.string(),
+    addedBcc: z.array(z.string()),
     note: z.string(),
   }),
 );
@@ -244,6 +245,7 @@ export async function scheduleEmail(
     mailboxId: mailbox.mailboxId,
     scheduleId: scheduled.id,
     scheduledFor: scheduled.scheduledFor,
+    addedBcc: scheduled.addedBcc,
     note: "Nothing is sent now; the workflow runner sends it at that time.",
   };
 }

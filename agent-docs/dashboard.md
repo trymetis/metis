@@ -132,6 +132,10 @@ See also [AGENTS.md](../AGENTS.md), [auth.md](auth.md), [configuration.md](confi
   - An entry with children and an href is a collapsible section whose href is its overview page; it opens by itself while the path is inside it.
   - An entry with children and no href is a group heading (System's Drivers and Providers); Updates is in the tree only when updates are enabled.
 - **Tick stamps.** Every `runWorkflowTick()` calls `recordTick`, which stamps `workflow_tick.last_tick_at`, plus `last_success_at` on a tick with no infrastructure error, or `last_error` on one with.
+  - It also stores `spool_state` (`spoolState` in `src/drive/spool.ts`): `unset` when the ticking process has no `METIS_WORKFLOW_SPOOL_DIR`, `ready` when that folder is writable, `broken` when it is not.
+- **Spool warnings follow the last tick's `spool_state`, wherever they show** (`spoolWarnings` in `src/config/sections.ts`), because only the process that runs workflows knows its own environment.
+  - `ready`: none. `broken`: one warning that every workflow copy within one FTP or SFTP server is blocked. `unset` or no tick yet: one warning per FTP or SFTP server with Pool size 1.
+  - The System overview, every config save, restore and reset (`configWarnings` in `src/dashboard/system-config.ts`) and every preflight (`scripts/preflight.ts`, kind `server`, read from the database before the new release ticks) show the same list.
   - `last_tick_at` and `last_success_at` only move forward (`max(…)`), so overlapping ticks finishing out of order cannot move the status back.
   - `last_error` follows the newest tick.
 - **Runner status** is derived, never stored:
