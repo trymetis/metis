@@ -9,10 +9,30 @@ import {
   touchCachedMessage,
 } from "@/mail/cache";
 import { seedProviderLabels } from "@/mail/labels";
-import { readRawText } from "@/mail/raw";
-import { listMailInState } from "@/mail/search";
+import { rawText } from "@/mail/raw";
 import { forSender, type MailSession, mailboxIds, scopeMessage } from "@/mail/session";
-import { suggestPeople } from "@/people";
+import {
+  cancelMessageSnooze,
+  listMessagesInState,
+  listSnoozedEmails,
+  snoozeMessage,
+  unsnoozeMessage,
+} from "@/ops/inbox";
+import {
+  archive,
+  getMessage,
+  getRaw,
+  listMessages,
+  mailHandleOf,
+  markRead,
+  restore,
+  searchMessages,
+  send,
+  star,
+  suggestRecipients,
+  trash,
+  trashFolder,
+} from "@/ops/mail";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   bulkDeleteInputSchema,
@@ -42,15 +62,9 @@ import {
 import { RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import type { Email } from "@/types/mail";
-import {
-  cancelSnooze,
-  listSnoozedEmails,
-  prepareOutgoing,
-  snoozeMessage,
-  unsnoozeMessage,
-} from "@/workflow/builtins";
 
 import { resolveSender } from "./sender";
+import { mailboxErrors, toEmail, toPartialEmail } from "./shape";
 
 function adapterError(err: unknown): ORPCError<"BAD_GATEWAY", unknown> {
   return new ORPCError("BAD_GATEWAY", { cause: err });
@@ -74,24 +88,28 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        const adapter = mail.adapter;
-        const data = await adapter.listMessages(input.folder, input.pageToken, input.limit);
+        const listed = await listMessages(mailHandleOf(mail), {
+          folder: input.folder,
+          pageToken: input.pageToken,
+          limit: input.limit,
+        });
+        const emails = listed.emails.map((v) => toEmail(v, mail));
 
-        const byMailbox = groupByMailbox(mail, data.emails ?? []);
+        const byMailbox = groupByMailbox(mail, emails);
 
         await Promise.all(
-          [...byMailbox].map(([mailboxId, emails]) =>
-            seedProviderLabels({ mailboxId, emails }).catch((err: unknown) => {
+          [...byMailbox].map(([mailboxId, grouped]) =>
+            seedProviderLabels({ mailboxId, emails: grouped }).catch((err: unknown) => {
               console.error("[mail/messages] provider label seed failed:", err);
             }),
           ),
         );
 
         return {
-          emails: data.emails ?? [],
-          mailboxErrors: data.mailboxErrors,
-          nextPageToken: data.nextPageToken,
-          total: data.total,
+          emails,
+          mailboxErrors: mailboxErrors(listed.errors),
+          nextPageToken: listed.nextPageToken,
+          total: listed.total,
         };
       } catch (err) {
         throw adapterError(err);
@@ -101,8 +119,19 @@ export const messagesRouter = {
   listInState: mailSession(listInStateInputSchema)
     .output(listMessagesOutputSchema)
     .handler(async ({ input, context }) => {
+      const { mail } = context;
       try {
-        return await listMailInState(context.mail, input.folder, input.state, input.pageToken);
+        const listed = await listMessagesInState(mailHandleOf(mail), mail.userId, {
+          folder: input.folder,
+          state: input.state,
+          pageToken: input.pageToken,
+        });
+        return {
+          emails: listed.emails.map((v) => toEmail(v, mail)),
+          mailboxErrors: mailboxErrors(listed.errors),
+          nextPageToken: listed.nextPageToken,
+          total: listed.total,
+        };
       } catch (err) {
         throw adapterError(err);
       }
@@ -129,8 +158,10 @@ export const messagesRouter = {
           }
         }
 
-        const adapter = mail.adapter;
-        const body = await adapter.getMessage(input.id);
+        const body = toPartialEmail(
+          await getMessage(mailHandleOf(mail), input.id, { lookupAttachments: false }),
+          mail.isAggregate,
+        );
 
         if (cacheable && (body.bodyHtml || body.bodyText)) {
           try {
@@ -152,8 +183,7 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        const adapter = mail.adapter;
-        await adapter.deleteMessage(input.id);
+        await trash(mailHandleOf(mail), [input.id]);
         await deleteCachedMessage(scopeMessage(mail, input.id));
         return { success: true as const };
       } catch (err) {
@@ -175,16 +205,21 @@ export const messagesRouter = {
       const from = await resolveSender(mail, input.fromMailboxSlug);
 
       try {
-        const { payload, addedBcc } = await prepareOutgoing({
-          workspaceId: mail.workspaceId,
-          mailboxId: from.mailboxId,
-          mailboxEmail: from.mailboxEmail,
-          userId: mail.userId,
-          payload: forSender(mail, from, draft),
-        });
-
-        const adapter = await adapterForMailbox(from);
-        await adapter.sendMessage(payload);
+        const { addedBcc } = await send(
+          {
+            mailboxId: from.mailboxId,
+            email: from.mailboxEmail,
+            adapter: await adapterForMailbox(from),
+          },
+          {
+            workspaceId: mail.workspaceId,
+            mailboxId: from.mailboxId,
+            mailboxEmail: from.mailboxEmail,
+            userId: mail.userId,
+          },
+          forSender(mail, from, draft),
+          { signature: null },
+        );
         return { success: true as const, addedBcc };
       } catch (err) {
         throw adapterError(err);
@@ -200,18 +235,15 @@ export const messagesRouter = {
         return { emails: [] };
       }
 
-      try {
-        const adapter = mail.adapter;
-        const data = await adapter.search(input.q);
-        return {
-          emails: data.emails ?? [],
-          mailboxErrors: data.mailboxErrors,
-          nextPageToken: data.nextPageToken,
-          total: data.total,
-        };
-      } catch (err) {
-        throw adapterError(err);
-      }
+      const found = await searchMessages([mailHandleOf(mail)], input.q);
+      const [failed] = found.errors;
+      if (failed?.cause !== undefined) throw adapterError(failed.cause);
+      return {
+        emails: found.emails.map((v) => toEmail(v, mail)),
+        mailboxErrors: mailboxErrors(found.errors),
+        nextPageToken: found.nextPageToken,
+        total: found.total,
+      };
     }),
 
   star: mailSession(starMessageInputSchema)
@@ -220,8 +252,7 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        const adapter = mail.adapter;
-        await adapter.starMessage(input.id, input.starred);
+        await star(mailHandleOf(mail), input.id, input.starred);
         return { success: true as const };
       } catch (err) {
         throw adapterError(err);
@@ -238,8 +269,7 @@ export const messagesRouter = {
       }
 
       try {
-        const adapter = mail.adapter;
-        await adapter.batchMarkRead(input.ids, input.read);
+        await markRead(mailHandleOf(mail), input.ids, input.read);
         return { success: true as const, updated: input.ids.length };
       } catch (err) {
         throw adapterError(err);
@@ -251,15 +281,13 @@ export const messagesRouter = {
     .handler(async ({ context }) => {
       const { mail } = context;
       return {
-        contacts: (
-          await suggestPeople({
-            userId: mail.userId,
-            workspaceId: mail.workspaceId,
-            mailboxIds: mailboxIds(mail),
-            adapter: mail.adapter,
-            throwWhenLimited: true,
-          })
-        ).map(({ email, name }) => ({ email, ...(name ? { name } : {}) })),
+        contacts: await suggestRecipients({
+          userId: mail.userId,
+          workspaceId: mail.workspaceId,
+          mailboxIds: mailboxIds(mail),
+          handle: mailHandleOf(mail),
+          throwWhenLimited: true,
+        }),
       };
     }),
 
@@ -269,17 +297,11 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        const adapter = mail.adapter;
-        let ids = input.ids ?? [];
-
-        if (input.deleteAll && input.folder) {
-          ids = await adapter.listAllInFolder(input.folder);
-        }
-        if (ids.length === 0) {
-          return { success: true as const, deleted: 0 };
-        }
-
-        await adapter.batchDelete(ids);
+        const handle = mailHandleOf(mail);
+        const { ids } =
+          input.deleteAll && input.folder
+            ? await trashFolder(handle, input.folder)
+            : await trash(handle, input.ids ?? []);
         return { success: true as const, deleted: ids.length };
       } catch (err) {
         throw adapterError(err);
@@ -292,8 +314,7 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        const adapter = mail.adapter;
-        await adapter.archiveMessage(input.id);
+        await archive(mailHandleOf(mail), input.id);
         return { success: true as const };
       } catch (err) {
         throw adapterError(err);
@@ -306,8 +327,7 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        const adapter = mail.adapter;
-        await adapter.restoreMessage(input.id);
+        await restore(mailHandleOf(mail), input.id);
         return { success: true as const };
       } catch (err) {
         throw adapterError(err);
@@ -320,7 +340,7 @@ export const messagesRouter = {
       const { mail } = context;
 
       try {
-        return { raw: await readRawText(mail.adapter, input.id) };
+        return { raw: rawText(await getRaw(mailHandleOf(mail), input.id)) };
       } catch (err) {
         console.error("[mail/raw]", err);
         throw new ORPCError("BAD_GATEWAY", { cause: err });
@@ -332,18 +352,10 @@ export const messagesRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
 
-      const target = scopeMessage(mail, input.id);
-      const result = await snoozeMessage({
-        userId: mail.userId,
-        workspaceId: mail.workspaceId,
-        linkId: target.linkId,
-        target: {
-          mailboxId: target.mailboxId,
-          messageId: target.messageId,
-          threadId: input.id,
-        },
+      const result = await snoozeMessage(mail, {
+        id: input.id,
+        wakeAt: input.wakeAt,
         folder: input.folder,
-        wakeAt: new Date(input.wakeAt),
       });
 
       if (!result.ok || !result.id || !result.wakeAt) {
@@ -358,12 +370,7 @@ export const messagesRouter = {
   cancelSnooze: mailSession(messageIdInputSchema)
     .output(successSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-      const target = scopeMessage(mail, input.id);
-      const result = await cancelSnooze({
-        mailboxId: target.mailboxId,
-        messageId: target.messageId,
-      });
+      const result = await cancelMessageSnooze(context.mail, input.id);
       if (!result.cancelled) {
         throw new ORPCError("CONFLICT", {
           message: result.reason ?? "That snooze could not be cancelled",
@@ -375,15 +382,9 @@ export const messagesRouter = {
   unsnooze: mailSession(messageIdInputSchema)
     .output(successSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-      const target = scopeMessage(mail, input.id);
       let result: Awaited<ReturnType<typeof unsnoozeMessage>>;
       try {
-        result = await unsnoozeMessage({
-          adapter: mail.adapter,
-          id: input.id,
-          target,
-        });
+        result = await unsnoozeMessage(context.mail, input.id);
       } catch (err) {
         throw adapterError(err);
       }

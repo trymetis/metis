@@ -10,6 +10,7 @@ import { discoverTrigger } from "./discovery";
 import { executeRun } from "./executor";
 import { renewEndpoints } from "./inbound/subscriptions";
 import { finishPendingResolutions } from "./reconcile";
+import { ENGINE } from "./run";
 import type { RunSummaryLine, TickFailure, TickStage, TickSummary } from "./runtime";
 import type { RunStatus } from "./schema";
 import {
@@ -104,6 +105,7 @@ async function runOne(
   try {
     if (!principal.ok) throw new PrincipalBlocked();
     const outcome = await executeRun({
+      engine: ENGINE,
       runId: run.id,
       leaseToken: token,
       definition: loaded.definition,

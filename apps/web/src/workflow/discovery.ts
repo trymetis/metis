@@ -21,7 +21,7 @@ import {
   updateTrigger,
 } from "./store";
 import { analyzeGraph } from "./validation";
-import { T } from "./values";
+import { stepValue, T } from "./values";
 
 const TRIGGER_CLAIM_MS = 120_000;
 
@@ -115,9 +115,10 @@ export interface FireEvent {
 }
 
 export async function fireEvent(opts: FireEvent): Promise<string | null> {
+  const event = stepValue(opts.event);
   const { trigger, definition, graph } = opts.due;
   const node = triggerNode(graph, trigger.nodeId);
-  const filtered = node && !passesFilter(graph, node, opts.event, opts.now);
+  const filtered = node && !passesFilter(graph, node, event, opts.now);
   return openEvent({
     workflowId: definition.id,
     triggerId: trigger.id,
@@ -127,8 +128,8 @@ export async function fireEvent(opts: FireEvent): Promise<string | null> {
     kind: definition.kind,
     workspaceId: definition.workspaceId,
     principalUserId: definition.principalUserId,
-    input: { ...opts.input, triggerNodeId: trigger.nodeId, event: opts.event },
-    payload: opts.event,
+    input: { ...opts.input, triggerNodeId: trigger.nodeId, event: event },
+    payload: event,
     dueAt: opts.now,
     triggerPatch: opts.triggerPatch,
     withoutRun: opts.baseline
@@ -136,8 +137,7 @@ export async function fireEvent(opts: FireEvent): Promise<string | null> {
       : filtered
         ? "filtered out"
         : undefined,
-    limit:
-      opts.baseline || filtered ? undefined : limitFor(graph, trigger.nodeId, opts.event, opts.now),
+    limit: opts.baseline || filtered ? undefined : limitFor(graph, trigger.nodeId, event, opts.now),
   });
 }
 

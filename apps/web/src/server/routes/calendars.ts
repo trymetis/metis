@@ -3,10 +3,10 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { appActor, recordAuditEvent } from "@/audit";
-import { listProviderCalendars } from "@/calendar/available";
 import { deleteCalendar, getCalendar, listAccountCalendars } from "@/connections";
 import { db } from "@/db";
 import { calendar, calendarWorkspace, connection } from "@/db/schema";
+import { listProviderCalendars } from "@/ops/calendar";
 import { RATE_LIMITS } from "@/services/rate-limits";
 
 import { appSession } from "../middlewares/app-session";

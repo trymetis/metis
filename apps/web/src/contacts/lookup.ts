@@ -2,7 +2,7 @@ import "server-only";
 import { ALL_ADDRESS_BOOKS_SLUG } from "@/workspace/path";
 
 import { listBooksAcross, listContactsAcross, type ResolvedAddressBook } from "./aggregate";
-import { contactEmails, normalizedEmail } from "./fields";
+import { contactEmails } from "./fields";
 import { type BookList, cachedBookList, cachedSavedIndex, type SavedIndex } from "./list-cache";
 import { workspaceAddressBookAccounts } from "./session";
 
@@ -37,15 +37,6 @@ export async function savedContactIndex(workspaceId: string): Promise<SavedConta
   if (accounts.length === 0) return [];
   const index = await cachedSavedIndex(workspaceId, () => buildIndex(accounts));
   return index.entries;
-}
-
-export async function lookupSavedContacts(
-  workspaceId: string,
-  emails: string[],
-): Promise<SavedContactEntry[]> {
-  const wanted = new Set(emails.map(normalizedEmail));
-  const entries = await savedContactIndex(workspaceId);
-  return entries.filter((entry) => entry.email && wanted.has(entry.email));
 }
 
 export async function workspaceBookList(workspaceId: string): Promise<BookList> {

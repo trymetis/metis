@@ -1,7 +1,7 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 
-import { listMutedThreads, muteThreads, unmuteThreads } from "@/mail/mute";
+import { listMutedThreads, muteThreads, unmuteThreads } from "@/ops/inbox";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   listMuteOutputSchema,
@@ -30,8 +30,7 @@ export const muteRouter = {
     .output(muteThreadsOutputSchema)
     .handler(async ({ input, context }) => {
       requireThreads(input.threadIds);
-      const muted = await muteThreads(context.mail, input.threadIds);
-      return { success: true as const, muted };
+      return { success: true as const, muted: await muteThreads(context.mail, input.threadIds) };
     }),
 
   remove: mailSession(muteThreadsInputSchema)

@@ -1,7 +1,7 @@
 import { MCP_CALLS } from "@metis/e2e/lib/llm-scenarios";
 
 import { getWorkspaceCtx, workspaceRequestContext } from "../../../../src/mastra/runtime-context";
-import { summarizeThread } from "../../../../src/ops/mail";
+import { summarizeThread } from "../../../../src/ops/summaries";
 import { previewDecision } from "../../../../src/ops/workflow";
 import { listWorkspaceWorkflows } from "../../../../src/workflow";
 import { workspaceScope } from "../../workspace-scope";

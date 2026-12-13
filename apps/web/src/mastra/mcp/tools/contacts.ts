@@ -2,6 +2,7 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import { emptyDraft } from "@/contacts/fields";
 import { requireAddressBook, withToolErrors } from "@/mastra/toolkit/resolve";
 import {
   addressBookTarget,
@@ -9,6 +10,7 @@ import {
   contactTarget,
   searchContactsFields,
 } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as contacts from "@/ops/contacts";
 
 import { mcpScopeFromCall } from "../context";
@@ -40,9 +42,22 @@ export const searchContacts = createTool({
       if (addressBookId || bookId) {
         const r = requireAddressBook(ctx.addressBooks, addressBookId);
         if ("error" in r) return r;
-        return contacts.searchContacts([r.account], { query, bookId, groupId, limit });
+        return shapes.toContactSearch(
+          await contacts.searchContacts([r.account], {
+            query,
+            bookIds: bookId ? [bookId] : undefined,
+            groupId,
+            limit: shapes.contactLimit(limit),
+          }),
+        );
       }
-      return contacts.searchContacts(ctx.addressBooks, { query, groupId, limit });
+      return shapes.toContactSearch(
+        await contacts.searchContacts(ctx.addressBooks, {
+          query,
+          groupId,
+          limit: shapes.contactLimit(limit),
+        }),
+      );
     }),
 });
 
@@ -55,7 +70,13 @@ export const getContact = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      return contacts.getContact(r.account, bookId, contactId);
+      return shapes.toContactDetail(
+        await contacts.getContact([r.account], {
+          accountId: r.account.accountId,
+          bookId,
+          contactId,
+        }),
+      );
     }),
 });
 
@@ -76,9 +97,12 @@ export const createContact = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      const result = await contacts.createContact(r.account, bookId, input);
-      await contacts.forgetContactCaches(ctx.workspaceId);
-      return result;
+      return contacts.createContact(
+        r.account,
+        ctx.workspaceId,
+        bookId,
+        shapes.contactEdit(input)(emptyDraft()),
+      );
     }),
 });
 
@@ -100,9 +124,13 @@ export const updateContact = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      const result = await contacts.updateContact(r.account, bookId, contactId, input);
-      await contacts.forgetContactCaches(ctx.workspaceId);
-      return result;
+      return contacts.updateContact(
+        r.account,
+        ctx.workspaceId,
+        bookId,
+        contactId,
+        shapes.contactEdit(input),
+      );
     }),
 });
 
@@ -119,8 +147,6 @@ export const deleteContact = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      const result = await contacts.deleteContact(r.account, bookId, contactId);
-      await contacts.forgetContactCaches(ctx.workspaceId);
-      return result;
+      return contacts.deleteContact(r.account, ctx.workspaceId, bookId, contactId);
     }),
 });

@@ -120,6 +120,6 @@ export const clearLabel = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return labels.clearLabel(r.mailbox, id);
+      return labels.clearLabel(ctx.userId, r.mailbox, id);
     }),
 });

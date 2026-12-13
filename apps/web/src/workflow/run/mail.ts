@@ -1,28 +1,32 @@
 import "server-only";
-import { finishOutgoing } from "@/mail/signatures";
-import { muteThreadOf } from "@/ops/inbox";
+import type { SenderContext } from "@/mail/signatures";
+import { strictSurface, resolveFolderPath, writeFileBytes } from "@/ops/drive";
+import { muteThread } from "@/ops/inbox";
 import { labelMessage } from "@/ops/labels";
 import {
-  createDraftMail,
-  downloadAttachment,
-  listMail,
+  archive as archiveMessage,
+  attachmentBlob,
+  createDraft,
+  getMessage,
+  getThread,
+  listMessages,
   type MailHandle,
   mailValue,
-  rawMail,
-  readMail,
-  readThread,
-  resolveFolderPath,
-  searchMail,
-  sendMail,
-  textToHtml,
-  writeFileBytes,
-} from "@/ops/values";
+  markRead as markMessagesRead,
+  rawBlob,
+  restore,
+  searchMessages,
+  send as sendMessage,
+  star as starMessage,
+  trash as trashMessages,
+} from "@/ops/mail";
+import type { MailValue } from "@/ops/records";
 import type { DraftAttachment, DraftPayload, MailFolder, MailSignatureKind } from "@/types/mail";
 import { isMailFolder } from "@/types/mail";
 
 import { sendFingerprint } from "../fingerprint";
-import type { Item } from "../runtime";
 import { emptyValue, T } from "../values";
+import { POLICY_RUNNERS } from "./policy";
 import {
   BlockedError,
   boolOf,
@@ -87,49 +91,34 @@ async function blobsToAttachments(ctx: StepCtx, value: unknown): Promise<DraftAt
   }));
 }
 
-async function signedDraft(
-  ctx: StepCtx,
-  handle: MailHandle,
-  params: Params,
-  payload: DraftPayload,
-): Promise<DraftPayload> {
-  const workspaceId = ctx.principal.workspaceId ?? ctx.definition.workspaceId;
-  if (!workspaceId) return payload;
-  return finishOutgoing(
-    {
-      workspaceId,
-      mailboxId: handle.mailboxId,
-      mailboxEmail: handle.email,
-      userId: ctx.principal.userId,
-    },
-    payload,
-    { signature: boolOf(params, "signature", true) ? "new" : null, footer: false },
-  );
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
-interface Outgoing {
-  payload: DraftPayload;
-  addedBcc: string[];
+function textToHtml(value: string): string {
+  return value
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`)
+    .join("");
 }
 
-async function finished(
-  ctx: StepCtx,
-  handle: MailHandle,
-  params: Params,
-  payload: DraftPayload,
-  kind: MailSignatureKind,
-): Promise<Outgoing> {
+function senderOf(ctx: StepCtx, handle: MailHandle): SenderContext | null {
   const workspaceId = ctx.principal.workspaceId ?? ctx.definition.workspaceId;
-  if (!workspaceId) return { payload, addedBcc: [] };
-  const { prepareOutgoing } = await import("../builtins/before-send");
-  return prepareOutgoing({
+  if (!workspaceId) return null;
+  return {
     workspaceId,
     mailboxId: handle.mailboxId,
     mailboxEmail: handle.email,
     userId: ctx.principal.userId,
-    payload,
-    signature: boolOf(params, "signature", true) ? kind : null,
-  });
+  };
+}
+
+function signatureOf(params: Params, kind: MailSignatureKind): MailSignatureKind | null {
+  return boolOf(params, "signature", true) ? kind : null;
 }
 
 async function payloadOf(ctx: StepCtx, params: Params): Promise<DraftPayload> {
@@ -161,10 +150,13 @@ function sentValue(handle: MailHandle, id: string | null, payload: DraftPayload)
 
 async function dispatchSend(
   handle: MailHandle,
-  { payload, addedBcc }: Outgoing,
+  sender: SenderContext | null,
+  draft: DraftPayload,
+  opts: { signature: MailSignatureKind | null; policy?: boolean },
 ): Promise<StepResult> {
   const dispatchedAt = new Date().toISOString();
-  const sent = await sendMail(handle, payload);
+  const sent = await sendMessage(handle, sender, draft, opts);
+  const { payload, addedBcc } = sent;
   const detail = [
     sent.id ? `sent as ${sent.id}` : "sent",
     ...(addedBcc.length > 0 ? [`Bcc added: ${addedBcc.join(", ")}`] : []),
@@ -201,13 +193,11 @@ function previewSent(
 const get: Runner = {
   async run(ctx, params) {
     const handle = await ctx.mailbox(text(params, "mailbox"));
-    return emit(await readMail(handle, text(params, "id")), handle.email);
+    return emit(await getMessage(handle, text(params, "id")), handle.email);
   },
 };
 
-function listing(
-  load: (handle: MailHandle, params: Params) => Promise<ReturnType<typeof mailValue>[]>,
-): Runner {
+function listing(load: (handle: MailHandle, params: Params) => Promise<MailValue[]>): Runner {
   return {
     async run(ctx, params) {
       const handle = await ctx.mailbox(text(params, "mailbox"));
@@ -221,18 +211,23 @@ function listing(
   };
 }
 
-const listRunner = listing((handle, params) =>
-  listMail(handle, folderOf(params), numberOf(params, "limit", 25)),
-);
-const searchRunner = listing((handle, params) =>
-  searchMail(handle, text(params, "query"), numberOf(params, "limit", 25)),
-);
+const listRunner = listing(async (handle, params) => {
+  const limit = numberOf(params, "limit", 25);
+  const listed = await listMessages(handle, { folder: folderOf(params), limit });
+  return listed.emails.slice(0, limit);
+});
+const searchRunner = listing(async (handle, params) => {
+  const found = await searchMessages([handle], text(params, "query"));
+  const [failed] = found.errors;
+  if (failed) throw failed.cause ?? new Error(failed.error);
+  return found.emails.slice(0, numberOf(params, "limit", 25));
+});
 
 const thread: Runner = {
   async run(ctx, params) {
     const message = messageOf(params);
     const handle = await ctx.mailbox(message.mailboxId);
-    return emit(await readThread(handle, message.threadId || message.id));
+    return emit(await getThread(handle, message.threadId || message.id));
   },
 };
 
@@ -259,20 +254,20 @@ function action(
 
 const markRead = action(async (_ctx, handle, message, params) => {
   const read = boolOf(params, "read", true);
-  await handle.adapter.markRead(message.id, read);
+  await markMessagesRead(handle, [message.id], read);
   return updated(message, { isRead: read });
 });
 
 const star = action(async (_ctx, handle, message, params) => {
   const starred = boolOf(params, "starred", true);
-  await handle.adapter.starMessage(message.id, starred);
+  await starMessage(handle, message.id, starred);
   return updated(message, { isStarred: starred });
 });
 
 const label = action(async (ctx, _handle, message, params) => {
   const key = text(params, "label");
   const remove = text(params, "action") === "remove";
-  await labelMessage({
+  const labeled = await labelMessage({
     userId: principalOf(ctx),
     mailboxId: message.mailboxId,
     messageId: message.id,
@@ -280,6 +275,7 @@ const label = action(async (ctx, _handle, message, params) => {
     action: remove ? "remove" : "add",
     validate: ctx.definition.kind === "user",
   });
+  if ("error" in labeled) throw new Error(labeled.error);
   const labels = Array.isArray(message.value.labels) ? message.value.labels.map(String) : [];
   return updated(message, {
     labels: remove ? labels.filter((l) => l !== key) : [...new Set([...labels, key])],
@@ -288,7 +284,7 @@ const label = action(async (ctx, _handle, message, params) => {
 
 const mute = action(async (ctx, handle, message) => {
   if (!message.threadId) return { ...updated(message, {}), detail: `${handle.email} · no thread` };
-  await muteThreadOf({
+  await muteThread({
     userId: principalOf(ctx),
     mailboxId: message.mailboxId,
     threadId: message.threadId,
@@ -297,25 +293,27 @@ const mute = action(async (ctx, handle, message) => {
 });
 
 const archive = action(async (_ctx, handle, message) => {
-  const moved = await handle.adapter.archiveMessage(message.id);
-  return updated(message, { id: moved, folder: "archive" });
+  const moved = await archiveMessage(handle, message.id);
+  return updated(message, { id: moved.id, folder: "archive" });
 });
 
 const trash = action(async (_ctx, handle, message) => {
-  const moved = await handle.adapter.deleteMessage(message.id);
-  return updated(message, { id: moved ?? message.id, folder: "trash" });
+  const { ids } = await trashMessages(handle, [message.id]);
+  return updated(message, { id: ids[0] ?? message.id, folder: "trash" });
 });
 
 const toInbox = action(async (_ctx, handle, message) => {
-  const moved = await handle.adapter.restoreMessage(message.id);
-  return updated(message, { id: moved, folder: "inbox" });
+  const moved = await restore(handle, message.id);
+  return updated(message, { id: moved.id, folder: "inbox" });
 });
 
 const draft: Runner = {
   async run(ctx, params) {
     const handle = await ctx.mailbox(text(params, "mailbox"));
-    const payload = await signedDraft(ctx, handle, params, await payloadOf(ctx, params));
-    const created = await createDraftMail(handle, payload);
+    const payload = await payloadOf(ctx, params);
+    const created = await createDraft(handle, senderOf(ctx, handle), payload, {
+      signature: signatureOf(params, "new"),
+    });
     return emit(
       {
         id: created.id,
@@ -361,10 +359,9 @@ const send: Runner = {
   expect: expectFrom,
   async run(ctx, params) {
     const handle = await ctx.mailbox(text(params, "mailbox"));
-    return dispatchSend(
-      handle,
-      await finished(ctx, handle, params, await payloadOf(ctx, params), "new"),
-    );
+    return dispatchSend(handle, senderOf(ctx, handle), await payloadOf(ctx, params), {
+      signature: signatureOf(params, "new"),
+    });
   },
   async preview(ctx, params) {
     return previewSent(await payloadOf(ctx, params), text(params, "mailbox"));
@@ -376,7 +373,7 @@ async function replyPayload(
   message: MessageRef,
   params: Params,
 ): Promise<DraftPayload> {
-  const original = await handle.adapter.getMessage(message.id);
+  const original = await getMessage(handle, message.id, { lookupAttachments: false });
   const self = handle.email.toLowerCase();
   const sender = original.replyTo?.[0]?.email ?? original.from ?? str(message.value.from);
   const everyone = boolOf(params, "replyAll", false)
@@ -416,7 +413,9 @@ const reply: Runner = {
     const handle = await ctx.mailbox(message.mailboxId);
     return dispatchSend(
       handle,
-      await finished(ctx, handle, params, await replyPayload(handle, message, params), "reply"),
+      senderOf(ctx, handle),
+      await replyPayload(handle, message, params),
+      { signature: signatureOf(params, "reply") },
     );
   },
   preview(_ctx, params) {
@@ -446,14 +445,14 @@ const forward: Runner = {
   async run(ctx, params) {
     const message = messageOf(params);
     const handle = await ctx.mailbox(message.mailboxId);
-    const original = await readMail(handle, message.id);
+    const original = await getMessage(handle, message.id);
     const attachments: DraftAttachment[] = [];
     let total = 0;
-    for (const attachment of original.attachments) {
+    for (const attachment of original.attachments ?? []) {
       total += attachment.size;
       if (total > FORWARD_ATTACHMENT_LIMIT) break;
       // oxlint-disable-next-line eslint/no-await-in-loop -- attachments download one at a time to bound memory
-      const downloaded = await downloadAttachment(handle, message.id, attachment.id);
+      const downloaded = await attachmentBlob(handle, message.id, attachment.id);
       attachments.push({
         filename: downloaded.name,
         mimeType: downloaded.mimeType,
@@ -461,22 +460,20 @@ const forward: Runner = {
       });
     }
     const note = text(params, "note");
-    const body = `${note}\n\n---------- Forwarded message ----------\nFrom: ${original.fromName ? `${original.fromName} <${original.from}>` : original.from}\nSubject: ${original.subject}\n\n${original.body}`;
+    const from = original.from ?? "";
+    const subject = original.subject ?? "";
+    const body = `${note}\n\n---------- Forwarded message ----------\nFrom: ${original.fromName ? `${original.fromName} <${from}>` : from}\nSubject: ${subject}\n\n${original.body ?? ""}`;
     return dispatchSend(
       handle,
-      await finished(
-        ctx,
-        handle,
-        params,
-        {
-          to: list(params, "to"),
-          subject: /^fwd?:/i.test(original.subject) ? original.subject : `Fwd: ${original.subject}`,
-          bodyText: body,
-          bodyHtml: textToHtml(body),
-          attachments,
-        },
-        "reply",
-      ),
+      senderOf(ctx, handle),
+      {
+        to: list(params, "to"),
+        subject: /^fwd?:/i.test(subject) ? subject : `Fwd: ${subject}`,
+        bodyText: body,
+        bodyHtml: textToHtml(body),
+        attachments,
+      },
+      { signature: signatureOf(params, "reply") },
     );
   },
   preview(_ctx, params) {
@@ -492,29 +489,12 @@ const forward: Runner = {
   },
 };
 
-const addBcc: Runner = {
-  run(_ctx, params, item: Item) {
-    const draftValue = record(item.value);
-    const address = text(params, "address").trim();
-    const taken = new Set(
-      ["to", "cc", "bcc"]
-        .flatMap((field) => (Array.isArray(draftValue[field]) ? draftValue[field].map(String) : []))
-        .map((a) => a.trim().toLowerCase()),
-    );
-    if (!address || taken.has(address.toLowerCase())) {
-      return Promise.resolve(emit(draftValue, "already a recipient"));
-    }
-    const bcc = Array.isArray(draftValue.bcc) ? draftValue.bcc.map(String) : [];
-    return Promise.resolve(emit({ ...draftValue, bcc: [...bcc, address] }, address));
-  },
-};
-
 const sendScheduled: Runner = {
   async run(ctx, params) {
     const payload = await ctx.draftPayload();
     if (!payload) return nothing("no payload left to send");
     const handle = await ctx.mailbox(text(params, "mailbox"));
-    return dispatchSend(handle, { payload, addedBcc: [] });
+    return dispatchSend(handle, null, payload, { signature: null, policy: false });
   },
   async preview(ctx, params) {
     const payload = await ctx.draftPayload();
@@ -547,7 +527,7 @@ const saveAttachment: Runner = {
     return {
       driveId: text(params, "drive"),
       folder: text(params, "folder"),
-      name: attachmentName(params, str(record(params.attachment).name)),
+      name: attachmentName(params, str(record(params.attachment).filename)),
     };
   },
   async run(ctx, params) {
@@ -557,10 +537,11 @@ const saveAttachment: Runner = {
     const attachmentId = str(attachment.id);
     if (!mailboxId || !messageId || !attachmentId) throw new Error("This step needs an attachment");
     const handle = await ctx.mailbox(mailboxId);
-    const downloaded = await downloadAttachment(handle, messageId, attachmentId);
+    const downloaded = await attachmentBlob(handle, messageId, attachmentId);
     const drive = await ctx.drive(text(params, "drive"));
-    const parentId = await resolveFolderPath(drive, text(params, "folder"));
-    const file = await writeFileBytes(drive, {
+    const surface = strictSurface(drive);
+    const parentId = await resolveFolderPath(surface, text(params, "folder"));
+    const file = await writeFileBytes(surface, {
       parentId,
       name: attachmentName(params, downloaded.name),
       mimeType: downloaded.mimeType,
@@ -579,7 +560,7 @@ const saveAttachment: Runner = {
       {
         ...record(emptyValue(T.file)),
         driveId: text(params, "drive"),
-        name: text(params, "name") || str(attachment.name) || "attachment",
+        name: text(params, "name") || str(attachment.filename) || "attachment",
       },
       `would save to ${text(params, "folder") || "the top of the drive"}`,
     );
@@ -597,11 +578,12 @@ const saveEml: Runner = {
   async run(ctx, params) {
     const message = messageOf(params);
     const handle = await ctx.mailbox(message.mailboxId);
-    const data = await rawMail(handle, message.id);
+    const data = await rawBlob(handle, message.id);
     const drive = await ctx.drive(text(params, "drive"));
-    const parentId = await resolveFolderPath(drive, text(params, "folder"));
+    const surface = strictSurface(drive);
+    const parentId = await resolveFolderPath(surface, text(params, "folder"));
     const name = emlName(params);
-    const file = await writeFileBytes(drive, {
+    const file = await writeFileBytes(surface, {
       parentId,
       name,
       mimeType: "message/rfc822",
@@ -642,7 +624,7 @@ export const MAIL_RUNNERS = {
   "mail.send": send,
   "mail.reply": reply,
   "mail.forward": forward,
-  "mail.addBcc": addBcc,
+  "mail.addBcc": POLICY_RUNNERS["mail.addBcc"],
   "mail.sendScheduled": sendScheduled,
   "mail.saveAttachment": saveAttachment,
   "mail.saveEml": saveEml,

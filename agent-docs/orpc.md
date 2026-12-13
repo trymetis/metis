@@ -73,9 +73,13 @@ See also [AGENTS.md](../AGENTS.md) (scope as explicit input), [auth.md](auth.md)
 
 ### Per namespace
 
+- **A mail, calendar, drive or contacts procedure calls the operation in `src/ops/` and maps its record to the procedure's output in the handler; it never calls an adapter itself** ([ai-agents.md](ai-agents.md)).
+  - Mail procedures build the operation's handle with `mailHandleOf(context.mail)`; `src/server/routes/mail/shape.ts` → `toEmail`, `toPartialEmail` turn a mail record back into the `Email` the client reads, adding the mailbox fields only in the `all` mailbox.
+  - What only the UI needs stays in the procedure: the message body cache in `mail.messages.get` and `delete` and the provider label seeding in `list`.
+  - The same holds for the settings pickers (`listProviderCalendars`, `listProviderBooks`, `listProviderRoots`), the workspace search (`src/ops/search.ts`), the compose AI helpers (`src/ops/compose.ts`) and the drive relay (`relayRead`, `relayWrite`).
 - **`mail.*` and `ai.*` work through `context.mail.adapter` and key every `(mailboxId, messageId)` write through `scopeMessage`** ([mail.md](mail.md)).
   - In the `all` mailbox, sending and draft writes take an explicit `fromMailboxSlug`, resolved by `resolveSender` ([mail.md](mail.md)).
-- **`drive.*` works through `context.drive.surface`** ([drive.md](drive.md)). The one exception is `drive.quotas`, which reports per drive and so asks each of `context.drive.drives` for its own adapter (`driveQuotas` in `src/drive/quota.ts`).
+- **`drive.*` passes `context.drive.surface` to the operations** ([drive.md](drive.md)). `drive.quotas` and `drive.pins` pass `context.drive.drives` instead (`quotasOf`, `pinnedFolders`), because they report per drive.
 - **`workflows.run` opens a durable trigger event with its typed inputs and returns its run id** ([workflow-runtime.md](workflow-runtime.md)).
   - `runs`, `getRun`, `cancelRun` and `resumeRun` share one visibility rule ([workflow-runs.md](workflow-runs.md)).
   - `workflows.test` runs an unsaved graph without side effects and returns its trace ([workflow-graph.md](workflow-graph.md)).

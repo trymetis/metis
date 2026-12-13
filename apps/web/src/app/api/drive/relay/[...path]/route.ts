@@ -1,5 +1,3 @@
-import { getDriveById, resolveConnectionAuth } from "@/connections";
-import { type DriveAdapter, getDriveAdapter } from "@/drive/adapter";
 import {
   acquireRelaySlot,
   contentDisposition,
@@ -9,10 +7,11 @@ import {
   relayStream,
   relayTooLarge,
 } from "@/drive/relay";
-import { type RelayGrant, verifyRelayRequest } from "@/drive/relay-signature";
+import { verifyRelayRequest } from "@/drive/relay-signature";
 import { failureStatus } from "@/lib/errors/provider-error";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import { maintenanceResponse } from "@/maintenance/response";
+import { relayRead, relayWrite } from "@/ops/drive";
 import { rateLimit, tooManyRequests } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import type { DriveStream } from "@/types/drive";
@@ -39,14 +38,6 @@ function refuse(status: number, error: string): Response {
   return closing(Response.json({ error }, { status }));
 }
 
-async function relayAdapter(grant: RelayGrant): Promise<DriveAdapter | null> {
-  const found = await getDriveById(grant.driveId);
-  if (!found) return null;
-  const auth = await resolveConnectionAuth(found);
-  if (!auth) return null;
-  return getDriveAdapter(found.provider, auth, found.email);
-}
-
 export async function GET(request: Request) {
   const closed = maintenanceResponse(false, request.url);
   if (closed) return closed;
@@ -62,12 +53,12 @@ export async function GET(request: Request) {
 
   let opened: DriveStream;
   try {
-    const adapter = await relayAdapter(grant);
-    if (!adapter) {
+    const found = await relayRead(grant, request.signal);
+    if (!found) {
       release();
       return Response.json({ error: DRIVE_NOT_FOUND }, { status: 404 });
     }
-    opened = await adapter.readStream(grant.key, request.signal);
+    opened = found;
   } catch (err) {
     release();
     console.error("[drive-relay]", err);
@@ -119,9 +110,8 @@ export async function PUT(request: Request) {
   const body = relayStream(source, relayMaxBytes(), release);
 
   try {
-    const adapter = await relayAdapter(grant);
-    if (!adapter) return refuse(404, DRIVE_NOT_FOUND);
-    await adapter.writeStream(
+    const written = await relayWrite(
+      grant,
       {
         parentId: grant.query.parent ?? null,
         name: grant.key,
@@ -131,6 +121,7 @@ export async function PUT(request: Request) {
       body,
       request.signal,
     );
+    if (!written) return refuse(404, DRIVE_NOT_FOUND);
     return new Response(null, { status: 200 });
   } catch (err) {
     const limit = relayLimitIn(err);

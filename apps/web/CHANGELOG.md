@@ -11,6 +11,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
 - Gateway push needs Cloudflare Email, Resend and Amazon SES gateway releases with push; with an older gateway, its mailboxes keep being scanned as before.
 - Contains a database migration that adds a column recording whether the process that runs workflows has a spool folder.
+- Contains a database migration that renames the fields of mail, attachment, event, file, folder and contact values in saved workflows and their run history: `mailbox` becomes `mailboxEmail`, an attachment's `name` becomes `filename`, an event's `calendar` becomes `calendarName` and its `organizer` holds the organizer's `email` and `name`, a file's or folder's `url` becomes `webUrl`, and a contact's `name`, `emails` and `phones` hold their parts (`name.display`, each entry's `value`). Expressions in saved workflows are rewritten to match; a workflow with an expression the upgrade cannot convert is turned off with a note naming the steps to fix.
 - A workflow **Copy a file** within an FTP or SFTP server whose Pool size is 1 now needs `METIS_WORKFLOW_SPOOL_DIR` set to a writable folder on the process that runs workflows (the worker under `bullmq`, else the app); without it the step is blocked. Deploy checks, the System overview and every settings save warn about such servers until the process that runs workflows reports a writable spool folder, and warn when the folder it is given cannot be written.
 
 ### Added
@@ -21,6 +22,9 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- The assistant's and MCP's create, update, move, rename, archive, restore, delete and send tools return the item they created or changed instead of a confirmation: the event, contact, file or folder, the message's id, the draft's id, or the ids that were deleted.
+- Checking an email for phishing through the assistant or a connected AI client counts toward the same per-user limit as the check in the mail app; a result already checked is reused without counting.
+- Workflow mail, event, file and contact values carry everything the app shows about them, such as each recipient's name, the reply-to address, the conference details of an event, the parts of a contact's name, its addresses, websites, birthday and groups, and whether a file is a provider document.
 - Workflow run history and pending approvals show email addresses as they are, instead of replacing addresses outside the workspace's own accounts with "[hidden address]".
 - Mail sent by the AI assistant, a connected AI client or a workflow's **Send mail**, **Reply** or **Forward** step now gets the Bcc that **Before mail is sent** workflows add, like mail sent from the composer. The assistant and AI clients are told which addresses were added when they send or schedule, and a workflow run shows them on the step.
 
@@ -34,6 +38,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - Workflow **Move a file** and **Rename a file** steps work on S3, WebDAV, FTP and SFTP drives.
 - Workflow **Copy a file** copies files larger than 10 MB, and copies within one Google Drive.
 - Contacts that a workflow creates, edits or deletes show in Contacts straight away.
+- The workflow **Read text** step reads files on Google Drive, OneDrive and S3 drives that download straight from the bucket, and reads the start of a text file larger than 10 MB instead of failing.
+- Editing a draft through the assistant or MCP on a Zoho mailbox no longer loses the draft when saving the new version fails.
 
 ## Releases
 

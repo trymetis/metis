@@ -1,12 +1,12 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
-
-import { db } from "@/db";
-import { mailLabel } from "@/db/schema";
-import { compositeId } from "@/mail/aggregate";
-import { classifyMessages } from "@/mail/classify";
-import { labelTargets, listLabelledEmails, setLabelOnMessages, setUserLabel } from "@/mail/labels";
-import { mailboxIds, scopeMessage } from "@/mail/session";
+import { classifyLabels } from "@/ops/classify";
+import {
+  labelMap,
+  labelMessages,
+  listLabelledMessages,
+  restoreLabels,
+  setMessageLabel,
+} from "@/ops/labels";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   classifyInputSchema,
@@ -24,135 +24,58 @@ import {
   setOnMessagesInputSchema,
   setOnMessagesOutputSchema,
 } from "@/server/schema";
-import { RateLimitedError, rateLimit } from "@/services/rate-limit";
-import { RATE_LIMITS } from "@/services/rate-limits";
+
+import { mailboxErrors, toEmail } from "./shape";
 
 export const labelsRouter = {
   listEmails: mailSession(listLabelledInputSchema)
     .output(listMessagesOutputSchema)
-    .handler(async ({ input, context }) =>
-      listLabelledEmails(context.mail, input.label, input.pageToken),
-    ),
+    .handler(async ({ input, context }) => {
+      const { mail } = context;
+      const listed = await listLabelledMessages(mail, input.label, input.pageToken);
+      return {
+        emails: listed.emails.map((v) => toEmail(v, mail)),
+        mailboxErrors: mailboxErrors(listed.errors),
+        nextPageToken: listed.nextPageToken,
+        total: listed.total,
+      };
+    }),
 
   getMap: mailSession(mailboxScopeSchema)
     .output(getMapOutputSchema)
-    .handler(async ({ context }) => {
-      const { mail } = context;
-
-      const rows = await db
-        .select({
-          messageId: mailLabel.messageId,
-          mailboxId: mailLabel.mailboxId,
-          label: mailLabel.label,
-          confidence: mailLabel.confidence,
-        })
-        .from(mailLabel)
-        .where(inArray(mailLabel.mailboxId, mailboxIds(mail)));
-
-      const labels: Record<string, { label: string; confidence: number }> = {};
-      for (const row of rows) {
-        const key = mail.isAggregate ? compositeId(row.mailboxId, row.messageId) : row.messageId;
-        labels[key] = {
-          label: row.label,
-          confidence: row.confidence,
-        };
-      }
-
-      return { labels };
-    }),
+    .handler(async ({ context }) => ({ labels: await labelMap(context.mail) })),
 
   classify: mailSession(classifyInputSchema)
     .output(classifyOutputSchema)
-    .handler(async ({ input, context }) => {
-      const { mail } = context;
-
-      const rl = await rateLimit(mail.userId, RATE_LIMITS.mailClassify);
-      if (!rl.ok) {
-        throw new RateLimitedError(rl);
-      }
-
-      return { labels: await classifyMessages(mail, input.items) };
-    }),
+    .handler(async ({ input, context }) => ({
+      labels: await classifyLabels(context.mail, input.items),
+    })),
 
   setOnMessage: mailSession(setOnMessageInputSchema)
     .output(setOnMessageOutputSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-      const target = scopeMessage(mail, input.id);
-
-      await setUserLabel({
-        userId: mail.userId,
-        mailboxId: target.mailboxId,
-        messageId: target.messageId,
-        label: input.label,
-      });
-
-      return {
-        success: true as const,
-        messageId: input.id,
-        label: input.label,
-      };
+      await setMessageLabel(context.mail, input.id, input.label, { validate: false });
+      return { success: true as const, messageId: input.id, label: input.label };
     }),
 
   clearOnMessage: mailSession(clearOnMessageInputSchema)
     .output(clearOnMessageOutputSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-
-      const target = scopeMessage(mail, input.id);
-      await db
-        .delete(mailLabel)
-        .where(
-          and(eq(mailLabel.mailboxId, target.mailboxId), eq(mailLabel.messageId, target.messageId)),
-        );
-
+      await setMessageLabel(context.mail, input.id, null);
       return { success: true as const };
     }),
 
   setOnMessages: mailSession(setOnMessagesInputSchema)
     .output(setOnMessagesOutputSchema)
-    .handler(async ({ input, context }) => {
-      const { mail } = context;
-
-      const previous = await setLabelOnMessages({
-        userId: mail.userId,
-        targets: labelTargets(mail, input.ids),
-        label: input.label,
-      });
-
-      return { success: true as const, previous };
-    }),
+    .handler(async ({ input, context }) => ({
+      success: true as const,
+      previous: await labelMessages(context.mail, input.ids, input.label),
+    })),
 
   restoreLabels: mailSession(restoreLabelsInputSchema)
     .output(restoreLabelsOutputSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-
-      const now = new Date();
-      await Promise.all(
-        input.entries.map(async (entry) => {
-          const target = scopeMessage(mail, entry.id);
-          if (entry.label === null) {
-            await db
-              .delete(mailLabel)
-              .where(
-                and(
-                  eq(mailLabel.mailboxId, target.mailboxId),
-                  eq(mailLabel.messageId, target.messageId),
-                ),
-              );
-          } else {
-            await setUserLabel({
-              userId: mail.userId,
-              mailboxId: target.mailboxId,
-              messageId: target.messageId,
-              label: entry.label,
-              at: now,
-            });
-          }
-        }),
-      );
-
+      await restoreLabels(context.mail, input.entries);
       return { success: true as const };
     }),
 };

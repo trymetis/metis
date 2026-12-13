@@ -199,23 +199,23 @@ function clockTime(value: Date, timeZone: string): string {
   }
 }
 
+const BASE_TYPES = new Set<string>();
+
 function baseEnvironment(): Environment {
   const env = new Environment({
     enableOptionalTypes: true,
     homogeneousAggregateLiterals: false,
     limits: { maxAstNodes: 2000, maxDepth: 40, maxListElements: 500, maxMapEntries: 200 },
   });
-  const pending = new Map<string, Record<string, ValueType>>();
-  const queue = (name: string, fields: Record<string, ValueType>) => pending.set(name, fields);
-  for (const kind of RECORD_KINDS) {
-    const name = RECORD_TYPE_NAMES[kind];
-    env.registerType(name, {
-      ctor: classFor(name),
-      fields: Object.fromEntries(
-        Object.entries(RECORD_FIELDS[kind]).map(([field, type]) => [field, celTypeOf(type, queue)]),
-      ),
-    });
-  }
+  const register = (name: string, fields: Record<string, ValueType>) => {
+    if (BASE_TYPES.has(name)) return;
+    BASE_TYPES.add(name);
+    const celFields = Object.fromEntries(
+      Object.entries(fields).map(([field, type]) => [field, celTypeOf(type, register)]),
+    );
+    env.registerType(name, { ctor: classFor(name), fields: celFields });
+  };
+  for (const kind of RECORD_KINDS) register(RECORD_TYPE_NAMES[kind], RECORD_FIELDS[kind]);
   env
     .registerFunction(`string(${TIMESTAMP}): string`, (value: Date) => value.toISOString())
     .registerFunction(`date(${TIMESTAMP}, string): string`, (value: Date, zone: string) =>
@@ -250,7 +250,7 @@ function scopeEnvironment(scope: Scope): Environment {
   const env = base.clone();
   const registered = new Set<string>();
   const register = (name: string, fields: Record<string, ValueType>) => {
-    if (registered.has(name)) return;
+    if (registered.has(name) || BASE_TYPES.has(name)) return;
     registered.add(name);
     const celFields = Object.fromEntries(
       Object.entries(fields).map(([field, type]) => [field, celTypeOf(type, register)]),

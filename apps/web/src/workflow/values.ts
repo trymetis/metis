@@ -1,6 +1,17 @@
 import { z } from "zod";
 
 import { isRecord } from "@/lib/guards";
+import {
+  attachmentRecord,
+  attendeeRecord,
+  contactRecord,
+  DATE_FIELD,
+  eventRecord,
+  fileRecord,
+  mailRecord,
+  personRecord,
+  threadRecord,
+} from "@/ops/records";
 
 export const SCALAR_KINDS = ["text", "number", "integer", "boolean", "date", "json"] as const;
 export type ScalarKind = (typeof SCALAR_KINDS)[number];
@@ -50,44 +61,60 @@ export const T = {
   object: (fields: Record<string, ValueType>): ValueType => ({ kind: "object", fields }),
 } as const satisfies Record<string, ValueType | ((...args: never[]) => ValueType)>;
 
+const STEP_HIDDEN_FIELDS: Partial<Record<RecordKind, readonly string[]>> = {
+  mail: ["bodyHtml", "bodyText"],
+};
+
+const RECORD_SCHEMAS = new Map<z.core.$ZodType, RecordKind>([
+  [personRecord, "person"],
+  [attachmentRecord, "attachment"],
+  [mailRecord, "mail"],
+  [threadRecord, "thread"],
+  [attendeeRecord, "attendee"],
+  [eventRecord, "event"],
+  [fileRecord, "file"],
+  [contactRecord, "contact"],
+]);
+
+function unwrapped(schema: z.core.$ZodType): z.core.$ZodType {
+  let current = schema;
+  while (current instanceof z.ZodOptional || current instanceof z.ZodNullable) {
+    current = current.unwrap();
+  }
+  return current;
+}
+
+function schemaType(schema: z.core.$ZodType): ValueType {
+  const inner = unwrapped(schema);
+  const kind = RECORD_SCHEMAS.get(inner);
+  if (kind) return { kind };
+  if (z.globalRegistry.get(inner)?.description === DATE_FIELD) return T.date;
+  if (inner instanceof z.ZodNumber) return inner.isInt ? T.integer : T.number;
+  if (inner instanceof z.ZodBoolean) return T.boolean;
+  if (inner instanceof z.ZodArray) return T.list(schemaType(inner.element));
+  if (inner instanceof z.ZodObject) return T.object(schemaFields(inner));
+  return T.text;
+}
+
+function schemaFields(
+  schema: z.ZodObject,
+  hidden: readonly string[] = [],
+): Record<string, ValueType> {
+  return Object.fromEntries(
+    Object.entries(schema.shape)
+      .filter(([name]) => !hidden.includes(name))
+      .map(([name, field]) => [name, schemaType(field)]),
+  );
+}
+
+function derived(kind: RecordKind, schema: z.ZodObject): Record<string, ValueType> {
+  return schemaFields(schema, STEP_HIDDEN_FIELDS[kind]);
+}
+
 export const RECORD_FIELDS: Record<RecordKind, Record<string, ValueType>> = {
-  mail: {
-    id: T.text,
-    mailboxId: T.text,
-    mailbox: T.text,
-    threadId: T.text,
-    from: T.text,
-    fromName: T.text,
-    to: T.list(T.text),
-    cc: T.list(T.text),
-    subject: T.text,
-    snippet: T.text,
-    body: T.text,
-    date: T.date,
-    isRead: T.boolean,
-    isStarred: T.boolean,
-    labels: T.list(T.text),
-    folder: T.text,
-    hasAttachments: T.boolean,
-    attachments: T.list(T.attachment),
-  },
-  attachment: {
-    id: T.text,
-    mailboxId: T.text,
-    messageId: T.text,
-    name: T.text,
-    mimeType: T.text,
-    size: T.integer,
-  },
-  thread: {
-    id: T.text,
-    mailboxId: T.text,
-    subject: T.text,
-    count: T.integer,
-    participants: T.list(T.text),
-    lastDate: T.date,
-    messages: T.list(T.mail),
-  },
+  mail: derived("mail", mailRecord),
+  attachment: derived("attachment", attachmentRecord),
+  thread: derived("thread", threadRecord),
   draft: {
     id: T.text,
     mailboxId: T.text,
@@ -100,50 +127,12 @@ export const RECORD_FIELDS: Record<RecordKind, Record<string, ValueType>> = {
     replyToMessageId: T.text,
     attachments: T.list(T.blob),
   },
-  event: {
-    id: T.text,
-    accountId: T.text,
-    calendarId: T.text,
-    calendar: T.text,
-    title: T.text,
-    description: T.text,
-    location: T.text,
-    start: T.date,
-    end: T.date,
-    allDay: T.boolean,
-    status: T.text,
-    organizer: T.text,
-    attendees: T.list(T.attendee),
-    myResponse: T.text,
-    meetingUrl: T.text,
-    recurring: T.boolean,
-  },
-  attendee: { email: T.text, name: T.text, response: T.text },
-  file: {
-    id: T.text,
-    driveId: T.text,
-    name: T.text,
-    kind: T.text,
-    mimeType: T.text,
-    size: T.integer,
-    modifiedAt: T.date,
-    parentId: T.text,
-    url: T.text,
-  },
-  folder: { id: T.text, driveId: T.text, name: T.text, url: T.text },
-  person: { email: T.text, name: T.text },
-  contact: {
-    id: T.text,
-    addressBookId: T.text,
-    bookId: T.text,
-    name: T.text,
-    email: T.text,
-    emails: T.list(T.text),
-    phones: T.list(T.text),
-    organization: T.text,
-    title: T.text,
-    notes: T.text,
-  },
+  event: derived("event", eventRecord),
+  attendee: derived("attendee", attendeeRecord),
+  file: derived("file", fileRecord),
+  folder: { id: T.text, driveId: T.text, name: T.text, webUrl: T.text },
+  person: derived("person", personRecord),
+  contact: derived("contact", contactRecord),
   blob: { id: T.text, name: T.text, mimeType: T.text, size: T.integer },
   answer: {
     value: T.text,
@@ -153,6 +142,20 @@ export const RECORD_FIELDS: Record<RecordKind, Record<string, ValueType>> = {
     model: T.text,
   },
 };
+
+export function stepValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stepValue);
+  if (!isRecord(value)) return value;
+  const mail =
+    typeof value.mailboxId === "string" &&
+    typeof value.mailboxEmail === "string" &&
+    typeof value.id === "string";
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !mail || !STEP_HIDDEN_FIELDS.mail?.includes(key))
+      .map(([key, nested]) => [key, stepValue(nested)]),
+  );
+}
 
 export const RECORD_LABELS: Record<RecordKind, string> = {
   mail: "Mail",
@@ -217,124 +220,6 @@ export function isAssignable(from: ValueType, to: ValueType): boolean {
 
 const timestamp = z.union([z.string(), z.date()]).transform((v) => new Date(v).toISOString());
 
-const recordSchemas: Record<RecordKind, z.ZodType> = {
-  mail: z.object({
-    id: z.string(),
-    mailboxId: z.string(),
-    mailbox: z.string().default(""),
-    threadId: z.string().default(""),
-    from: z.string().default(""),
-    fromName: z.string().default(""),
-    to: z.array(z.string()).default([]),
-    cc: z.array(z.string()).default([]),
-    subject: z.string().default(""),
-    snippet: z.string().default(""),
-    body: z.string().default(""),
-    date: timestamp.optional(),
-    isRead: z.boolean().default(false),
-    isStarred: z.boolean().default(false),
-    labels: z.array(z.string()).default([]),
-    folder: z.string().default(""),
-    hasAttachments: z.boolean().default(false),
-    attachments: z.array(z.lazy(() => recordSchemas.attachment)).default([]),
-  }),
-  attachment: z.object({
-    id: z.string(),
-    mailboxId: z.string(),
-    messageId: z.string(),
-    name: z.string(),
-    mimeType: z.string().default("application/octet-stream"),
-    size: z.number().default(0),
-  }),
-  thread: z.object({
-    id: z.string(),
-    mailboxId: z.string(),
-    subject: z.string().default(""),
-    count: z.number().default(0),
-    participants: z.array(z.string()).default([]),
-    lastDate: timestamp.optional(),
-    messages: z.array(z.lazy(() => recordSchemas.mail)).default([]),
-  }),
-  draft: z.object({
-    id: z.string().default(""),
-    mailboxId: z.string(),
-    to: z.array(z.string()).default([]),
-    cc: z.array(z.string()).default([]),
-    bcc: z.array(z.string()).default([]),
-    subject: z.string().default(""),
-    body: z.string().default(""),
-    html: z.string().default(""),
-    replyToMessageId: z.string().default(""),
-    attachments: z.array(z.lazy(() => recordSchemas.blob)).default([]),
-  }),
-  event: z.object({
-    id: z.string(),
-    accountId: z.string(),
-    calendarId: z.string(),
-    calendar: z.string().default(""),
-    title: z.string().default(""),
-    description: z.string().default(""),
-    location: z.string().default(""),
-    start: timestamp,
-    end: timestamp,
-    allDay: z.boolean().default(false),
-    status: z.string().default("confirmed"),
-    organizer: z.string().default(""),
-    attendees: z.array(z.lazy(() => recordSchemas.attendee)).default([]),
-    myResponse: z.string().default(""),
-    meetingUrl: z.string().default(""),
-    recurring: z.boolean().default(false),
-  }),
-  attendee: z.object({
-    email: z.string(),
-    name: z.string().default(""),
-    response: z.string().default("needsAction"),
-  }),
-  file: z.object({
-    id: z.string(),
-    driveId: z.string(),
-    name: z.string(),
-    kind: z.string().default("file"),
-    mimeType: z.string().default(""),
-    size: z.number().default(0),
-    modifiedAt: timestamp.optional(),
-    parentId: z.string().default(""),
-    url: z.string().default(""),
-  }),
-  folder: z.object({
-    id: z.string(),
-    driveId: z.string(),
-    name: z.string().default(""),
-    url: z.string().default(""),
-  }),
-  person: z.object({ email: z.string(), name: z.string().default("") }),
-  contact: z.object({
-    id: z.string(),
-    addressBookId: z.string(),
-    bookId: z.string(),
-    name: z.string().default(""),
-    email: z.string().default(""),
-    emails: z.array(z.string()).default([]),
-    phones: z.array(z.string()).default([]),
-    organization: z.string().default(""),
-    title: z.string().default(""),
-    notes: z.string().default(""),
-  }),
-  blob: z.object({
-    id: z.string(),
-    name: z.string(),
-    mimeType: z.string().default("application/octet-stream"),
-    size: z.number().default(0),
-  }),
-  answer: z.object({
-    value: z.string(),
-    label: z.string().default(""),
-    probability: z.number().default(0),
-    score: z.number().default(0),
-    model: z.string().default(""),
-  }),
-};
-
 export function valueSchema(type: ValueType): z.ZodType {
   switch (type.kind) {
     case "text":
@@ -357,7 +242,7 @@ export function valueSchema(type: ValueType): z.ZodType {
         ),
       );
     default:
-      return recordSchemas[type.kind];
+      return valueSchema(T.object(RECORD_FIELDS[type.kind]));
   }
 }
 

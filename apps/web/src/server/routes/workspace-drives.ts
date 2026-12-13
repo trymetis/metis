@@ -4,15 +4,13 @@ import { ORPCError } from "@orpc/server";
 import { appActor, recordAuditEvent } from "@/audit";
 import {
   attachOwnedDrive,
-  type ConnectionAuth,
   detachDrive,
   getWorkspaceDriveByLinkId,
   listUnattachedDrives,
   listWorkspaceDrives,
-  resolveConnectionAuth,
   setDriveVisibility,
 } from "@/connections";
-import { getDriveAdapter } from "@/drive/adapter";
+import { listProviderRoots } from "@/ops/drive";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
@@ -28,12 +26,6 @@ import {
   workspaceDriveLinkInputSchema,
   workspaceScopeSchema,
 } from "../schema";
-
-async function requireAuth(row: Parameters<typeof resolveConnectionAuth>[0]) {
-  const auth: ConnectionAuth | null = await resolveConnectionAuth(row);
-  if (!auth) throw new ORPCError("BAD_GATEWAY", { message: "Drive offline" });
-  return auth;
-}
 
 export const workspaceDrivesRouter = {
   list: workspaceSession(workspaceScopeSchema)
@@ -144,13 +136,7 @@ export const workspaceDrivesRouter = {
       }
 
       try {
-        const adapter = getDriveAdapter(link.provider, await requireAuth(link), link.email);
-        const listing = await adapter.listFolder(null);
-        return {
-          roots: listing.entries
-            .filter((entry) => entry.kind === "folder")
-            .map((entry) => ({ id: entry.id, name: entry.name })),
-        };
+        return { roots: await listProviderRoots(link) };
       } catch (err) {
         throw new ORPCError("BAD_GATEWAY", { cause: err });
       }

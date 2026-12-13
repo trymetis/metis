@@ -1,164 +1,207 @@
 import "server-only";
-import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { mailMute } from "@/db/schema";
-import { listMutedThreads, muteThreads, unmuteThreads } from "@/mail/mute";
+import { mailMute, mailUnsubscribe } from "@/db/schema";
+import type { MailAdapter } from "@/mail/adapter";
+import type { ResolvedMailbox } from "@/mail/aggregate";
+import { listMutedThreads as mutedRows, unmuteThreads as unmuteRows } from "@/mail/mute";
 import {
   addReadLater as addToReadLater,
   listReadLater as listReadLaterIds,
+  listReadLaterEmails as listReadLaterMail,
   removeReadLater as removeFromReadLater,
 } from "@/mail/read-later";
-import { sendingMailbox } from "@/mail/session";
-import { scanSubscriptions, unsubscribeSenders } from "@/mail/subscriptions";
+import { listMailInState } from "@/mail/search";
+import { type MailScope, mailboxIds, scopeMessage, sendingMailbox } from "@/mail/session";
 import {
-  bulkUnsubscribeResultSchema,
-  runStatusSchema,
-  subscriptionSenderSchema,
-} from "@/server/schema";
-import type { DraftPayload } from "@/types/mail";
+  scanSubscriptions as scanSenders,
+  unsubscribeSenders as unsubscribeFrom,
+} from "@/mail/subscriptions";
+import {
+  extractEmailAddress,
+  parseUnsubscribeHeader,
+  unsubscribeMethods,
+} from "@/mail/unsubscribe";
+import { type MailListState, unsubscribeStatusSchema } from "@/server/schema";
+import { RateLimitedError, rateLimit } from "@/services/rate-limit";
+import { RATE_LIMITS } from "@/services/rate-limits";
+import type { DraftPayload, MailFolder, UnsubscribeMethod, UnsubscribeStatus } from "@/types/mail";
 import {
   cancelScheduledSend,
   cancelSnooze as cancelSnoozeRun,
+  inspectUnconfirmedSend as inspectSend,
   listScheduledMail,
-  listSnoozedEmails,
+  listSnoozedEmails as snoozedMail,
+  resolveScheduledSend,
   retryScheduledSend,
   scheduleOutgoing,
-  snoozeMessage,
-  unsnoozeMessage,
+  snoozeMessage as startSnooze,
+  unsnoozeMessage as endSnooze,
 } from "@/workflow/builtins";
+import type { SendDecision } from "@/workflow/reconcile";
 
-import { orFailure, type Output } from "./output";
+import { type MailHandle, type MailListing, mailHandleOf, mailValue } from "./mail";
+import { type Output } from "./output";
+import {
+  cancelScheduledOutput,
+  cancelSnoozeOutput,
+  listMutedOutput,
+  listReadLaterOutput,
+  listScheduledOutput,
+  listSnoozedOutput,
+  listSubscriptionsOutput,
+  muteOutput,
+  readLaterOutput,
+  retryScheduledOutput,
+  scheduleEmailOutput,
+  snoozeEmailOutput,
+  unsnoozeEmailOutput,
+  unsubscribeOutput,
+} from "./schema";
 import { type AgentMailbox, mailScopeFor, type WorkspaceCtx } from "./scope";
 
-export const snoozeEmailOutput = orFailure(
-  z.object({ snoozed: z.literal(true), mailboxId: z.string(), id: z.string(), wakeAt: z.string() }),
-);
+export async function snoozeMessage(
+  mail: MailScope,
+  args: { id: string; wakeAt: string; folder?: MailFolder },
+) {
+  const target = scopeMessage(mail, args.id);
+  return startSnooze({
+    userId: mail.userId,
+    workspaceId: mail.workspaceId,
+    linkId: target.linkId,
+    target: { mailboxId: target.mailboxId, messageId: target.messageId, threadId: args.id },
+    folder: args.folder,
+    wakeAt: new Date(args.wakeAt),
+  });
+}
 
-export const cancelSnoozeOutput = orFailure(
-  z.object({ cancelled: z.literal(true), mailboxId: z.string(), id: z.string(), note: z.string() }),
-);
+export async function cancelMessageSnooze(
+  mail: Pick<MailScope, "mailboxes" | "isAggregate">,
+  id: string,
+) {
+  const target = scopeMessage(mail, id);
+  return cancelSnoozeRun({ mailboxId: target.mailboxId, messageId: target.messageId });
+}
 
-export const unsnoozeEmailOutput = orFailure(
-  z.object({ unsnoozed: z.literal(true), mailboxId: z.string(), id: z.string() }),
-);
+export async function unsnoozeMessage(
+  mail: Pick<MailScope, "adapter" | "mailboxes" | "isAggregate">,
+  id: string,
+) {
+  return endSnooze({ handle: mailHandleOf(mail), id, target: scopeMessage(mail, id) });
+}
 
-export const listSnoozedOutput = z.object({
-  mailbox: z.string(),
-  count: z.number(),
-  emails: z.array(
-    z.object({
-      id: z.string(),
-      threadId: z.string().optional(),
-      from: z.string(),
-      subject: z.string(),
-      wakeAt: z.string(),
-      status: runStatusSchema,
-      error: z.string().nullable(),
+export async function listSnoozedEmails(
+  mail: Pick<MailScope, "adapter" | "mailboxes" | "isAggregate">,
+) {
+  return snoozedMail(mail);
+}
+
+export async function scheduleMessage(
+  mail: MailScope,
+  from: ResolvedMailbox,
+  args: { payload: DraftPayload; scheduledFor: string; signature?: "new" | null },
+) {
+  return scheduleOutgoing({
+    mail,
+    from,
+    payload: args.payload,
+    scheduledFor: args.scheduledFor,
+    ...(args.signature !== undefined && { signature: args.signature }),
+  });
+}
+
+export async function listScheduledMessages(mail: Pick<MailScope, "mailboxes" | "userId">) {
+  return listScheduledMail(mailboxIds(mail), mail.userId);
+}
+
+export async function cancelScheduledMessage(
+  mail: Pick<MailScope, "mailboxes">,
+  scheduleId: string,
+) {
+  return cancelScheduledSend(scheduleId, mailboxIds(mail));
+}
+
+export async function retryScheduledMessage(
+  mail: Pick<MailScope, "mailboxes">,
+  scheduleId: string,
+) {
+  return retryScheduledSend(scheduleId, mailboxIds(mail));
+}
+
+export async function inspectUnconfirmedSend(mail: MailScope, scheduleId: string) {
+  return inspectSend(scheduleId, mailboxIds(mail));
+}
+
+export async function resolveUnconfirmedSend(
+  mail: MailScope,
+  args: { scheduleId: string; stepRunId: string; decision: SendDecision },
+) {
+  return resolveScheduledSend({
+    workflowId: args.scheduleId,
+    mailboxIds: mailboxIds(mail),
+    stepRunId: args.stepRunId,
+    userId: mail.userId,
+    decision: args.decision,
+  });
+}
+
+export async function muteThreads(mail: MailScope, threadIds: string[]): Promise<string[]> {
+  const muted = threadIds.filter(Boolean);
+  await Promise.all(
+    muted.map((threadId) => {
+      const target = scopeMessage(mail, threadId);
+      return muteThread({
+        userId: mail.userId,
+        mailboxId: target.mailboxId,
+        threadId: target.messageId,
+      });
     }),
-  ),
-});
+  );
+  return muted;
+}
 
-export const scheduleEmailOutput = orFailure(
-  z.object({
-    scheduled: z.literal(true),
-    mailboxId: z.string(),
-    scheduleId: z.string(),
-    scheduledFor: z.string(),
-    addedBcc: z.array(z.string()),
-    note: z.string(),
-  }),
-);
+export async function unmuteThreads(mail: MailScope, threadIds: string[]): Promise<void> {
+  await unmuteRows(mail, threadIds);
+}
 
-export const listScheduledOutput = z.object({
-  mailbox: z.string(),
-  count: z.number(),
-  scheduled: z.array(
-    z.object({
-      scheduleId: z.string(),
-      scheduledFor: z.string(),
-      status: runStatusSchema,
-      sent: z.boolean(),
-      unconfirmed: z.boolean(),
-      subject: z.string(),
-      to: z.array(z.string()),
-      scheduledBy: z.string(),
-      scheduledByYou: z.boolean(),
-      error: z.string().nullable(),
-    }),
-  ),
-});
+export async function listMutedThreads(mail: MailScope): Promise<string[]> {
+  return mutedRows(mail);
+}
 
-export const cancelScheduledOutput = orFailure(
-  z.object({ cancelled: z.literal(true), mailboxId: z.string(), scheduleId: z.string() }),
-);
+export async function readLaterIds(mail: MailScope): Promise<string[]> {
+  return listReadLaterIds(mail);
+}
 
-export const retryScheduledOutput = orFailure(
-  z.object({
-    state: z.literal("resumed"),
-    mailboxId: z.string(),
-    scheduleId: z.string(),
-    message: z.string(),
-  }),
-);
+export async function readLaterEmails(mail: MailScope) {
+  return listReadLaterMail(mail);
+}
 
-export const muteOutput = z.object({
-  muted: z.boolean(),
-  mailboxId: z.string(),
-  threadId: z.string(),
-});
+export async function saveForLater(mail: MailScope, id: string): Promise<void> {
+  await addToReadLater(mail, id);
+}
 
-export const listMutedOutput = z.object({
-  mailbox: z.string(),
-  count: z.number(),
-  threadIds: z.array(z.string()),
-});
+export async function unsaveForLater(mail: MailScope, id: string): Promise<void> {
+  await removeFromReadLater(mail, id);
+}
 
-export const readLaterOutput = z.object({
-  readLater: z.boolean(),
-  mailboxId: z.string(),
-  id: z.string(),
-});
+export async function scanSubscriptions(mail: MailScope, scanLimit: number) {
+  return scanSenders(mail, scanLimit);
+}
 
-export const listReadLaterOutput = z.object({
-  mailbox: z.string(),
-  count: z.number(),
-  ids: z.array(z.string()),
-});
-
-export const listSubscriptionsOutput = z.object({
-  mailbox: z.string(),
-  scanned: z.number(),
-  count: z.number(),
-  senders: z.array(
-    subscriptionSenderSchema
-      .omit({ unsubscribedStatus: true })
-      .extend({ unsubscribed: subscriptionSenderSchema.shape.unsubscribedStatus }),
-  ),
-});
-
-export const unsubscribeOutput = z.object({
-  mailboxId: z.string(),
-  results: z.array(bulkUnsubscribeResultSchema),
-});
+export async function unsubscribeSenders(
+  mail: MailScope,
+  items: { messageId: string; senderEmail: string }[],
+) {
+  return unsubscribeFrom(mail, items);
+}
 
 export async function snoozeEmail(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
   args: { id: string; wakeAt: string },
 ): Promise<Output<typeof snoozeEmailOutput>> {
-  const target = mailbox.scope(args.id);
-  const result = await snoozeMessage({
-    userId: ctx.userId,
-    workspaceId: ctx.workspaceId,
-    linkId: target.linkId,
-    target: {
-      mailboxId: target.mailboxId,
-      messageId: target.messageId,
-      threadId: args.id,
-    },
-    wakeAt: new Date(args.wakeAt),
-  });
+  const result = await snoozeMessage(mailScopeFor(ctx, mailbox), args);
   if (!result.ok || !result.wakeAt) {
     return { error: result.error ?? "Could not snooze that email" };
   }
@@ -174,11 +217,7 @@ export async function cancelSnooze(
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof cancelSnoozeOutput>> {
-  const target = mailbox.scope(id);
-  const result = await cancelSnoozeRun({
-    mailboxId: target.mailboxId,
-    messageId: target.messageId,
-  });
+  const result = await cancelMessageSnooze(mailbox, id);
   if (!result.cancelled) {
     return { error: result.reason ?? "That snooze could not be cancelled" };
   }
@@ -194,12 +233,7 @@ export async function unsnoozeEmail(
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof unsnoozeEmailOutput>> {
-  const target = mailbox.scope(id);
-  const result = await unsnoozeMessage({
-    adapter: mailbox.adapter,
-    id,
-    target,
-  });
+  const result = await unsnoozeMessage(mailbox, id);
   if (!result.cancelled) {
     return { error: result.reason ?? "That snooze could not be cancelled" };
   }
@@ -232,9 +266,7 @@ export async function scheduleEmail(
 ): Promise<Output<typeof scheduleEmailOutput>> {
   const mail = mailScopeFor(ctx, mailbox);
   const from = await sendingMailbox(mail);
-  const scheduled = await scheduleOutgoing({
-    mail,
-    from,
+  const scheduled = await scheduleMessage(mail, from, {
     payload: args.payload,
     scheduledFor: args.scheduledFor,
     signature: args.signature ? "new" : null,
@@ -254,7 +286,7 @@ export async function listScheduled(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
 ): Promise<Output<typeof listScheduledOutput>> {
-  const items = await listScheduledMail([mailbox.mailboxId], ctx.userId);
+  const items = await listScheduledMessages({ mailboxes: mailbox.mailboxes, userId: ctx.userId });
   return {
     mailbox: mailbox.email,
     count: items.length,
@@ -277,7 +309,7 @@ export async function cancelScheduled(
   mailbox: AgentMailbox,
   scheduleId: string,
 ): Promise<Output<typeof cancelScheduledOutput>> {
-  const result = await cancelScheduledSend(scheduleId, [mailbox.mailboxId]);
+  const result = await cancelScheduledMessage(mailbox, scheduleId);
   if (!result.cancelled) {
     return { error: result.reason ?? "That message could not be called back" };
   }
@@ -288,7 +320,7 @@ export async function retryScheduled(
   mailbox: AgentMailbox,
   scheduleId: string,
 ): Promise<Output<typeof retryScheduledOutput>> {
-  const result = await retryScheduledSend(scheduleId, [mailbox.mailboxId]);
+  const result = await retryScheduledMessage(mailbox, scheduleId);
   if (!result) return { error: "That scheduled message is gone" };
   if (result.state === "refused") return { error: result.message };
   return {
@@ -299,7 +331,25 @@ export async function retryScheduled(
   };
 }
 
-export async function muteThread(
+export async function muteThread(args: {
+  userId: string;
+  mailboxId: string;
+  threadId: string;
+}): Promise<{ mailboxId: string; threadId: string }> {
+  await db
+    .insert(mailMute)
+    .values({
+      id: crypto.randomUUID(),
+      userId: args.userId,
+      mailboxId: args.mailboxId,
+      threadId: args.threadId,
+      createdAt: new Date(),
+    })
+    .onConflictDoNothing({ target: [mailMute.userId, mailMute.mailboxId, mailMute.threadId] });
+  return { mailboxId: args.mailboxId, threadId: args.threadId };
+}
+
+export async function muteConversation(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
   threadId: string,
@@ -330,7 +380,7 @@ export async function addReadLater(
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof readLaterOutput>> {
-  await addToReadLater(mailScopeFor(ctx, mailbox), id);
+  await saveForLater(mailScopeFor(ctx, mailbox), id);
   return { readLater: true, mailboxId: mailbox.mailboxId, id };
 }
 
@@ -339,7 +389,7 @@ export async function removeReadLater(
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof readLaterOutput>> {
-  await removeFromReadLater(mailScopeFor(ctx, mailbox), id);
+  await unsaveForLater(mailScopeFor(ctx, mailbox), id);
   return { readLater: false, mailboxId: mailbox.mailboxId, id };
 }
 
@@ -347,7 +397,7 @@ export async function listReadLater(
   ctx: WorkspaceCtx,
   mailbox: AgentMailbox,
 ): Promise<Output<typeof listReadLaterOutput>> {
-  const ids = await listReadLaterIds(mailScopeFor(ctx, mailbox));
+  const ids = await readLaterIds(mailScopeFor(ctx, mailbox));
   return { mailbox: mailbox.email, count: ids.length, ids };
 }
 
@@ -383,19 +433,51 @@ export async function unsubscribe(
   return { mailboxId: mailbox.mailboxId, results };
 }
 
-export async function muteThreadOf(args: {
+export async function unsubscribeInfo(args: {
   userId: string;
   mailboxId: string;
-  threadId: string;
-}): Promise<void> {
-  await db
-    .insert(mailMute)
-    .values({
-      id: crypto.randomUUID(),
-      userId: args.userId,
-      mailboxId: args.mailboxId,
-      threadId: args.threadId,
-      createdAt: new Date(),
-    })
-    .onConflictDoNothing({ target: [mailMute.userId, mailMute.mailboxId, mailMute.threadId] });
+  adapter: MailAdapter;
+  id: string;
+  senderEmail: string;
+}): Promise<{ methods: UnsubscribeMethod[]; unsubscribedStatus?: UnsubscribeStatus }> {
+  const limited = await rateLimit(args.userId, RATE_LIMITS.mailUnsubscribeInfo);
+  if (!limited.ok) throw new RateLimitedError(limited);
+
+  const info = await args.adapter.getUnsubscribeInfo(args.id).catch(() => null);
+  const methods = info ? unsubscribeMethods(parseUnsubscribeHeader(info)) : [];
+  if (methods.length === 0) return { methods: [] };
+
+  const senderEmail = extractEmailAddress(args.senderEmail) ?? args.senderEmail.toLowerCase();
+  const [row] = await db
+    .select({ status: mailUnsubscribe.status })
+    .from(mailUnsubscribe)
+    .where(
+      and(
+        eq(mailUnsubscribe.mailboxId, args.mailboxId),
+        eq(mailUnsubscribe.senderEmail, senderEmail),
+      ),
+    )
+    .limit(1);
+  const status = row ? unsubscribeStatusSchema.safeParse(row.status) : null;
+  return { methods, unsubscribedStatus: status?.success ? status.data : undefined };
+}
+
+export async function listMessagesInState(
+  handle: MailHandle,
+  userId: string,
+  args: { folder: MailFolder; state: MailListState; pageToken?: string },
+): Promise<MailListing> {
+  const data = await listMailInState(
+    { adapter: handle.adapter, userId },
+    args.folder,
+    args.state,
+    args.pageToken,
+  );
+  return {
+    mailbox: handle.email,
+    emails: data.emails.map((email) => mailValue(handle, email)),
+    nextPageToken: data.nextPageToken,
+    total: data.total,
+    errors: data.mailboxErrors ?? [],
+  };
 }

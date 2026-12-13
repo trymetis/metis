@@ -3,7 +3,9 @@ import { createTool } from "@mastra/core/tools";
 
 import { requireMailbox, withToolErrors } from "@/mastra/toolkit/resolve";
 import { attachmentTarget, messageTarget, summarizeThreadFields } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as mail from "@/ops/mail";
+import * as summaries from "@/ops/summaries";
 
 import { mcpScopeFromCall } from "../context";
 import { inWorkspace } from "../schema";
@@ -18,7 +20,11 @@ export const listAttachments = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.listAttachments(r.mailbox, id);
+      return shapes.toAttachmentList(
+        r.mailbox.mailboxId,
+        id,
+        await mail.listAttachments(r.mailbox, id),
+      );
     }),
 });
 
@@ -60,6 +66,6 @@ export const summarizeThread = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.summarizeThread(ctx, r.mailbox, { id, threadId });
+      return summaries.summarizeThread(ctx, r.mailbox, { id, threadId });
     }),
 });

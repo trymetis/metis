@@ -2,6 +2,7 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as calendar from "@/ops/calendar";
 
 import { getCalendarCtx } from "../runtime-context";
@@ -45,7 +46,15 @@ const listPanelEventsTool = createTool({
   execute: async (input, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getCalendarCtx(requestContext);
-      return calendar.listEvents(ctx.accounts, input);
+      return shapes.toEventList(
+        await calendar.listEvents(ctx.accounts, {
+          from: input.timeMin,
+          to: input.timeMax,
+          calendarIds: input.calendarIds,
+          query: input.query,
+          limit: input.max ?? shapes.EVENT_LIMIT,
+        }),
+      );
     }),
 });
 
@@ -58,7 +67,7 @@ const getPanelEventTool = createTool({
       const ctx = getCalendarCtx(requestContext);
       const r = requireCalendarAccount(ctx.accounts, calendarAccountId);
       if ("error" in r) return r;
-      return calendar.getEvent(r.account, calendarId, eventId);
+      return shapes.toEventDetail(await calendar.getEvent(r.account, calendarId, eventId));
     }),
 });
 
@@ -75,7 +84,7 @@ const createPanelEventTool = createTool({
       const ctx = getCalendarCtx(requestContext);
       const r = requireCalendarAccount(ctx.accounts, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.createEvent(r.account, input);
+      return calendar.createEvent(r.account, shapes.toEventDraft(input));
     }),
 });
 
@@ -92,7 +101,12 @@ const updatePanelEventTool = createTool({
       const ctx = getCalendarCtx(requestContext);
       const r = requireCalendarAccount(ctx.accounts, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.updateEvent(r.account, input.calendarId, input.eventId, input);
+      return calendar.updateEvent(
+        r.account,
+        input.calendarId,
+        input.eventId,
+        shapes.toEventPatch(input),
+      );
     }),
 });
 
@@ -126,7 +140,11 @@ const respondPanelEventTool = createTool({
       const ctx = getCalendarCtx(requestContext);
       const r = requireCalendarAccount(ctx.accounts, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.respondToEvent(r.account, input.calendarId, input.eventId, input.response);
+      return shapes.toResponded(
+        { accountId: r.account.accountId, calendarId: input.calendarId, eventId: input.eventId },
+        input.response,
+        await calendar.respondToEvent(r.account, input.calendarId, input.eventId, input.response),
+      );
     }),
 });
 

@@ -14,6 +14,7 @@ import {
   renameFileFields,
   searchFilesFields,
 } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as drive from "@/ops/drive";
 
 import { mcpScopeFromCall } from "../context";
@@ -39,7 +40,10 @@ export const listFolder = createTool({
     withToolErrors(async () => {
       const r = requireDrive(await mcpScopeFromCall(requestContext, workspaceId), driveId);
       if ("error" in r) return r;
-      return drive.listFolder(r.drive, { folderId, cursor });
+      return shapes.toFolderListing(
+        await drive.listFolder(r.drive, { folderId, cursor }),
+        !folderId,
+      );
     }),
 });
 
@@ -54,10 +58,10 @@ export const searchFiles = createTool({
   execute: async ({ workspaceId, query, cursor, driveId }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
-      if (!driveId) return drive.searchAcross(ctx.drives, query);
+      if (!driveId) return shapes.toDriveSearch(await drive.searchAcross(ctx.drives, query));
       const r = requireDrive(ctx, driveId);
       if ("error" in r) return r;
-      return drive.searchFiles(r.drive, { query, cursor });
+      return shapes.toFileSearch(await drive.searchFiles(r.drive, { query, cursor }));
     }),
 });
 
@@ -70,7 +74,7 @@ export const getFile = createTool({
     withToolErrors(async () => {
       const r = requireDrive(await mcpScopeFromCall(requestContext, workspaceId), driveId);
       if ("error" in r) return r;
-      return drive.getFile(r.drive, fileId);
+      return shapes.toFileDetail(await drive.getFile(r.drive, fileId));
     }),
 });
 
@@ -83,7 +87,7 @@ export const getFileText = createTool({
     withToolErrors(async () => {
       const r = requireDrive(await mcpScopeFromCall(requestContext, workspaceId), driveId);
       if ("error" in r) return r;
-      return drive.getFileText(r.drive, fileId);
+      return drive.getFileText(r.drive, fileId).catch(shapes.fileTextFailure);
     }),
 });
 
@@ -108,7 +112,7 @@ export const renameFile = createTool({
     withToolErrors(async () => {
       const r = requireDrive(await mcpScopeFromCall(requestContext, workspaceId), driveId);
       if ("error" in r) return r;
-      return drive.renameFile(r.drive, { fileId, name });
+      return drive.renameFile(r.drive, fileId, name);
     }),
 });
 
@@ -121,7 +125,7 @@ export const moveFile = createTool({
     withToolErrors(async () => {
       const r = requireDrive(await mcpScopeFromCall(requestContext, workspaceId), driveId);
       if ("error" in r) return r;
-      return drive.moveFile(r.drive, { fileId, parentFolderId });
+      return drive.moveFile(r.drive, fileId, parentFolderId ?? null);
     }),
 });
 
@@ -134,7 +138,7 @@ export const deleteFile = createTool({
     withToolErrors(async () => {
       const r = requireDrive(await mcpScopeFromCall(requestContext, workspaceId), driveId);
       if ("error" in r) return r;
-      return drive.deleteFile(r.drive, fileId);
+      return drive.deletedFile(r.drive, fileId);
     }),
 });
 

@@ -83,7 +83,7 @@ function bookKey(accountId: string, bookId: string): string {
   return `${accountId}|${bookId}`;
 }
 
-function tag(
+export function tagContact(
   contact: Contact,
   account: ResolvedAddressBook,
   all: readonly ResolvedAddressBook[],
@@ -175,7 +175,7 @@ export async function listContactsAcross(
         return {
           contacts: contacts
             .filter((c) => isBookVisible(account, c.bookId))
-            .map((c) => tag(c, account, accounts, names)),
+            .map((c) => tagContact(c, account, accounts, names)),
           error: null as ContactSourceError | null,
         };
       } catch (err) {
@@ -205,7 +205,7 @@ export async function getContactIn(
     throw new NotVisibleError("That contact is not in this address book");
   }
   const names = new Map(books.map((b) => [bookKey(account.accountId, b.id), b.name]));
-  return tag(contact, account, accounts, names);
+  return tagContact(contact, account, accounts, names);
 }
 
 export interface ContactLookupHit {

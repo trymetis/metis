@@ -10,7 +10,7 @@ import {
   listWorkspaceAddressBooks,
   setAddressBookVisibility,
 } from "@/connections";
-import { listProviderBooks } from "@/contacts/available";
+import { listProviderBooks } from "@/ops/contacts";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {

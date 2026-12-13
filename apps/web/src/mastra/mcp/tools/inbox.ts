@@ -144,7 +144,7 @@ export const muteThread = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return inbox.muteThread(ctx, r.mailbox, threadId);
+      return inbox.muteConversation(ctx, r.mailbox, threadId);
     }),
 });
 

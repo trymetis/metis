@@ -2,6 +2,8 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import { emptyDraft } from "@/contacts/fields";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as contacts from "@/ops/contacts";
 
 import { getWorkspaceCtx } from "../runtime-context";
@@ -36,9 +38,22 @@ const searchContactsTool = createTool({
       if (addressBookId || bookId) {
         const r = requireAddressBook(ctx.addressBooks, addressBookId);
         if ("error" in r) return r;
-        return contacts.searchContacts([r.account], { query, bookId, groupId, limit });
+        return shapes.toContactSearch(
+          await contacts.searchContacts([r.account], {
+            query,
+            bookIds: bookId ? [bookId] : undefined,
+            groupId,
+            limit: shapes.contactLimit(limit),
+          }),
+        );
       }
-      return contacts.searchContacts(ctx.addressBooks, { query, groupId, limit });
+      return shapes.toContactSearch(
+        await contacts.searchContacts(ctx.addressBooks, {
+          query,
+          groupId,
+          limit: shapes.contactLimit(limit),
+        }),
+      );
     }),
 });
 
@@ -51,7 +66,13 @@ const getContactTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      return contacts.getContact(r.account, bookId, contactId);
+      return shapes.toContactDetail(
+        await contacts.getContact([r.account], {
+          accountId: r.account.accountId,
+          bookId,
+          contactId,
+        }),
+      );
     }),
 });
 
@@ -69,9 +90,12 @@ const createContactTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      const result = await contacts.createContact(r.account, bookId, input);
-      await contacts.forgetContactCaches(ctx.workspaceId);
-      return result;
+      return contacts.createContact(
+        r.account,
+        ctx.workspaceId,
+        bookId,
+        shapes.contactEdit(input)(emptyDraft()),
+      );
     }),
 });
 
@@ -93,9 +117,13 @@ const updateContactTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      const result = await contacts.updateContact(r.account, bookId, contactId, input);
-      await contacts.forgetContactCaches(ctx.workspaceId);
-      return result;
+      return contacts.updateContact(
+        r.account,
+        ctx.workspaceId,
+        bookId,
+        contactId,
+        shapes.contactEdit(input),
+      );
     }),
 });
 
@@ -112,9 +140,7 @@ const deleteContactTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireAddressBook(ctx.addressBooks, addressBookId);
       if ("error" in r) return r;
-      const result = await contacts.deleteContact(r.account, bookId, contactId);
-      await contacts.forgetContactCaches(ctx.workspaceId);
-      return result;
+      return contacts.deleteContact(r.account, ctx.workspaceId, bookId, contactId);
     }),
 });
 

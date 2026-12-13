@@ -1,14 +1,16 @@
 import "server-only";
-import { getEventValue, listFileValues, findFolderPath, readThread } from "@/ops/values";
+import { getEvent } from "@/ops/calendar";
+import { findFolderPath, listAll, strictSurface } from "@/ops/drive";
+import { getThread } from "@/ops/mail";
 
-import { parseAssignments, parseCases } from "../fields";
+import { parseAssignments } from "../fields";
 import { UNIT_MS } from "../steps/define";
 import { T } from "../values";
+import { POLICY_RUNNERS } from "./policy";
 import {
   dateOf,
   emit,
   emitOn,
-  nothing,
   numberOf,
   type Params,
   record,
@@ -26,39 +28,6 @@ export const MAX_LOOP_ENTRIES = 100;
 const handledByExecutor: Runner = {
   run() {
     return Promise.reject(new Error("This step is run by the executor"));
-  },
-};
-
-const ifRunner: Runner = {
-  run(_ctx, params, item) {
-    return Promise.resolve(
-      emitOn(
-        params.condition === true ? "yes" : "no",
-        item.value,
-        params.condition === true ? "yes" : "no",
-      ),
-    );
-  },
-};
-
-const switchRunner: Runner = {
-  run(ctx, _params, item) {
-    for (const c of parseCases(
-      ctx.node.params.cases?.kind === "literal" ? ctx.node.params.cases.value : [],
-    )) {
-      if (ctx.evaluateCel(c.when) === true) {
-        return Promise.resolve(emitOn(`case:${c.id}`, item.value, c.name));
-      }
-    }
-    return Promise.resolve(emitOn("else", item.value, "otherwise"));
-  },
-};
-
-const filterRunner: Runner = {
-  run(_ctx, params, item) {
-    return Promise.resolve(
-      params.condition === true ? emit(item.value, "kept") : nothing("filtered out"),
-    );
   },
 };
 
@@ -82,12 +51,6 @@ function assignments(ctx: StepCtx, name: string): Record<string, unknown> {
 const setRunner: Runner = {
   run(ctx) {
     return Promise.resolve(emit(assignments(ctx, "fields")));
-  },
-};
-
-const stopRunner: Runner = {
-  run(_ctx, params) {
-    return Promise.resolve(nothing(text(params, "reason") || "stopped here"));
   },
 };
 
@@ -190,7 +153,7 @@ async function waitForReply(
   const threadId = str(message.threadId) || str(message.id);
   if (!mailboxId || !threadId) throw new Error("Wait for a reply needs a message");
   const handle = await ctx.mailbox(mailboxId);
-  const thread = await readThread(handle, threadId);
+  const thread = await getThread(handle, threadId);
   const known = Array.isArray(ctx.state?.known) ? ctx.state.known.map(String) : null;
   if (!known) {
     return pollAgain(
@@ -202,7 +165,7 @@ async function waitForReply(
   }
   const self = handle.email.toLowerCase();
   const reply = thread.messages.find(
-    (m) => !known.includes(m.id) && !m.from.toLowerCase().includes(self),
+    (m) => !known.includes(m.id) && !(m.from ?? "").toLowerCase().includes(self),
   );
   if (reply) return emitOn("matched", reply, `reply from ${reply.from}`);
   return pollAgain(ctx, deadline, { known }, "waiting for a reply");
@@ -220,13 +183,17 @@ async function waitForRsvp(
   if (!accountId || !calendarId || !eventId)
     throw new Error("Wait for a reply to an invitation needs an event");
   const account = await ctx.calendar(accountId);
-  const current = await getEventValue(account, calendarId, eventId);
-  const responses = Object.fromEntries(current.attendees.map((a) => [a.email, a.response]));
+  const current = await getEvent(account, calendarId, eventId);
+  const attendees = (current.attendees ?? []).map((a) => ({
+    email: a.email,
+    response: a.response ?? "needsAction",
+  }));
+  const responses = Object.fromEntries(attendees.map((a) => [a.email, a.response]));
   const known = record(ctx.state?.responses);
   if (!ctx.state?.responses) {
     return pollAgain(ctx, deadline, { responses }, "waiting for replies");
   }
-  const changed = current.attendees.find(
+  const changed = attendees.find(
     (a) => known[a.email] !== a.response && a.response !== "needsAction",
   );
   if (changed) return emitOn("matched", current, `${changed.email} replied ${changed.response}`);
@@ -238,9 +205,9 @@ async function waitForFile(
   params: Params,
   deadline: Date,
 ): Promise<StepResult | null> {
-  const drive = await ctx.drive(text(params, "drive"));
+  const drive = strictSurface(await ctx.drive(text(params, "drive")));
   const folderId = await findFolderPath(drive, text(params, "folder"));
-  const files = await listFileValues(drive, folderId, 500);
+  const files = await listAll(drive, folderId, 500);
   const known = Array.isArray(ctx.state?.known) ? ctx.state.known.map(String) : null;
   if (!known)
     return pollAgain(ctx, deadline, { known: files.map((f) => f.id) }, "waiting for a file");
@@ -407,15 +374,15 @@ const returnRunner: Runner = {
 };
 
 export const LOGIC_RUNNERS = {
-  "logic.if": ifRunner,
-  "logic.switch": switchRunner,
-  "logic.filter": filterRunner,
+  "logic.if": POLICY_RUNNERS["logic.if"],
+  "logic.switch": POLICY_RUNNERS["logic.switch"],
+  "logic.filter": POLICY_RUNNERS["logic.filter"],
   "logic.split": splitRunner,
   "logic.aggregate": handledByExecutor,
   "logic.merge": handledByExecutor,
   "logic.join": handledByExecutor,
   "logic.set": setRunner,
-  "logic.stop": stopRunner,
+  "logic.stop": POLICY_RUNNERS["logic.stop"],
   "flow.delay": delayRunner,
   "flow.waitUntil": waitUntilRunner,
   "flow.waitFor": waitForRunner,

@@ -1,6 +1,12 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 
+import {
+  downloadAttachment,
+  listAttachments,
+  mailHandleOf,
+  MissingAttachmentError,
+} from "@/ops/mail";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   downloadAttachmentInputSchema,
@@ -14,8 +20,15 @@ export const attachmentsRouter = {
     .output(listAttachmentsOutputSchema)
     .handler(async ({ input, context }) => {
       try {
-        const attachments = await context.mail.adapter.listAttachments(input.id);
-        return { attachments };
+        const attachments = await listAttachments(mailHandleOf(context.mail), input.id);
+        return {
+          attachments: attachments.map((a) => ({
+            id: a.id,
+            filename: a.filename,
+            mimeType: a.mimeType,
+            size: a.size,
+          })),
+        };
       } catch (err) {
         throw new ORPCError("BAD_GATEWAY", { cause: err });
       }
@@ -24,22 +37,20 @@ export const attachmentsRouter = {
   download: mailSession(downloadAttachmentInputSchema)
     .output(downloadAttachmentOutputSchema)
     .handler(async ({ input, context }) => {
-      let result: Awaited<ReturnType<typeof context.mail.adapter.downloadAttachment>>;
+      let result: Awaited<ReturnType<typeof downloadAttachment>>;
       try {
-        result = await context.mail.adapter.downloadAttachment(input.id, input.attachmentId);
+        result = await downloadAttachment(mailHandleOf(context.mail), input.id, input.attachmentId);
       } catch (err) {
+        if (err instanceof MissingAttachmentError) {
+          throw new ORPCError("NOT_FOUND", { message: err.message });
+        }
         throw new ORPCError("BAD_GATEWAY", { cause: err });
       }
-      if (!result) {
-        throw new ORPCError("NOT_FOUND", {
-          message: "That attachment is no longer available",
-        });
-      }
       return {
-        data: result.buffer.toString("base64"),
+        data: result.data.toString("base64"),
         mimeType: result.mimeType ?? input.mimeType,
         filename: input.filename,
-        size: result.buffer.length,
+        size: result.data.length,
       };
     }),
 };

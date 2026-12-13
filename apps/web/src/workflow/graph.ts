@@ -182,7 +182,7 @@ const saveInvoices: Builder = (r) => {
     }),
     newNode("logic.split", ORIGIN, r, { list: expr("item.attachments") }),
     newNode("logic.filter", ORIGIN, r, {
-      condition: expr('item.name.lowerAscii().endsWith(".pdf")'),
+      condition: expr('item.filename.lowerAscii().endsWith(".pdf")'),
     }),
     newNode("mail.saveAttachment", ORIGIN, r, { folder: template("Invoices") }),
   ];
@@ -194,7 +194,7 @@ const addInvitations: Builder = (r) => {
     newNode("trigger.mail.received", ORIGIN, r, { filter: expr("item.hasAttachments") }),
     newNode("logic.split", ORIGIN, r, { list: expr("item.attachments") }),
     newNode("logic.filter", ORIGIN, r, {
-      condition: expr('item.name.lowerAscii().endsWith(".ics")'),
+      condition: expr('item.filename.lowerAscii().endsWith(".ics")'),
     }),
     newNode("calendar.importIcs", ORIGIN, r),
   ];

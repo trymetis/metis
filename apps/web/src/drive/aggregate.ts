@@ -12,6 +12,7 @@ import type {
   DriveDownloadTarget,
   DriveEntry,
   DriveSourceError,
+  DriveStream,
   DriveUploadSession,
   MovedEntry,
   NewUpload,
@@ -102,6 +103,7 @@ export interface DriveSurface {
   searchAst(search: AstSearch<TaggedDriveEntry>): Promise<TaggedDriveListing>;
   getEntry(fileId: string): Promise<TaggedDriveEntry>;
   getDownloadTarget(fileId: string): Promise<DriveDownloadTarget>;
+  readStream(fileId: string, signal: AbortSignal): Promise<DriveStream>;
   createUploadSession(
     parentId: string | null,
     upload: Omit<NewUpload, "parentId">,
@@ -311,6 +313,12 @@ function singleSurface(scope: DriveScope): Omit<DriveSurface, "isAggregate" | "d
       return adapter.getDownloadTarget(fileId);
     },
 
+    async readStream(fileId, signal) {
+      await scope.assertVisible(fileId);
+      const adapter = await scope.client();
+      return adapter.readStream(fileId, signal);
+    },
+
     async createUploadSession(parentId, upload) {
       await scope.assertVisible(parentId);
       const adapter = await scope.client();
@@ -518,6 +526,11 @@ export function aggregateDriveSurface(drives: ResolvedDrive[]): DriveSurface {
     async getDownloadTarget(fileId) {
       const { driveId, fileId: id } = requireFile(fileId);
       return surfaceFor(driveId).inner.getDownloadTarget(id);
+    },
+
+    async readStream(fileId, signal) {
+      const { driveId, fileId: id } = requireFile(fileId);
+      return surfaceFor(driveId).inner.readStream(id, signal);
     },
 
     async createUploadSession(parentId, upload) {

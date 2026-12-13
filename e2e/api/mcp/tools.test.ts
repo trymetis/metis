@@ -201,12 +201,12 @@ async function withFolder(
   run: (fileId: string, name: string) => Promise<void>,
 ) {
   const name = uniqueName();
-  const created = await s.ok<{ fileId: string }>("createFolder", {
+  const created = await s.ok<{ id: string }>("createFolder", {
     ...drive(c),
     name,
   });
   try {
-    await run(created.fileId, name);
+    await run(created.id, name);
   } finally {
     for (const parent of [undefined, REBRAND_FOLDER]) {
       const { entries } = await s.ok<{
@@ -234,7 +234,7 @@ async function withEvent(
   run: (eventId: string, title: string) => Promise<void>,
 ) {
   const title = uniqueName();
-  const { eventId } = await s.ok<{ eventId: string }>("createEvent", {
+  const { id: eventId } = await s.ok<{ id: string }>("createEvent", {
     ...work(c),
     title,
     start: "2026-10-20T10:00:00Z",
@@ -255,7 +255,7 @@ async function withDraft(
   run: (draftId: string, subject: string) => Promise<void>,
 ) {
   const subject = `${uniqueName()} draft`;
-  const { draftId } = await s.ok<{ draftId: string }>("createDraft", {
+  const { id: draftId } = await s.ok<{ id: string }>("createDraft", {
     ...box(c),
     to: [`draft@${OUTSIDE_DOMAIN}`],
     subject,
@@ -1181,8 +1181,8 @@ const MAIL: Case[] = [
     run: async (s, c) => {
       try {
         const target = await must(s, c, "inbox", BANK);
-        expect(await s.ok("archiveEmail", { ...box(c), id: target.id })).toMatchObject({
-          success: true,
+        expect(await s.ok("archiveEmail", { ...box(c), id: target.id })).toEqual({
+          id: expect.any(String),
         });
         await must(s, c, "archive", BANK);
         expect(await find(s, c, "inbox", BANK)).toBeUndefined();
@@ -1198,8 +1198,8 @@ const MAIL: Case[] = [
         const target = await must(s, c, "inbox", BANK);
         const archived = await s.ok<{ id: string }>("archiveEmail", { ...box(c), id: target.id });
         expect((await must(s, c, "archive", BANK)).id).toBe(archived.id);
-        expect(await s.ok("restoreEmail", { ...box(c), id: archived.id })).toMatchObject({
-          success: true,
+        expect(await s.ok("restoreEmail", { ...box(c), id: archived.id })).toEqual({
+          id: expect.any(String),
         });
         await must(s, c, "inbox", BANK);
         expect(await find(s, c, "archive", BANK)).toBeUndefined();
@@ -1213,8 +1213,8 @@ const MAIL: Case[] = [
     run: async (s, c) => {
       try {
         const target = await must(s, c, "inbox", BANK);
-        expect(await s.ok("deleteEmails", { ...box(c), ids: [target.id] })).toMatchObject({
-          deleted: 1,
+        expect(await s.ok("deleteEmails", { ...box(c), ids: [target.id] })).toEqual({
+          ids: [expect.any(String)],
         });
         await must(s, c, "trash", BANK);
         expect(await find(s, c, "inbox", BANK)).toBeUndefined();
@@ -1236,7 +1236,7 @@ const MAIL: Case[] = [
           bodyHtml: "<p>sent by the e2e suite</p>",
         }),
       );
-      expect(sent).toMatchObject({ sent: true, subject, addedBcc: [archive] });
+      expect(sent).toMatchObject({ addedBcc: [archive] });
       const copy = await must(s, c, "sent", subject);
       await s.ok("deleteEmails", { ...box(c), ids: [copy.id] });
       const binned = await must(s, c, "trash", subject);
@@ -1257,14 +1257,14 @@ const MAIL: Case[] = [
     run: async (s, c) => {
       await withDraft(s, c, async (draftId, subject) => {
         const edited = `${subject} edited`;
-        const out = await s.ok<{ draftId: string }>("updateDraft", {
+        const out = await s.ok<{ id: string }>("updateDraft", {
           ...box(c),
           draftId,
           to: [`draft@${OUTSIDE_DOMAIN}`],
           subject: edited,
           bodyHtml: "<p>edited</p>",
         });
-        expect(out.draftId).toBeTruthy();
+        expect(out.id).toBeTruthy();
         const updated = await must(s, c, "drafts", edited);
         expect(await find(s, c, "drafts", subject)).toBeUndefined();
         await s.ok("deleteDraft", { ...box(c), draftId: updated.id });
@@ -1275,7 +1275,7 @@ const MAIL: Case[] = [
     tool: "deleteDraft",
     run: async (s, c) => {
       await withDraft(s, c, async (draftId, subject) => {
-        expect(await s.ok("deleteDraft", { ...box(c), draftId })).toMatchObject({ deleted: true });
+        expect(await s.ok("deleteDraft", { ...box(c), draftId })).toEqual({ id: draftId });
         expect(await find(s, c, "drafts", subject)).toBeUndefined();
       });
     },
@@ -1661,8 +1661,7 @@ const DRIVE: Case[] = [
       await withFolder(s, c, async (fileId, name) => {
         const renamed = `${name}-renamed`;
         expect(await s.ok("renameFile", { ...drive(c), fileId, name: renamed })).toMatchObject({
-          renamed: true,
-          fileId: `${renamed}/`,
+          id: `${renamed}/`,
           name: renamed,
         });
         const names = (await folderEntries(s, c)).map((e) => e.name);
@@ -1682,9 +1681,8 @@ const DRIVE: Case[] = [
             parentFolderId: REBRAND_FOLDER,
           }),
         ).toMatchObject({
-          moved: true,
-          fileId: `${REBRAND_FOLDER}${name}/`,
-          parentFolderId: REBRAND_FOLDER,
+          id: `${REBRAND_FOLDER}${name}/`,
+          parentId: REBRAND_FOLDER,
         });
         expect((await folderEntries(s, c, REBRAND_FOLDER)).map((e) => e.name)).toContain(name);
         expect((await folderEntries(s, c)).map((e) => e.name)).not.toContain(name);
@@ -1696,8 +1694,9 @@ const DRIVE: Case[] = [
     run: async (s, c) => {
       await withFolder(s, c, async (fileId, name) => {
         expect(await s.ok("deleteFile", { ...drive(c), fileId })).toMatchObject({
-          deleted: true,
+          id: fileId,
           name,
+          kind: "folder",
         });
         expect((await folderEntries(s, c)).map((e) => e.name)).not.toContain(name);
         expect(await s.refused("deleteFile", { ...drive(c), fileId })).toBe(
@@ -1772,8 +1771,8 @@ const CALENDAR: Case[] = [
       await withEvent(s, c, async (eventId, title) => {
         const edited = `${title} edited`;
         expect(await s.ok("updateEvent", { ...work(c), eventId, title: edited })).toMatchObject({
-          updated: true,
-          eventId,
+          id: eventId,
+          title: edited,
         });
         expect(await s.ok("getEvent", { ...work(c), eventId })).toMatchObject({
           title: edited,
@@ -1785,10 +1784,7 @@ const CALENDAR: Case[] = [
     tool: "deleteEvent",
     run: async (s, c) => {
       await withEvent(s, c, async (eventId) => {
-        expect(await s.ok("deleteEvent", { ...work(c), eventId })).toMatchObject({
-          deleted: true,
-          eventId,
-        });
+        expect(await s.ok("deleteEvent", { ...work(c), eventId })).toMatchObject({ eventId });
         expect(await s.refused("getEvent", { ...work(c), eventId })).toBe("We couldn't find that.");
       });
     },
@@ -1803,7 +1799,7 @@ const CALENDAR: Case[] = [
             eventId,
             response: "tentative",
           }),
-        ).toMatchObject({ responded: true, response: "tentative" });
+        ).toMatchObject({ id: eventId, myResponse: "tentative" });
         const event = await s.ok<{
           attendees?: { email: string; response?: string }[];
         }>("getEvent", { ...work(c), eventId });
@@ -1845,14 +1841,14 @@ async function withContact(
 ): Promise<void> {
   const book = await studioBook(s, c);
   const name = uniqueName();
-  const created = await s.ok<{ contactId: string; bookId: string }>("createContact", {
+  const created = await s.ok<{ id: string; bookId: string }>("createContact", {
     ...ws(c),
     ...book,
     name,
     emails: [`${name}@demo.trymetis.email`],
     summary: `Save ${name}`,
   });
-  const target = { ...book, bookId: created.bookId, contactId: created.contactId };
+  const target = { ...book, bookId: created.bookId, contactId: created.id };
   try {
     await run(target, name);
   } finally {
@@ -1921,7 +1917,7 @@ const CONTACTS: Case[] = [
             organization: "Harbour Hall Venues",
             summary: "Set the organization",
           }),
-        ).toMatchObject({ updated: true });
+        ).toMatchObject({ id: target.contactId, organization: "Harbour Hall Venues" });
         expect(await s.ok("getContact", { ...ws(c), ...target })).toMatchObject({
           organization: "Harbour Hall Venues",
         });
@@ -1933,16 +1929,16 @@ const CONTACTS: Case[] = [
     run: async (s, c) => {
       const book = await studioBook(s, c);
       const name = uniqueName();
-      const created = await s.ok<{ contactId: string; bookId: string }>("createContact", {
+      const created = await s.ok<{ id: string; bookId: string }>("createContact", {
         ...ws(c),
         ...book,
         name,
         summary: `Save ${name}`,
       });
-      const target = { ...book, bookId: created.bookId, contactId: created.contactId };
+      const target = { ...book, bookId: created.bookId, contactId: created.id };
       expect(
         await s.ok("deleteContact", { ...ws(c), ...target, summary: `Delete ${name}` }),
-      ).toMatchObject({ deleted: true });
+      ).toEqual({ bookId: created.bookId, contactId: created.id });
       expect(await s.refused("getContact", { ...ws(c), ...target })).toBeTruthy();
     },
   },

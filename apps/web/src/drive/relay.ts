@@ -96,8 +96,10 @@ export function contentDisposition(name: string): string {
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+export class NoServerStreamError extends Error {}
+
 export function relayUnsupported(): never {
-  throw new Error("This drive does not transfer files through the server");
+  throw new NoServerStreamError("This drive does not transfer files through the server");
 }
 
 function requireScope(scope: RelayScope | undefined): RelayScope {

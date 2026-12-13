@@ -1,16 +1,12 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 
-import type { MailSession } from "@/mail/session";
 import {
-  composeSignatures,
-  deleteSignature,
-  listSignatures,
-  ownsMailbox,
-  saveSignature,
-  type SignatureOwner,
-  signatureOwnerFor,
-} from "@/mail/signatures";
+  deleteSignatureFor,
+  mailboxSignatures,
+  saveSignatureFor,
+  signaturesForCompose,
+} from "@/ops/mail";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   composeSignaturesInputSchema,
@@ -25,28 +21,14 @@ import {
 
 import { resolveSender } from "./sender";
 
-async function ownerFor(
-  mail: MailSession,
-  mailboxId: string,
-  scope: "mailbox" | "personal",
-): Promise<SignatureOwner> {
-  const owner = await signatureOwnerFor(mail, scope, mailboxId);
-  if ("error" in owner) throw new ORPCError("FORBIDDEN", { message: owner.error });
-  return owner;
-}
-
 export const signaturesRouter = {
   list: mailSession(listMailboxSignaturesInputSchema)
     .output(listMailboxSignaturesOutputSchema)
     .handler(async ({ input, context }) => {
       const { mail } = context;
       const from = await resolveSender(mail, input.fromMailboxSlug);
-      const [mailbox, personal, canEditMailbox] = await Promise.all([
-        listSignatures({ scope: "mailbox", mailboxId: from.mailboxId }),
-        listSignatures({ scope: "personal", mailboxId: from.mailboxId, userId: mail.userId }),
-        ownsMailbox(mail.userId, from.mailboxId),
-      ]);
-      return { mailbox, personal, canEditMailbox };
+      const { mailbox, personal, canEdit } = await mailboxSignatures(mail.userId, from.mailboxId);
+      return { mailbox, personal, canEditMailbox: canEdit };
     }),
 
   save: mailSession(saveMailboxSignatureInputSchema)
@@ -54,8 +36,10 @@ export const signaturesRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
       const from = await resolveSender(mail, input.fromMailboxSlug);
-      const owner = await ownerFor(mail, from.mailboxId, input.scope);
-      const signature = await saveSignature(owner, input.signature);
+      const signature = await saveSignatureFor(mail, input.scope, from.mailboxId, input.signature);
+      if (signature && "error" in signature) {
+        throw new ORPCError("FORBIDDEN", { message: signature.error });
+      }
       if (!signature) throw new ORPCError("NOT_FOUND", { message: "That signature is gone" });
       return { signature };
     }),
@@ -65,10 +49,9 @@ export const signaturesRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
       const from = await resolveSender(mail, input.fromMailboxSlug);
-      const owner = await ownerFor(mail, from.mailboxId, input.scope);
-      if (!(await deleteSignature(owner, input.id))) {
-        throw new ORPCError("NOT_FOUND", { message: "That signature is gone" });
-      }
+      const deleted = await deleteSignatureFor(mail, input.scope, from.mailboxId, input.id);
+      if (typeof deleted === "object") throw new ORPCError("FORBIDDEN", { message: deleted.error });
+      if (!deleted) throw new ORPCError("NOT_FOUND", { message: "That signature is gone" });
       return { success: true as const };
     }),
 
@@ -77,7 +60,7 @@ export const signaturesRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
       const from = await resolveSender(mail, input.fromMailboxSlug);
-      return composeSignatures({
+      return signaturesForCompose({
         workspaceId: mail.workspaceId,
         mailboxId: from.mailboxId,
         mailboxEmail: from.mailboxEmail,

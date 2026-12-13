@@ -8,8 +8,9 @@ import { analyzePhishing } from "@/ops/phishing";
 import { phishingDetectionEnabled } from "@/services/phishing-detection";
 
 import { getMailboxCtx } from "../runtime-context";
-import { withToolErrors } from "../toolkit/resolve";
+import { caught, withToolErrors } from "../toolkit/resolve";
 import { folderEnum } from "../toolkit/schema";
+import * as shapes from "../toolkit/shapes";
 
 const listEmailsTool = createTool({
   id: "listEmails",
@@ -21,10 +22,9 @@ const listEmailsTool = createTool({
   execute: async ({ folder, limit }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getMailboxCtx(requestContext);
-      const { mailbox: _mailbox, ...rest } = await mail.listMessages(ctx, {
-        folder,
-        limit,
-      });
+      const { mailbox: _mailbox, ...rest } = shapes.toMessageList(
+        await mail.listMessages(ctx, { folder, limit }),
+      );
       return rest;
     }),
 });
@@ -36,7 +36,7 @@ const searchMailTool = createTool({
   execute: async ({ query }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getMailboxCtx(requestContext);
-      const { count, emails } = await mail.searchAcross([ctx], query);
+      const { count, emails } = shapes.toSearchResults(await mail.searchMessages([ctx], query));
       return {
         count,
         emails: emails.map(({ mailboxId: _id, mailbox: _mb, ...rest }) => rest),
@@ -52,7 +52,14 @@ const getEmailTool = createTool({
   execute: async ({ id }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getMailboxCtx(requestContext);
-      return mail.getBody(ctx, id, 6000);
+      return caught(
+        async () =>
+          shapes.toEmailBody(
+            await mail.getMessage(ctx, id, { lookupAttachments: false }),
+            shapes.PANEL_BODY_LIMIT,
+          ),
+        (error) => ({ id, error }),
+      );
     }),
 });
 
@@ -63,7 +70,7 @@ const starEmailTool = createTool({
   execute: async ({ id, starred }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getMailboxCtx(requestContext);
-      return mail.star(ctx, id, starred);
+      return shapes.toStarred(ctx.mailboxId, await mail.star(ctx, id, starred));
     }),
 });
 
@@ -91,8 +98,7 @@ const deleteEmailsTool = createTool({
   execute: async ({ ids }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getMailboxCtx(requestContext);
-      const { mailboxId: _mailboxId, ...rest } = await mail.trash(ctx, ids);
-      return rest;
+      return mail.trash(ctx, ids);
     }),
 });
 

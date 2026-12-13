@@ -2,6 +2,7 @@ import "server-only";
 import PostalMime, { type Address, type Email as ParsedEmail } from "postal-mime";
 
 import { sanitizeError } from "@/lib/errors/sanitize-error";
+import { getRaw, mailHandleOf } from "@/ops/mail";
 import { RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 
@@ -48,7 +49,7 @@ export async function readPageSource(
     return page;
   }
   try {
-    return await mail.adapter.getRaw(id);
+    return await getRaw(mailHandleOf(mail), id);
   } catch (err) {
     console.error("[mail/raw]", err);
     return errorPage(502, "Could not load the message", sanitizeError(err));

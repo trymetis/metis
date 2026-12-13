@@ -1,17 +1,18 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 
+import { assertBookVisible, resolveAddressBookAccount } from "@/contacts/aggregate";
 import {
-  adapterForAddressBook,
-  assertBookVisible,
-  getContactIn,
-  listBooksAcross,
-  listContactsAcross,
-  resolveAddressBookAccount,
-} from "@/contacts/aggregate";
-import { withDisplayName } from "@/contacts/fields";
-import { cachedBookList, forgetBookLists } from "@/contacts/list-cache";
-import { lookupSavedContacts } from "@/contacts/lookup";
+  bookCatalog,
+  createContact,
+  deleteContact,
+  getContact,
+  lookupSavedContacts,
+  searchContacts,
+  updateContact,
+} from "@/ops/contacts";
+import type { ContactValue } from "@/ops/records";
+import type { ContactDto } from "@/server/schema";
 
 import { addressBookSession } from "../middlewares/address-book-session";
 import { workspaceSession } from "../middlewares/workspace-session";
@@ -30,6 +31,11 @@ import {
   updateContactInputSchema,
 } from "../schema";
 
+function toContact(contact: ContactValue): ContactDto {
+  const { addressBookId, email: _email, ...rest } = contact;
+  return { ...rest, accountId: addressBookId };
+}
+
 function fail(err: unknown): ORPCError<"BAD_GATEWAY", unknown> {
   return new ORPCError("BAD_GATEWAY", { cause: err });
 }
@@ -39,11 +45,10 @@ export const contactsRouter = {
     .output(listSessionBooksOutputSchema)
     .handler(async ({ context }) => {
       const { addressBook } = context;
-      const { books, groups, errors } = await cachedBookList(
-        addressBook.workspaceId,
-        addressBook.addressBookSlug,
-        () => listBooksAcross(addressBook.accounts),
-      );
+      const { books, groups, errors } = await bookCatalog(addressBook.accounts, {
+        workspaceId: addressBook.workspaceId,
+        addressBookSlug: addressBook.addressBookSlug,
+      });
       return { books, groups, errors: errors.length ? errors : undefined };
     }),
 
@@ -53,20 +58,20 @@ export const contactsRouter = {
       const accounts = input.accountId
         ? [resolveAddressBookAccount(context.addressBook.accounts, input.accountId)]
         : context.addressBook.accounts;
-      const { contacts, errors } = await listContactsAcross(accounts, {
+      const { contacts, errors } = await searchContacts(accounts, {
         bookIds: input.bookIds,
         groupId: input.groupId,
         query: input.query,
-        max: input.max,
+        limit: input.max,
       });
-      return { contacts, errors: errors.length ? errors : undefined };
+      return { contacts: contacts.map(toContact), errors: errors.length ? errors : undefined };
     }),
 
   get: addressBookSession(contactRefInputSchema)
     .output(contactSchema)
     .handler(async ({ input, context }) => {
       try {
-        return await getContactIn(context.addressBook.accounts, input);
+        return toContact(await getContact(context.addressBook.accounts, input));
       } catch (err) {
         throw fail(err);
       }
@@ -78,9 +83,12 @@ export const contactsRouter = {
       const account = resolveAddressBookAccount(context.addressBook.accounts, input.accountId);
       assertBookVisible(account, input.bookId);
       try {
-        const adapter = await adapterForAddressBook(account);
-        const created = await adapter.create(input.bookId, withDisplayName(input.contact));
-        await forgetBookLists(context.addressBook.workspaceId);
+        const created = await createContact(
+          account,
+          context.addressBook.workspaceId,
+          input.bookId,
+          input.contact,
+        );
         return {
           id: created.id,
           bookId: created.bookId,
@@ -98,9 +106,13 @@ export const contactsRouter = {
       const account = resolveAddressBookAccount(context.addressBook.accounts, input.accountId);
       assertBookVisible(account, input.bookId);
       try {
-        const adapter = await adapterForAddressBook(account);
-        await adapter.update(input.bookId, input.contactId, withDisplayName(input.contact));
-        await forgetBookLists(context.addressBook.workspaceId);
+        await updateContact(
+          account,
+          context.addressBook.workspaceId,
+          input.bookId,
+          input.contactId,
+          input.contact,
+        );
         return { success: true as const };
       } catch (err) {
         throw fail(err);
@@ -113,9 +125,12 @@ export const contactsRouter = {
       const account = resolveAddressBookAccount(context.addressBook.accounts, input.accountId);
       assertBookVisible(account, input.bookId);
       try {
-        const adapter = await adapterForAddressBook(account);
-        await adapter.delete(input.bookId, input.contactId);
-        await forgetBookLists(context.addressBook.workspaceId);
+        await deleteContact(
+          account,
+          context.addressBook.workspaceId,
+          input.bookId,
+          input.contactId,
+        );
         return { success: true as const };
       } catch (err) {
         throw fail(err);

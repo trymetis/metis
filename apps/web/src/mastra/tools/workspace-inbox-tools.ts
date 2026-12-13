@@ -158,7 +158,7 @@ const muteThreadTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return inbox.muteThread(ctx, r.mailbox, threadId);
+      return inbox.muteConversation(ctx, r.mailbox, threadId);
     }),
 });
 

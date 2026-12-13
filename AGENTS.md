@@ -74,7 +74,7 @@
 - **A security-relevant change writes an audit event with `recordAuditEvent` in the function every caller shares; no copy calls the log tamper-proof** ([audit.md](agent-docs/audit.md)).
 - **There is one background runtime, `runWorkflowTick()`**; web requests only queue work, and the database owns all workflow state ([workflow-runtime.md](agent-docs/workflow-runtime.md)).
 - **AI is one concept behind one switch:** LLM and decision-model calls are both gated by the workspace and per-resource AI switches ([ai-agents.md](agent-docs/ai-agents.md)).
-- **Every agent, MCP and workflow operation lives once in `src/ops/`; tool parity and the read/write partition are compile-checked, and a tool key is never renamed** ([ai-agents.md](agent-docs/ai-agents.md)).
+- **Every UI route, agent, MCP and workflow operation lives once in `src/ops/`; tool parity and the read/write partition are compile-checked, and a tool key is never renamed** ([ai-agents.md](agent-docs/ai-agents.md)).
 
 ## 6. Tests
 

@@ -67,7 +67,8 @@ See also [AGENTS.md](../AGENTS.md), [drive-providers.md](drive-providers.md), [d
   - A browser cannot send the `Authorization` header WebDAV needs (a `302` cannot carry it) and cannot speak FTP or SSH.
   - An S3 entry opts in when its endpoint is unreachable from browsers, needs `allowInsecureTls`, cannot take a CORS rule, or should not be exposed.
 - **The relay speaks S3's SigV4 presigned-URL protocol, so relay drives look exactly like S3 `direct` to everything above the adapter.** Their `getDownloadTarget` returns `redirect` to a presigned GET and `createUploadSession` returns `presigned-put`, both signed for the adapter's `RelayScope` (`{ userId, driveId }`).
-- **Google Drive and OneDrive throw `relayUnsupported` from `readStream` and `writeStream`; S3 refuses both on a `direct` entry.**
+- **Google Drive and OneDrive throw `relayUnsupported` from `readStream` and `writeStream`; S3 refuses both on a `direct` entry.** Both throw `NoServerStreamError` (`src/drive/relay.ts`), which is how a caller tells "no server stream here" from a failed read.
+- **Reading a file's text streams it through the server where the drive relays, and fetches the provider's download link otherwise** (`src/ops/drive.ts` → `getFileText`, through `DriveSurface.readStream`), reading only the bytes the text limit needs, so the agent, MCP and the workflow Read text step read text on every drive.
 - **The relay endpoint authorizes by signature alone.**
   - Session, workspace, visibility (`assertVisible`) and policy checks run when the URL is signed.
   - `/api/drive/relay/*` is outside `proxy` and verifies `X-Amz-*` with `verifyRelayRequest`.
@@ -111,7 +112,7 @@ See also [AGENTS.md](../AGENTS.md), [drive-providers.md](drive-providers.md), [d
 - **A search result whose visibility check fails is dropped and the failure is reported as a `driveErrors` entry**, never swallowed (`visibleOnly`), so a throttled or failing provider shows up as a partial search, not a short one.
   - A 404 during the walk means the entry vanished after the search returned it, so it is dropped with no error.
   - The drive page shows a notice naming the drives that failed, the search dialog lists them, and the agent and MCP drive searches (one drive, all drives, a member's drives) return them as `errors`.
-  - Workflows read drives through a strict surface (`src/ops/values.ts` → `surfaceOf`, `driveSurfaceFor(drive, { strictVisibility: true })`) that throws the provider's own error instead, so the step fails and is retried with its real reason rather than emitting a partial list.
+  - Workflows read drives through a strict surface (`src/ops/drive.ts` → `strictSurface`, `driveSurfaceFor(drive, { strictVisibility: true })`) that throws the provider's own error instead, so the step fails and is retried with its real reason rather than emitting a partial list.
 
 ### UI
 
@@ -135,7 +136,7 @@ See also [AGENTS.md](../AGENTS.md), [drive-providers.md](drive-providers.md), [d
 
 ## How it works
 
-- **Download.** `GET /api/drive/download?w&d&id` resolves the session, rate-limits per user, and asks `surface.getDownloadTarget`:
+- **Download.** `GET /api/drive/download?w&d&id` resolves the session, rate-limits per user, and asks the surface through `src/ops/drive.ts` → `downloadTarget`:
   - `redirect` → `302` to the provider link (Google, Graph `@microsoft.graph.downloadUrl`, S3 presigned GET, relay presigned GET);
   - `unavailable` → 409 with a reason and the provider's `webUrl` (a folder, a Google file with no download or export link, or a relay file over the cap or with no free slot).
 - **Check before transfer.** The explorer fetches the download route with `resolve=1`, which answers the target as JSON instead of a `302`, then navigates the browser to that target; the route never opens a transfer, so an error surfaces as a toast, and one download counts once against `drive-download`.

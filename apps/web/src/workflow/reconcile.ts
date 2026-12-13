@@ -1,7 +1,7 @@
 import "server-only";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
-import { mailValue } from "@/ops/values";
-import type { Email } from "@/types/mail";
+import { listMessages } from "@/ops/mail";
+import type { MailValue } from "@/ops/records";
 
 import {
   type Authorization,
@@ -195,7 +195,7 @@ export function dispatchWindow(stepRun: StepRunRow): DispatchWindow | null {
 }
 
 export function matchSent(
-  email: Partial<Email>,
+  email: Partial<MailValue>,
   opts: { sender: string; expected: ExpectedSend; window: DispatchWindow },
 ): { ok: true; matched: string[] } | { ok: false; reason: string } {
   if (email.folder !== "sent") {
@@ -258,13 +258,13 @@ export function matchSent(
 async function sentPages(
   box: AuthorizedMailbox,
   pages: number,
-  stop?: (email: Email) => boolean,
-): Promise<Email[]> {
-  const emails: Email[] = [];
+  stop?: (email: MailValue) => boolean,
+): Promise<MailValue[]> {
+  const emails: MailValue[] = [];
   let pageToken: string | undefined;
   for (let page = 0; page < pages; page++) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- each page needs the previous page's token
-    const listed = await box.adapter.listMessages("sent", pageToken, CANDIDATE_PAGE);
+    const listed = await listMessages(box, { folder: "sent", pageToken, limit: CANDIDATE_PAGE });
     for (const email of listed.emails) {
       emails.push({ ...email, folder: "sent" });
       if (stop?.(email)) return emails;
@@ -294,7 +294,7 @@ export async function sentCandidates(
   if (!access.ok) return { ok: false, reason: access.reason };
   const box = access.value;
 
-  let emails: Email[];
+  let emails: MailValue[];
   try {
     emails = await sentPages(box, 1);
   } catch (err) {
@@ -317,9 +317,9 @@ export async function sentCandidates(
     if (conflict) continue;
     candidates.push({
       id: email.id,
-      subject: email.subject,
-      to: email.to,
-      date: email.date,
+      subject: email.subject ?? "",
+      to: email.to ?? [],
+      date: email.date ?? "",
     });
   }
   return {
@@ -422,7 +422,7 @@ export async function resolveUnconfirmedSend(opts: {
   }
   const box = access.value;
 
-  let email: Email | undefined;
+  let email: MailValue | undefined;
   try {
     email = (
       await sentPages(box, SENT_SCAN_PAGES, (listed) => listed.id === decision.providerMessageId)
@@ -446,10 +446,14 @@ export async function resolveUnconfirmedSend(opts: {
   const conflict = await receiptConflict(send, email);
   if (conflict) return refuse(CONFLICTS[conflict]);
 
-  const value = mailValue(
-    { mailboxId: send.mailboxId, email: box.email, adapter: box.adapter },
-    { ...email, id: decision.providerMessageId, from: box.email, folder: "sent" },
-  );
+  const value: MailValue = {
+    ...email,
+    id: decision.providerMessageId,
+    mailboxId: send.mailboxId,
+    mailboxEmail: box.email,
+    from: box.email,
+    folder: "sent",
+  };
   const verified = await resolveDispatchStepRun({
     id: send.stepRun.id,
     runId: send.runId,
@@ -470,7 +474,7 @@ export async function resolveUnconfirmedSend(opts: {
         operation: "send",
         providerMessageId: decision.providerMessageId,
         dispatchedAt: send.stepRun.startedAt?.toISOString(),
-        settledAt: new Date(Date.parse(email.date)).toISOString(),
+        settledAt: new Date(Date.parse(email.date ?? "")).toISOString(),
         verifiedAt: now.toISOString(),
         fingerprint: sendFingerprint(email),
       },
@@ -508,7 +512,7 @@ export async function resolveUnconfirmedSend(opts: {
   };
 }
 
-async function staleMessage(send: UnconfirmedSend, email?: Email): Promise<string> {
+async function staleMessage(send: UnconfirmedSend, email?: MailValue): Promise<string> {
   const fresh = await findUnconfirmedSend(send.definition.id, send.stepRun.id);
   if (fresh?.stepRun.resolvedAt) return alreadyResolved(fresh.stepRun);
   const conflict = email ? await receiptConflict(send, email) : null;
@@ -522,15 +526,15 @@ const CONFLICTS: Record<ReceiptConflict, string> = {
     "Another scheduled send from this mailbox was delivered around the same time, and its provider did not return a message id, so this message cannot be told apart from it. Close this send instead.",
 };
 
-function sentWindow(email: Email): { from: Date; to: Date } {
-  const at = Date.parse(email.date);
+function sentWindow(email: MailValue): { from: Date; to: Date } {
+  const at = Date.parse(email.date ?? "");
   return {
     from: new Date(at - CLOCK_SKEW_MS),
     to: new Date(at + CLOCK_SKEW_MS),
   };
 }
 
-function receiptConflict(send: UnconfirmedSend, email: Email): Promise<ReceiptConflict | null> {
+function receiptConflict(send: UnconfirmedSend, email: MailValue): Promise<ReceiptConflict | null> {
   return sendReceiptConflict({
     mailboxId: send.mailboxId,
     providerMessageId: email.id,

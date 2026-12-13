@@ -7,9 +7,9 @@ import { INBOX_PAGE_SIZE } from "@metis/e2e/lib/llm-scenarios";
 
 import { cacheMessage } from "../../../../src/mail/cache";
 import { seedProviderLabels } from "../../../../src/mail/labels";
-import { muteThreads } from "../../../../src/mail/mute";
 import { addReadLater } from "../../../../src/mail/read-later";
 import { scopeMessage } from "../../../../src/mail/session";
+import { muteThread } from "../../../../src/ops/inbox";
 import { listMessagesOutputSchema } from "../../../../src/server/schema";
 import type { Email } from "../../../../src/types/mail";
 import { removeApprovalFolder } from "./approval-folder";
@@ -57,7 +57,12 @@ export async function run(ctx: StepContext): Promise<void> {
     inbox: inbox.map((e) => ({ ...e, isRead: true })),
   };
   const muted = findEmail(world, MUTED_SUBJECT);
-  await muteThreads(mail, [muted.threadId ?? muted.id]);
+  const thread = scopeMessage(mail, muted.threadId ?? muted.id);
+  await muteThread({
+    userId: mail.userId,
+    mailboxId: thread.mailboxId,
+    threadId: thread.messageId,
+  });
   await addReadLater(mail, findEmail(world, READ_LATER_SUBJECT).id);
   console.log(`[record] muted "${MUTED_SUBJECT}", saved "${READ_LATER_SUBJECT}" for later`);
 

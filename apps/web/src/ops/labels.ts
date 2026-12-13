@@ -1,75 +1,148 @@
 import "server-only";
-import { z } from "zod";
+import { inArray } from "drizzle-orm";
 
+import { db } from "@/db";
+import { mailLabel } from "@/db/schema";
+import { compositeId } from "@/mail/aggregate";
 import {
-  createCustomLabel,
-  deleteCustomLabel,
-  listCustomLabels,
-  updateCustomLabel,
+  createCustomLabel as createStoredLabel,
+  deleteCustomLabel as deleteStoredLabel,
+  listCustomLabels as listStoredLabels,
+  updateCustomLabel as updateStoredLabel,
 } from "@/mail/custom-labels";
 import {
   clearUserLabel,
   labelTargets,
+  listLabelledEmails,
+  listMailboxLabels,
   mailboxLabelKeys,
   setLabelOnMessages,
   setUserLabel,
 } from "@/mail/labels";
-import { BUILT_IN_LABELS, customLabelColorSchema } from "@/server/schema";
+import { type MailScope, mailboxIds, scopeMessage } from "@/mail/session";
+import { BUILT_IN_LABELS } from "@/server/schema";
 import type { LabelColor } from "@/types/mail";
 
-import { orFailure, type Output } from "./output";
+import { type MailListing, mailHandleOf, mailValue } from "./mail";
+import { type Output } from "./output";
+import {
+  clearLabelOutput,
+  createLabelOutput,
+  deleteLabelOutput,
+  listLabelsOutput,
+  setLabelOutput,
+  setLabelsOutput,
+  updateLabelOutput,
+} from "./schema";
 import type { AgentMailbox } from "./scope";
 
-export const listLabelsOutput = z.object({
-  labels: z.array(z.object({ key: z.string(), builtIn: z.boolean() })),
-});
+type LabelScope = Pick<MailScope, "userId" | "mailboxes" | "isAggregate">;
 
-export const setLabelOutput = orFailure(
-  z.object({ success: z.literal(true), mailboxId: z.string(), id: z.string(), label: z.string() }),
-);
+export async function listLabelledMessages(
+  mail: MailScope,
+  label: string,
+  pageToken?: string,
+): Promise<MailListing> {
+  const handle = mailHandleOf(mail);
+  const data = await listLabelledEmails(mail, label, pageToken);
+  return {
+    mailbox: handle.email,
+    emails: data.emails.map((email) => mailValue(handle, email)),
+    nextPageToken: data.nextPageToken,
+    total: data.total,
+    errors: data.mailboxErrors ?? [],
+  };
+}
 
-export const setLabelsOutput = orFailure(
-  z.object({
-    success: z.literal(true),
-    mailboxId: z.string(),
-    label: z.string(),
-    count: z.number(),
-    previous: z.record(z.string(), z.string().nullable()),
-  }),
-);
+export async function labelMap(
+  mail: Pick<MailScope, "mailboxes" | "isAggregate">,
+): Promise<Record<string, { label: string; confidence: number }>> {
+  const rows = await db
+    .select({
+      messageId: mailLabel.messageId,
+      mailboxId: mailLabel.mailboxId,
+      label: mailLabel.label,
+      confidence: mailLabel.confidence,
+    })
+    .from(mailLabel)
+    .where(inArray(mailLabel.mailboxId, mailboxIds(mail)));
+  const labels: Record<string, { label: string; confidence: number }> = {};
+  for (const row of rows) {
+    const key = mail.isAggregate ? compositeId(row.mailboxId, row.messageId) : row.messageId;
+    labels[key] = { label: row.label, confidence: row.confidence };
+  }
+  return labels;
+}
 
-export const createLabelOutput = orFailure(
-  z.object({
-    created: z.literal(true),
-    mailboxId: z.string(),
-    key: z.string(),
-    name: z.string(),
-    color: customLabelColorSchema,
-  }),
-);
+export async function setMessageLabel(
+  mail: LabelScope,
+  id: string,
+  label: string | null,
+  opts: { validate?: boolean; at?: Date } = {},
+): ReturnType<typeof labelMessage> {
+  const target = scopeMessage(mail, id);
+  return labelMessage({
+    userId: mail.userId,
+    mailboxId: target.mailboxId,
+    messageId: target.messageId,
+    label: label ?? "",
+    action: label === null ? "remove" : "add",
+    validate: opts.validate,
+    at: opts.at,
+  });
+}
 
-export const updateLabelOutput = orFailure(
-  z.object({
-    updated: z.literal(true),
-    mailboxId: z.string(),
-    key: z.string(),
-    name: z.string(),
-    color: customLabelColorSchema,
-  }),
-);
+export async function labelMessages(
+  mail: LabelScope,
+  ids: string[],
+  label: string,
+): Promise<Record<string, string | null>> {
+  return setLabelOnMessages({ userId: mail.userId, targets: labelTargets(mail, ids), label });
+}
 
-export const deleteLabelOutput = orFailure(
-  z.object({ deleted: z.literal(true), mailboxId: z.string(), key: z.string() }),
-);
+export async function restoreLabels(
+  mail: LabelScope,
+  entries: { id: string; label: string | null }[],
+): Promise<void> {
+  const at = new Date();
+  await Promise.all(
+    entries.map((entry) => setMessageLabel(mail, entry.id, entry.label, { validate: false, at })),
+  );
+}
 
-export const clearLabelOutput = z.object({
-  success: z.literal(true),
-  mailboxId: z.string(),
-  id: z.string(),
-});
+export async function customLabelsIn(ids: string[]) {
+  return listMailboxLabels(ids);
+}
 
-export async function listLabels(mailboxIds: string[]): Promise<Output<typeof listLabelsOutput>> {
-  const keys = await mailboxLabelKeys(mailboxIds);
+export async function listCustomLabels(mail: Pick<MailScope, "mailboxes">) {
+  return listStoredLabels(mailboxIds(mail));
+}
+
+export async function createCustomLabel(
+  mail: Pick<MailScope, "userId" | "mailboxes">,
+  args: { name: string; color?: LabelColor },
+) {
+  return createStoredLabel({
+    userId: mail.userId,
+    mailboxIds: mailboxIds(mail),
+    name: args.name,
+    color: args.color,
+  });
+}
+
+export async function updateCustomLabel(
+  mail: Pick<MailScope, "mailboxes">,
+  args: { id: string; name?: string; color?: LabelColor },
+) {
+  return updateStoredLabel({ mailboxIds: mailboxIds(mail), ...args });
+}
+
+export async function deleteCustomLabel(mail: Pick<MailScope, "mailboxes">, id: string) {
+  return deleteStoredLabel({ mailboxIds: mailboxIds(mail), id });
+}
+
+export async function listLabels(ids: string[]): Promise<Output<typeof listLabelsOutput>> {
+  const keys = await mailboxLabelKeys(ids);
   const builtIn = new Set<string>(BUILT_IN_LABELS);
   return {
     labels: [...keys].map((key) => ({ key, builtIn: builtIn.has(key) })),
@@ -82,22 +155,11 @@ export async function setLabel(args: {
   id: string;
   label: string;
 }): Promise<Output<typeof setLabelOutput>> {
-  const target = args.mailbox.scope(args.id);
-  const keys = await mailboxLabelKeys([target.mailboxId]);
-  if (!keys.has(args.label)) {
-    return {
-      error: `Unknown label key "${args.label}". These are all of them: ${[...keys].join(", ")}`,
-    };
-  }
-  await setUserLabel({
-    userId: args.userId,
-    mailboxId: target.mailboxId,
-    messageId: target.messageId,
-    label: args.label,
-  });
+  const labeled = await setMessageLabel(scopeOf(args.userId, args.mailbox), args.id, args.label);
+  if ("error" in labeled) return labeled;
   return {
     success: true,
-    mailboxId: target.mailboxId,
+    mailboxId: labeled.mailboxId,
     id: args.id,
     label: args.label,
   };
@@ -110,16 +172,8 @@ export async function setLabels(args: {
   label: string;
 }): Promise<Output<typeof setLabelsOutput>> {
   const keys = await mailboxLabelKeys([args.mailbox.mailboxId]);
-  if (!keys.has(args.label)) {
-    return {
-      error: `Unknown label key "${args.label}". These are all of them: ${[...keys].join(", ")}`,
-    };
-  }
-  const previous = await setLabelOnMessages({
-    userId: args.userId,
-    targets: labelTargets(args.mailbox, args.ids),
-    label: args.label,
-  });
+  if (!keys.has(args.label)) return unknownLabel(args.label, keys);
+  const previous = await labelMessages(scopeOf(args.userId, args.mailbox), args.ids, args.label);
   return {
     success: true,
     mailboxId: args.mailbox.mailboxId,
@@ -135,9 +189,7 @@ export async function createLabel(args: {
   name: string;
   color?: LabelColor;
 }): Promise<Output<typeof createLabelOutput>> {
-  const created = await createCustomLabel({
-    userId: args.userId,
-    mailboxIds: [args.mailbox.mailboxId],
+  const created = await createCustomLabel(scopeOf(args.userId, args.mailbox), {
     name: args.name,
     color: args.color,
   });
@@ -157,7 +209,7 @@ export async function updateLabel(args: {
   name?: string;
   color?: LabelColor;
 }): Promise<Output<typeof updateLabelOutput>> {
-  const custom = await listCustomLabels([args.mailbox.mailboxId]);
+  const custom = await listCustomLabels(args.mailbox);
   const label = custom.find((l) => l.key === args.key);
   if (!label) {
     return {
@@ -166,8 +218,7 @@ export async function updateLabel(args: {
       }`,
     };
   }
-  const updated = await updateCustomLabel({
-    mailboxIds: [args.mailbox.mailboxId],
+  const updated = await updateCustomLabel(args.mailbox, {
     id: label.id,
     name: args.name,
     color: args.color,
@@ -186,7 +237,7 @@ export async function deleteLabel(
   mailbox: AgentMailbox,
   key: string,
 ): Promise<Output<typeof deleteLabelOutput>> {
-  const custom = await listCustomLabels([mailbox.mailboxId]);
+  const custom = await listCustomLabels(mailbox);
   const label = custom.find((l) => l.key === key);
   if (!label) {
     return {
@@ -195,24 +246,32 @@ export async function deleteLabel(
       }`,
     };
   }
-  const deleted = await deleteCustomLabel({
-    mailboxIds: [mailbox.mailboxId],
-    id: label.id,
-  });
+  const deleted = await deleteCustomLabel(mailbox, label.id);
   if ("error" in deleted) return deleted;
   return { deleted: true, mailboxId: mailbox.mailboxId, key };
 }
 
 export async function clearLabel(
+  userId: string,
   mailbox: AgentMailbox,
   id: string,
 ): Promise<Output<typeof clearLabelOutput>> {
-  const target = mailbox.scope(id);
-  await clearUserLabel({
-    mailboxId: target.mailboxId,
-    messageId: target.messageId,
-  });
-  return { success: true, mailboxId: target.mailboxId, id };
+  const cleared = await setMessageLabel(scopeOf(userId, mailbox), id, null);
+  return {
+    success: true,
+    mailboxId: "error" in cleared ? mailbox.mailboxId : cleared.mailboxId,
+    id,
+  };
+}
+
+function scopeOf(userId: string, mailbox: AgentMailbox): LabelScope {
+  return { userId, mailboxes: mailbox.mailboxes, isAggregate: mailbox.isAggregate };
+}
+
+function unknownLabel(label: string, keys: Set<string>): { error: string } {
+  return {
+    error: `Unknown label key "${label}". These are all of them: ${[...keys].join(", ")}`,
+  };
 }
 
 export async function labelMessage(args: {
@@ -222,19 +281,22 @@ export async function labelMessage(args: {
   label: string;
   action: "add" | "remove";
   validate?: boolean;
-}): Promise<void> {
+  at?: Date;
+}): Promise<{ error: string } | { mailboxId: string; messageId: string; label: string | null }> {
   if (args.action === "remove") {
     await clearUserLabel({ mailboxId: args.mailboxId, messageId: args.messageId });
-    return;
+    return { mailboxId: args.mailboxId, messageId: args.messageId, label: null };
   }
-  const keys = args.validate === false ? null : await mailboxLabelKeys([args.mailboxId]);
-  if (keys && !keys.has(args.label)) {
-    throw new Error(`There is no label "${args.label}" in that mailbox`);
+  if (args.validate !== false) {
+    const keys = await mailboxLabelKeys([args.mailboxId]);
+    if (!keys.has(args.label)) return unknownLabel(args.label, keys);
   }
   await setUserLabel({
     userId: args.userId,
     mailboxId: args.mailboxId,
     messageId: args.messageId,
     label: args.label,
+    at: args.at,
   });
+  return { mailboxId: args.mailboxId, messageId: args.messageId, label: args.label };
 }

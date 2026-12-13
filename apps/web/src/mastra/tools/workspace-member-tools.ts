@@ -2,6 +2,7 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as member from "@/ops/member";
 
 import { getWorkspaceCtx } from "../runtime-context";
@@ -44,7 +45,9 @@ const findMemberEventsTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = await requireMember(ctx, memberId);
       if ("error" in r) return r;
-      return member.findMemberEvents(ctx, r.member, { timeMin, timeMax, max });
+      return shapes.toMemberEvents(
+        await member.findMemberEvents(ctx, r.member, { timeMin, timeMax, max }),
+      );
     }),
 });
 
@@ -58,7 +61,7 @@ const findMemberFilesTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = await requireMember(ctx, memberId);
       if ("error" in r) return r;
-      return member.findMemberFiles(ctx, r.member, { query, limit });
+      return shapes.toMemberFiles(await member.findMemberFiles(ctx, r.member, { query, limit }));
     }),
 });
 

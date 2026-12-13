@@ -1,8 +1,5 @@
 import "server-only";
-import { z } from "zod";
-
 import { listWorkspaceInvites, revokeWorkspaceInvite } from "@/invites";
-import { themeSourceSchema, workspaceRoleSchema } from "@/server/schema";
 import { generatePalette } from "@/theme/generate";
 import type { ThemeTint } from "@/theme/tokens";
 import {
@@ -12,55 +9,16 @@ import {
   workspaceThemes,
 } from "@/workspace/admin";
 
-import { orFailure, type Output } from "./output";
+import { type Output } from "./output";
+import {
+  createWorkspaceThemeOutput,
+  listInvitesOutput,
+  listThemesOutput,
+  removeMemberOutput,
+  revokeInviteOutput,
+  setWorkspaceThemeOutput,
+} from "./schema";
 import { auditedBy, type WorkspaceCtx, type WorkspaceMember } from "./scope";
-
-export const listInvitesOutput = orFailure(
-  z.object({
-    count: z.number(),
-    invites: z.array(
-      z.object({
-        inviteId: z.string(),
-        email: z.string(),
-        role: workspaceRoleSchema,
-        expiresAt: z.string(),
-        createdAt: z.string(),
-      }),
-    ),
-  }),
-);
-
-export const removeMemberOutput = orFailure(
-  z.object({
-    removed: z.literal(true),
-    memberId: z.string(),
-    email: z.string(),
-    note: z.string(),
-  }),
-);
-
-export const revokeInviteOutput = orFailure(
-  z.object({ revoked: z.literal(true), inviteId: z.string() }),
-);
-
-const themeSummary = z.object({ themeId: z.string(), name: z.string(), source: themeSourceSchema });
-
-export const listThemesOutput = orFailure(
-  z.object({ selectedThemeId: z.string(), themes: z.array(themeSummary) }),
-);
-
-export const setWorkspaceThemeOutput = orFailure(
-  z.object({ updated: z.literal(true), themeId: z.string(), name: z.string() }),
-);
-
-export const createWorkspaceThemeOutput = orFailure(
-  z.object({
-    created: z.literal(true),
-    themeId: z.string(),
-    name: z.string(),
-    selected: z.boolean(),
-  }),
-);
 
 function actor(ctx: WorkspaceCtx) {
   return { workspaceId: ctx.workspaceId, actorRole: ctx.workspaceRole };

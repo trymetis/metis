@@ -83,6 +83,7 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [auth.md](auth
 ### The server
 
 - **MCP exposes every operation the workspace agent has, plus MCP-only tools**; parity and the two switch-dependent tools are in [ai-agents.md](ai-agents.md). `src/mastra/mcp/tools/*` hold only ids, descriptions and MCP gating; every body is a call into `src/ops/`.
+- **A write tool returns what it wrote**: the event, contact, file or folder it created, changed, moved or renamed, the message id an archive, restore or send produced (with `addedBcc`), the draft id, and the ids a delete removed ([ai-agents.md](ai-agents.md)). Star and mark-read keep their confirmation.
 - **Instance tools follow the dashboard's role matrix** ([dashboard.md](dashboard.md)). A manifest entry's `instance` requirement (`read` or `operate`) decides who gets it: `buildMcpServer` registers it only when `mcpToolAllowed` passes for the client user's instance role (`instanceRoleOf`, read on each request), and each tool checks again before running.
   - The stats, Users (`getInstanceUsers`, accounts only), System and audit tools and `listSignupInvites` are `read`; `runSystemCheck`, `createSignupInvite` and `revokeSignupInvite` are `operate`.
   - `getInstanceUsers` and `listSignupInvites` take the dashboard tables' filter schemas and call the same listing functions ([dashboard.md](dashboard.md)).

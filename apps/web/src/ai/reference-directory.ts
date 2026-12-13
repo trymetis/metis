@@ -2,20 +2,14 @@ import "server-only";
 import type { WorkspaceUserSession } from "@/auth/session";
 import {
   accountNameIn,
-  adapterForCalendar,
   isCalendarVisible,
-  listCalendarsAcross,
-  listEventsAcross,
   type ResolvedCalendar,
   resolvedCalendarName,
 } from "@/calendar/aggregate";
 import { workspaceCalendarAccounts } from "@/calendar/session";
 import type { MailProvider } from "@/connections/types";
 import {
-  getContactIn,
   isBookVisible,
-  listBooksAcross,
-  listContactsAcross,
   type ResolvedAddressBook,
   resolvedAddressBookName,
 } from "@/contacts/aggregate";
@@ -23,12 +17,14 @@ import { workspaceAddressBookAccounts } from "@/contacts/session";
 import { driveSurfaceFor, type ResolvedDrive } from "@/drive/aggregate";
 import { DRIVE_PROVIDER_LABELS, driveName } from "@/drive/name";
 import { workspaceDrives } from "@/drive/session";
-import type { MailAdapter } from "@/mail/adapter";
 import { adapterForMailbox, type ResolvedMailbox } from "@/mail/aggregate";
-import { getCachedSubjects } from "@/mail/cache";
 import { type CustomLabel, LABEL_OPTIONS, resolveLabelName } from "@/mail/label-meta";
-import { listMailboxLabels } from "@/mail/labels";
 import { mailSessionFor } from "@/mail/session";
+import { getEvent, listCalendars, listEvents } from "@/ops/calendar";
+import { getContact, listAddressBooks, searchContacts } from "@/ops/contacts";
+import { getFile, searchFiles } from "@/ops/drive";
+import { customLabelsIn } from "@/ops/labels";
+import { cachedSubjects, getMessage, type MailHandle, searchMessages } from "@/ops/mail";
 import { MAIL_FOLDERS } from "@/types/mail";
 import { listWorkspaceMembers } from "@/workspace";
 import { aiEnabled } from "@/workspace/policy";
@@ -50,7 +46,7 @@ export interface ReferenceMailbox {
   mailboxId: string;
   email: string;
   provider: MailProvider;
-  adapter: () => Promise<MailAdapter>;
+  handle: () => Promise<MailHandle>;
 }
 
 export interface ReferenceScope {
@@ -67,7 +63,11 @@ function referenceMailbox(mailbox: ResolvedMailbox): ReferenceMailbox {
     mailboxId: mailbox.mailboxId,
     email: mailbox.mailboxEmail,
     provider: mailbox.provider,
-    adapter: () => adapterForMailbox(mailbox),
+    handle: async () => ({
+      mailboxId: mailbox.mailboxId,
+      email: mailbox.mailboxEmail,
+      adapter: await adapterForMailbox(mailbox),
+    }),
   };
 }
 
@@ -127,7 +127,7 @@ function calendarAccountOf(scope: ReferenceScope, accountId: string) {
 async function customLabels(scope: ReferenceScope): Promise<CustomLabel[]> {
   const ids = scope.mailboxes.map((m) => m.mailboxId);
   if (ids.length === 0) return [];
-  return listMailboxLabels(ids);
+  return customLabelsIn(ids);
 }
 
 function labelCandidates(custom: CustomLabel[]) {
@@ -141,12 +141,12 @@ function labelCandidates(custom: CustomLabel[]) {
   return out;
 }
 
-function eventWindow(): { timeMin: string; timeMax: string } {
+function eventWindow(): { from: string; to: string } {
   const now = Date.now();
   const day = 86_400_000;
   return {
-    timeMin: new Date(now - SUGGEST_EVENT_WINDOW_BACK_DAYS * day).toISOString(),
-    timeMax: new Date(now + SUGGEST_EVENT_WINDOW_FORWARD_DAYS * day).toISOString(),
+    from: new Date(now - SUGGEST_EVENT_WINDOW_BACK_DAYS * day).toISOString(),
+    to: new Date(now + SUGGEST_EVENT_WINDOW_FORWARD_DAYS * day).toISOString(),
   };
 }
 
@@ -172,16 +172,15 @@ async function suggestCalendars(
   limit: number,
 ): Promise<ResolvedReference[]> {
   if (scope.calendars.length === 0) return [];
-  const { calendars } = await listCalendarsAcross(scope.calendars);
+  const { calendars } = await listCalendars(scope.calendars);
   return calendars
-    .filter((c) => c.visible)
     .filter((c) => matches(query, c.name, c.accountEmail))
     .slice(0, limit)
     .map((c) => ({
       type: "calendar" as const,
-      id: packReferenceId(c.accountId, c.id),
+      id: packReferenceId(c.calendarAccountId, c.calendarId),
       label: c.name,
-      detail: accountNameIn(scope.calendars, c.accountId, c.accountEmail),
+      detail: accountNameIn(scope.calendars, c.calendarAccountId, c.accountEmail),
     }));
 }
 
@@ -226,14 +225,13 @@ async function suggestEmails(
   const groups = await Promise.all(
     scope.mailboxes.map(async (mailbox) => {
       try {
-        const adapter = await mailbox.adapter();
-        const { emails } = await adapter.search(query);
+        const { emails } = await searchMessages([await mailbox.handle()], query);
         return emails.slice(0, perMailbox).map((email) => ({
           type: "email" as const,
           id: packReferenceId(mailbox.mailboxId, email.id),
           label: email.subject || "(no subject)",
-          detail: `${email.fromName || email.from} · ${mailbox.email}`,
-          date: email.date,
+          detail: `${email.fromName || email.from || ""} · ${mailbox.email}`,
+          date: email.date ?? "",
         }));
       } catch {
         return [];
@@ -256,29 +254,23 @@ async function suggestEvents(
   if (query.length < MIN_REMOTE_QUERY || scope.calendars.length === 0) {
     return [];
   }
-  const { events } = await listEventsAcross(scope.calendars, {
+  const { events } = await listEvents(scope.calendars, {
     ...eventWindow(),
     query,
-    max: limit * 2,
+    limit: limit * 2,
   });
 
   return events
     .filter((e) => matches(query, e.title, e.location))
     .slice(0, limit)
-    .flatMap((e) => {
-      const accountId = e.accountId;
-      if (!accountId) return [];
-      return [
-        {
-          type: "event" as const,
-          id: packReferenceId(accountId, e.calendarId, e.id),
-          label: e.title || "(untitled event)",
-          detail: `${e.start} · ${
-            e.calendarName ?? accountNameIn(scope.calendars, e.accountId, e.accountEmail ?? "")
-          }`.trim(),
-        },
-      ];
-    });
+    .map((e) => ({
+      type: "event" as const,
+      id: packReferenceId(e.accountId, e.calendarId, e.id),
+      label: e.title || "(untitled event)",
+      detail: `${e.start} · ${
+        e.calendarName ?? accountNameIn(scope.calendars, e.accountId, e.accountEmail ?? "")
+      }`.trim(),
+    }));
 }
 
 async function suggestLabels(
@@ -317,9 +309,8 @@ async function suggestFiles(
 
   const groups = await Promise.all(
     scope.drives.map((drive) =>
-      driveSurfaceFor(drive)
-        .search(query)
-        .then((listing) => listing.entries)
+      searchFiles(driveSurfaceFor(drive), { query })
+        .then((listing) => listing.files)
         .catch(() => []),
     ),
   );
@@ -345,16 +336,15 @@ async function suggestAddressBooks(
   limit: number,
 ): Promise<ResolvedReference[]> {
   if (scope.addressBooks.length === 0) return [];
-  const { books } = await listBooksAcross(scope.addressBooks);
+  const { books } = await listAddressBooks(scope.addressBooks);
   return books
-    .filter((b) => b.visible)
     .filter((b) => matches(query, b.name, b.accountEmail))
     .slice(0, limit)
     .map((b) => {
-      const account = scope.addressBooks.find((a) => a.accountId === b.accountId);
+      const account = scope.addressBooks.find((a) => a.accountId === b.addressBookId);
       return {
         type: "addressbook" as const,
-        id: packReferenceId(b.accountId, b.id),
+        id: packReferenceId(b.addressBookId, b.bookId),
         label: b.name,
         detail: account ? resolvedAddressBookName(account, scope.addressBooks) : b.accountEmail,
       };
@@ -367,19 +357,13 @@ async function suggestContactRefs(
   limit: number,
 ): Promise<ResolvedReference[]> {
   if (query.length < MIN_REMOTE_QUERY || scope.addressBooks.length === 0) return [];
-  const { contacts } = await listContactsAcross(scope.addressBooks, { query, max: limit });
-  return contacts.flatMap((c) =>
-    c.accountId
-      ? [
-          {
-            type: "contact" as const,
-            id: packReferenceId(c.accountId, c.bookId, c.id),
-            label: c.name.display || c.emails[0]?.value || "Contact",
-            detail: c.emails[0]?.value ?? c.bookName,
-          },
-        ]
-      : [],
-  );
+  const { contacts } = await searchContacts(scope.addressBooks, { query, limit });
+  return contacts.map((c) => ({
+    type: "contact" as const,
+    id: packReferenceId(c.addressBookId, c.bookId, c.id),
+    label: c.name.display || c.emails[0]?.value || "Contact",
+    detail: c.emails[0]?.value ?? c.bookName,
+  }));
 }
 
 export async function suggestReferences(
@@ -554,7 +538,7 @@ function resolveCalendarRef(scope: ReferenceScope, ref: AgentReference): Calenda
 async function hydrateEmails(entries: EmailRefEntry[]): Promise<void> {
   if (entries.length === 0) return;
 
-  const cached = await getCachedSubjects(
+  const cached = await cachedSubjects(
     entries.map((e) => ({
       mailboxId: e.mailbox.mailboxId,
       providerMessageId: e.messageId,
@@ -575,8 +559,9 @@ async function hydrateEmails(entries: EmailRefEntry[]): Promise<void> {
   await Promise.all(
     misses.slice(0, MAX_HYDRATIONS).map(async (entry) => {
       try {
-        const adapter = await entry.mailbox.adapter();
-        const message = await adapter.getMessage(entry.messageId);
+        const message = await getMessage(await entry.mailbox.handle(), entry.messageId, {
+          lookupAttachments: false,
+        });
         entry.detail.label = message.subject || "(no subject)";
         entry.detail.detail = `${message.fromName || message.from || ""} · ${
           entry.mailbox.email
@@ -590,9 +575,9 @@ async function hydrateEmails(entries: EmailRefEntry[]): Promise<void> {
 
 async function hydrateCalendars(scope: ReferenceScope, entries: CalendarRefEntry[]): Promise<void> {
   if (entries.length === 0) return;
-  const { calendars } = await listCalendarsAcross(scope.calendars);
+  const { calendars } = await listCalendars(scope.calendars);
   for (const entry of entries) {
-    const found = calendars.find((c) => c.id === entry.calendarId && c.visible);
+    const found = calendars.find((c) => c.calendarId === entry.calendarId);
     if (found) entry.detail.label = found.name;
   }
 }
@@ -601,8 +586,7 @@ async function hydrateEvents(scope: ReferenceScope, entries: EventRefEntry[]): P
   await Promise.all(
     entries.slice(0, MAX_HYDRATIONS).map(async (entry) => {
       try {
-        const adapter = await adapterForCalendar(entry.account);
-        const event = await adapter.getEvent(entry.calendarId, entry.eventId);
+        const event = await getEvent(entry.account, entry.calendarId, entry.eventId);
         entry.detail.label = event.title || "(untitled event)";
         entry.detail.detail = `${event.start} · ${
           event.calendarName ?? resolvedCalendarName(entry.account, scope.calendars)
@@ -752,7 +736,7 @@ export async function resolveReferences(
         const [addressBookId, bookId, contactId] = parts;
         try {
           const contact = opts.hydrate
-            ? await getContactIn([account], { accountId: addressBookId, bookId, contactId })
+            ? await getContact([account], { accountId: addressBookId, bookId, contactId })
             : null;
           resolved.push({
             type: "contact",
@@ -781,7 +765,7 @@ export async function resolveReferences(
         }
         const [driveId, fileId] = parts;
         try {
-          const entry = await driveSurfaceFor(drive).getEntry(fileId);
+          const entry = await getFile(driveSurfaceFor(drive), fileId);
           resolved.push({
             type: "file",
             id: ref.id,
@@ -798,12 +782,13 @@ export async function resolveReferences(
 
   if (opts.hydrate && bookDetails.length > 0) {
     const accountIds = new Set(bookDetails.map((d) => d.toolArgs.addressBookId));
-    const { books } = await listBooksAcross(
+    const { books } = await listAddressBooks(
       scope.addressBooks.filter((a) => accountIds.has(a.accountId)),
     );
     for (const detail of bookDetails) {
       const found = books.find(
-        (b) => b.accountId === detail.toolArgs.addressBookId && b.id === detail.toolArgs.bookId,
+        (b) =>
+          b.addressBookId === detail.toolArgs.addressBookId && b.bookId === detail.toolArgs.bookId,
       );
       if (found) detail.label = found.name;
     }

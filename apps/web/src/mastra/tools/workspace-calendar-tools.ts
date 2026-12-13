@@ -2,6 +2,7 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as calendar from "@/ops/calendar";
 
 import { getWorkspaceCtx } from "../runtime-context";
@@ -43,13 +44,15 @@ const listEventsTool = createTool({
       if (accounts.length === 0) {
         return { error: "No calendar account matches that id" };
       }
-      return calendar.listEvents(accounts, {
-        timeMin,
-        timeMax,
-        calendarIds,
-        query,
-        max,
-      });
+      return shapes.toEventList(
+        await calendar.listEvents(accounts, {
+          from: timeMin,
+          to: timeMax,
+          calendarIds,
+          query,
+          limit: max ?? shapes.EVENT_LIMIT,
+        }),
+      );
     }),
 });
 
@@ -63,7 +66,7 @@ const getEventTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireCalendarAccount(ctx.calendars, calendarAccountId);
       if ("error" in r) return r;
-      return calendar.getEvent(r.account, calendarId, eventId);
+      return shapes.toEventDetail(await calendar.getEvent(r.account, calendarId, eventId));
     }),
 });
 
@@ -80,7 +83,7 @@ const createEventTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireCalendarAccount(ctx.calendars, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.createEvent(r.account, input);
+      return calendar.createEvent(r.account, shapes.toEventDraft(input));
     }),
 });
 
@@ -98,7 +101,12 @@ const updateEventTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireCalendarAccount(ctx.calendars, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.updateEvent(r.account, input.calendarId, input.eventId, input);
+      return calendar.updateEvent(
+        r.account,
+        input.calendarId,
+        input.eventId,
+        shapes.toEventPatch(input),
+      );
     }),
 });
 
@@ -132,7 +140,11 @@ const respondToEventTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireCalendarAccount(ctx.calendars, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.respondToEvent(r.account, input.calendarId, input.eventId, input.response);
+      return shapes.toResponded(
+        { accountId: r.account.accountId, calendarId: input.calendarId, eventId: input.eventId },
+        input.response,
+        await calendar.respondToEvent(r.account, input.calendarId, input.eventId, input.response),
+      );
     }),
 });
 

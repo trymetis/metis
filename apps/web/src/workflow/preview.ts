@@ -1,7 +1,7 @@
 import "server-only";
 import { recordAiUsage } from "@/ai/usage";
 import { type MailScope, policyForMailbox } from "@/mail/session";
-import { mailValue, readMail } from "@/ops/values";
+import { getMessage, listMessages, mailHandleOf } from "@/ops/mail";
 import { decideOne, decisionEnabled, decisionUsageProvider } from "@/services/decision";
 import { enforceRateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
@@ -59,20 +59,16 @@ export async function previewDecision(args: {
 
   const include = includeOf(args.node);
   const full = include.length === 0 || include.some((field) => FULL_FIELDS.has(field));
-  const handle = {
-    mailboxId: mailbox.mailboxId,
-    email: mailbox.mailboxEmail,
-    adapter: mail.adapter,
-  };
-  const listed = await mail.adapter.listMessages("inbox", undefined, args.limit);
-  const emails = (listed.emails ?? []).slice(0, args.limit);
+  const handle = mailHandleOf(mail);
+  const listed = await listMessages(handle, { folder: "inbox", limit: args.limit });
+  const emails = listed.emails.slice(0, args.limit);
   const wire = Object.fromEntries(
     questions.map((question) => [question.id, wireQuestion(question)]),
   );
 
   const items = await Promise.all(
     emails.map(async (email): Promise<DecisionPreviewItem> => {
-      const value = full ? await readMail(handle, email.id, email) : mailValue(handle, email);
+      const value = full ? await getMessage(handle, email.id, { summary: email }) : email;
       const outcome = await decideOne({
         state: decisionState(value, include),
         questions: wire,
@@ -97,8 +93,8 @@ export async function previewDecision(args: {
           );
       return {
         messageId: email.id,
-        from: email.fromName || email.from,
-        subject: email.subject,
+        from: email.fromName || email.from || "",
+        subject: email.subject ?? "",
         answers,
       };
     }),

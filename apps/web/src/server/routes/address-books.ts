@@ -4,9 +4,9 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { appActor, recordAuditEvent } from "@/audit";
 import { deleteAddressBook, getAddressBook, listAccountAddressBooks } from "@/connections";
-import { listProviderBooks } from "@/contacts/available";
 import { db } from "@/db";
 import { addressBook, addressBookWorkspace, connection } from "@/db/schema";
+import { listProviderBooks } from "@/ops/contacts";
 import { RATE_LIMITS } from "@/services/rate-limits";
 
 import { appSession } from "../middlewares/app-session";

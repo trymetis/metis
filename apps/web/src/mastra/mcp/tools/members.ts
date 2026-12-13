@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireMember, withToolErrors } from "@/mastra/toolkit/resolve";
 import { memberEventFields, memberFileFields, memberMailFields } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as member from "@/ops/member";
 
 import { mcpScopeFromCall } from "../context";
@@ -45,7 +46,9 @@ export const findMemberEvents = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = await requireMember(ctx, memberId);
       if ("error" in r) return r;
-      return member.findMemberEvents(ctx, r.member, { timeMin, timeMax, max });
+      return shapes.toMemberEvents(
+        await member.findMemberEvents(ctx, r.member, { timeMin, timeMax, max }),
+      );
     }),
 });
 
@@ -59,6 +62,6 @@ export const findMemberFiles = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = await requireMember(ctx, memberId);
       if ("error" in r) return r;
-      return member.findMemberFiles(ctx, r.member, { query, limit });
+      return shapes.toMemberFiles(await member.findMemberFiles(ctx, r.member, { query, limit }));
     }),
 });

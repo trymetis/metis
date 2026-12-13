@@ -1,6 +1,7 @@
 import "server-only";
 import { adapterForCalendar } from "@/calendar/aggregate";
-import { type EventValue, listEventValues } from "@/ops/values";
+import { listEvents } from "@/ops/calendar";
+import type { EventValue } from "@/ops/records";
 
 import { authorizeCalendar } from "../authorization";
 import {
@@ -30,10 +31,14 @@ function digest(event: EventValue): string {
     event.title,
     event.start,
     event.end,
-    event.location,
-    event.status,
-    event.description.slice(0, 200),
+    event.location ?? "",
+    event.status ?? "confirmed",
+    (event.description ?? "").slice(0, 200),
   ]);
+}
+
+function responseOf(attendee: { response?: string }): string {
+  return attendee.response ?? "needsAction";
 }
 
 function snapshotOf(event: EventValue): Snapshot {
@@ -41,7 +46,9 @@ function snapshotOf(event: EventValue): Snapshot {
     h: digest(event),
     s: event.start,
     e: event.end,
-    r: Object.fromEntries(event.attendees.map((a) => [a.email.toLowerCase(), a.response])),
+    r: Object.fromEntries(
+      (event.attendees ?? []).map((a) => [a.email.toLowerCase(), responseOf(a)]),
+    ),
   };
 }
 
@@ -108,12 +115,15 @@ export async function pollCalendar(ctx: FeedContext): Promise<FeedPoll> {
   const lastScan = cursor.baselined ? new Date(cursor.updatedAt) : ctx.now;
   const from = new Date(Math.min(lastScan.getTime(), ctx.now.getTime()) - LOOKBACK_MS);
   const to = new Date(ctx.now.getTime() + LOOKAHEAD_MS);
-  const events = await listEventValues(account, {
-    from,
-    to,
-    calendarId: calendarId || undefined,
+  const listed = await listEvents([account], {
+    from: from.toISOString(),
+    to: to.toISOString(),
+    calendarIds: calendarId ? [calendarId] : undefined,
     limit: SNAPSHOT_LIMIT,
   });
+  const [failed] = listed.errors;
+  if (failed) throw new Error(failed.error);
+  const events = listed.events.slice(0, SNAPSHOT_LIMIT);
   const previous = cursor.snapshot ?? {};
   const current: Record<string, string> = {};
   const found: FeedEvent[] = [];
@@ -140,7 +150,7 @@ export async function pollCalendar(ctx: FeedContext): Promise<FeedPoll> {
       kind === "trigger.calendar.invited" &&
       !before &&
       event.myResponse === "needsAction" &&
-      event.organizer.toLowerCase() !== self
+      (event.organizer?.email ?? "").toLowerCase() !== self
     ) {
       found.push({ key: `invited:${key}`, at: ctx.now, value: event });
     }
@@ -165,13 +175,14 @@ export async function pollCalendar(ctx: FeedContext): Promise<FeedPoll> {
       found.push({ key: `cancelled:${key}`, at: ctx.now, value: event });
     }
     if (kind === "trigger.calendar.rsvp" && before) {
-      for (const attendee of event.attendees) {
+      for (const attendee of event.attendees ?? []) {
+        const response = responseOf(attendee);
         const was = before.r[attendee.email.toLowerCase()];
-        if (was !== undefined && was !== attendee.response && attendee.response !== "needsAction") {
+        if (was !== undefined && was !== response && response !== "needsAction") {
           found.push({
-            key: `rsvp:${key}:${attendee.email.toLowerCase()}:${attendee.response}`,
+            key: `rsvp:${key}:${attendee.email.toLowerCase()}:${response}`,
             at: ctx.now,
-            value: { event, attendee, previous: was },
+            value: { event, attendee: { ...attendee, response }, previous: was },
           });
         }
       }
@@ -207,20 +218,12 @@ export async function pollCalendar(ctx: FeedContext): Promise<FeedPoll> {
           id: rest.join(":"),
           accountId,
           calendarId: eventCalendarId,
-          calendar: "",
           title: "",
-          description: "",
-          location: "",
           start: before.s,
           end: before.e,
           allDay: false,
           status: "cancelled",
-          organizer: "",
-          attendees: [],
-          myResponse: "",
-          meetingUrl: "",
-          recurring: false,
-        },
+        } satisfies EventValue,
       });
     }
   }

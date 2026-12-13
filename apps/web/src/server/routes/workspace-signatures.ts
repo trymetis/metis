@@ -3,15 +3,11 @@ import { ORPCError } from "@orpc/server";
 
 import { appActor } from "@/audit";
 import {
-  canEditWorkspaceSignatures,
-  deleteSignature,
-  getMailFooter,
-  listSignatures,
-  saveSignature,
-  setMailFooter,
-  WORKSPACE_SIGNATURES_ADMIN_ONLY,
-} from "@/mail/signatures";
-import type { WorkspaceRole } from "@/types/workspace";
+  deleteSignatureFor,
+  saveSignatureFor,
+  updateMailFooter,
+  workspaceSignatures,
+} from "@/ops/mail";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
@@ -25,36 +21,18 @@ import {
   workspaceScopeSchema,
 } from "../schema";
 
-function requireAdmin(workspaceRole: WorkspaceRole) {
-  if (!canEditWorkspaceSignatures({ workspaceRole })) {
-    throw new ORPCError("FORBIDDEN", { message: WORKSPACE_SIGNATURES_ADMIN_ONLY });
-  }
-}
-
 export const workspaceSignaturesRouter = {
   list: workspaceSession(workspaceScopeSchema)
     .output(listWorkspaceSignaturesOutputSchema)
-    .handler(async ({ context }) => {
-      const workspaceId = context.appUser.workspaceId;
-      const [signatures, footer] = await Promise.all([
-        listSignatures({ scope: "workspace", workspaceId }),
-        getMailFooter(workspaceId),
-      ]);
-      return {
-        signatures,
-        footer,
-        canEdit: canEditWorkspaceSignatures(context.appUser),
-      };
-    }),
+    .handler(async ({ context }) => workspaceSignatures(context.appUser)),
 
   save: workspaceSession(saveWorkspaceSignatureInputSchema)
     .output(saveSignatureOutputSchema)
     .handler(async ({ input, context }) => {
-      requireAdmin(context.appUser.workspaceRole);
-      const signature = await saveSignature(
-        { scope: "workspace", workspaceId: context.appUser.workspaceId },
-        input.signature,
-      );
+      const signature = await saveSignatureFor(context.appUser, "workspace", null, input.signature);
+      if (signature && "error" in signature) {
+        throw new ORPCError("FORBIDDEN", { message: signature.error });
+      }
       if (!signature) throw new ORPCError("NOT_FOUND", { message: "That signature is gone" });
       return { signature };
     }),
@@ -62,11 +40,8 @@ export const workspaceSignaturesRouter = {
   delete: workspaceSession(deleteWorkspaceSignatureInputSchema)
     .output(successSchema)
     .handler(async ({ input, context }) => {
-      requireAdmin(context.appUser.workspaceRole);
-      const deleted = await deleteSignature(
-        { scope: "workspace", workspaceId: context.appUser.workspaceId },
-        input.id,
-      );
+      const deleted = await deleteSignatureFor(context.appUser, "workspace", null, input.id);
+      if (typeof deleted === "object") throw new ORPCError("FORBIDDEN", { message: deleted.error });
       if (!deleted) throw new ORPCError("NOT_FOUND", { message: "That signature is gone" });
       return { success: true as const };
     }),
@@ -74,11 +49,12 @@ export const workspaceSignaturesRouter = {
   setFooter: workspaceSession(setMailFooterInputSchema)
     .output(mailFooterSchema)
     .handler(async ({ input, context }) => {
-      requireAdmin(context.appUser.workspaceRole);
-      return setMailFooter(
-        context.appUser.workspaceId,
+      const footer = await updateMailFooter(
+        context.appUser,
         { html: input.html, enabled: input.enabled },
         appActor(context.appUser, context.headers),
       );
+      if ("error" in footer) throw new ORPCError("FORBIDDEN", { message: footer.error });
+      return footer;
     }),
 };

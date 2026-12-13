@@ -2,8 +2,9 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
-import { requireMailbox, withToolErrors } from "@/mastra/toolkit/resolve";
+import { caught, requireMailbox, withToolErrors } from "@/mastra/toolkit/resolve";
 import { listEmailsFields, mailboxTarget, messageTarget } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as mail from "@/ops/mail";
 
 import { mcpScopeFromCall } from "../context";
@@ -38,7 +39,10 @@ export const aggregateInbox = createTool({
   execute: async ({ workspaceId, perMailbox }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
-      return mail.aggregateInbox(ctx.mailboxes, perMailbox);
+      return shapes.toAggregateInbox(
+        ctx.mailboxes,
+        await mail.aggregateInbox(ctx.mailboxes, perMailbox),
+      );
     }),
 });
 
@@ -52,7 +56,7 @@ export const listEmails = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.listMessages(r.mailbox, { folder, limit, pageToken });
+      return shapes.toMessageList(await mail.listMessages(r.mailbox, { folder, limit, pageToken }));
     }),
 });
 
@@ -66,7 +70,11 @@ export const getThread = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.getThread(r.mailbox, threadId);
+      const { mailbox } = r;
+      return caught(
+        async () => shapes.toThreadSummary(mailbox.email, await mail.getThread(mailbox, threadId)),
+        (error) => ({ threadId, error }),
+      );
     }),
 });
 
@@ -80,6 +88,14 @@ export const getEmail = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.getBody(r.mailbox, id);
+      const { mailbox } = r;
+      return caught(
+        async () =>
+          shapes.toEmailBody(
+            await mail.getMessage(mailbox, id, { lookupAttachments: false }),
+            shapes.BODY_LIMIT,
+          ),
+        (error) => ({ id, error }),
+      );
     }),
 });

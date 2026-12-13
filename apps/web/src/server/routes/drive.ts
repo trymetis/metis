@@ -2,8 +2,22 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 
 import { resolveDriveAccount } from "@/drive/aggregate";
-import { listDrivePins, pinDriveFolder, unpinDriveFolder } from "@/drive/pins";
-import { driveQuotas } from "@/drive/quota";
+import {
+  addPin,
+  beginUpload,
+  createFolder,
+  deleteFile,
+  getFile,
+  listFolder,
+  moveFile,
+  pinnedFolders,
+  quotasOf,
+  removePin,
+  renameFile,
+  searchFiles,
+} from "@/ops/drive";
+import type { FileValue } from "@/ops/records";
+import type { DriveSourceError, TaggedDriveEntry } from "@/types/drive";
 
 import { driveSession } from "../middlewares/drive-session";
 import {
@@ -25,6 +39,26 @@ import {
   successSchema,
 } from "../schema";
 
+function toEntry(file: FileValue): TaggedDriveEntry {
+  return {
+    id: file.id,
+    name: file.name,
+    kind: file.kind,
+    mimeType: file.mimeType,
+    size: file.size,
+    modifiedAt: file.modifiedAt,
+    parentId: file.parentId,
+    webUrl: file.webUrl,
+    native: file.native,
+    driveId: file.driveId,
+    driveSlug: file.driveSlug,
+  };
+}
+
+function driveErrors(errors: DriveSourceError[]): DriveSourceError[] | undefined {
+  return errors.length > 0 ? errors : undefined;
+}
+
 function fail(err: unknown): ORPCError<"BAD_GATEWAY", unknown> {
   return new ORPCError("BAD_GATEWAY", { cause: err });
 }
@@ -32,13 +66,21 @@ function fail(err: unknown): ORPCError<"BAD_GATEWAY", unknown> {
 export const driveRouter = {
   quotas: driveSession(driveScopeSchema)
     .output(driveQuotasOutputSchema)
-    .handler(async ({ context }) => driveQuotas(context.drive.drives)),
+    .handler(async ({ context }) => quotasOf(context.drive.drives)),
 
   list: driveSession(listDriveFolderInputSchema)
     .output(driveListingOutputSchema)
     .handler(async ({ input, context }) => {
       try {
-        return await context.drive.surface.listFolder(input.parentId ?? null, input.cursor);
+        const listed = await listFolder(context.drive.surface, {
+          folderId: input.parentId,
+          cursor: input.cursor,
+        });
+        return {
+          entries: listed.files.map(toEntry),
+          cursor: listed.cursor,
+          driveErrors: driveErrors(listed.errors),
+        };
       } catch (err) {
         throw fail(err);
       }
@@ -48,7 +90,15 @@ export const driveRouter = {
     .output(driveListingOutputSchema)
     .handler(async ({ input, context }) => {
       try {
-        return await context.drive.surface.search(input.query, input.cursor);
+        const found = await searchFiles(context.drive.surface, {
+          query: input.query,
+          cursor: input.cursor,
+        });
+        return {
+          entries: found.files.map(toEntry),
+          cursor: found.cursor,
+          driveErrors: driveErrors(found.errors),
+        };
       } catch (err) {
         throw fail(err);
       }
@@ -58,7 +108,7 @@ export const driveRouter = {
     .output(driveEntrySchema)
     .handler(async ({ input, context }) => {
       try {
-        return await context.drive.surface.getEntry(input.fileId);
+        return toEntry(await getFile(context.drive.surface, input.fileId));
       } catch (err) {
         throw fail(err);
       }
@@ -68,7 +118,12 @@ export const driveRouter = {
     .output(driveEntrySchema)
     .handler(async ({ input, context }) => {
       try {
-        return await context.drive.surface.createFolder(input.parentId ?? null, input.name);
+        return toEntry(
+          await createFolder(context.drive.surface, {
+            parentFolderId: input.parentId,
+            name: input.name,
+          }),
+        );
       } catch (err) {
         throw fail(err);
       }
@@ -78,7 +133,7 @@ export const driveRouter = {
     .output(successSchema)
     .handler(async ({ input, context }) => {
       try {
-        await context.drive.surface.rename(input.fileId, input.name);
+        await renameFile(context.drive.surface, input.fileId, input.name);
         return { success: true as const };
       } catch (err) {
         throw fail(err);
@@ -89,7 +144,7 @@ export const driveRouter = {
     .output(successSchema)
     .handler(async ({ input, context }) => {
       try {
-        await context.drive.surface.move(input.fileId, input.parentId);
+        await moveFile(context.drive.surface, input.fileId, input.parentId);
         return { success: true as const };
       } catch (err) {
         throw fail(err);
@@ -100,7 +155,7 @@ export const driveRouter = {
     .output(successSchema)
     .handler(async ({ input, context }) => {
       try {
-        await context.drive.surface.delete(input.fileId);
+        await deleteFile(context.drive.surface, input.fileId);
         return { success: true as const };
       } catch (err) {
         throw fail(err);
@@ -110,15 +165,14 @@ export const driveRouter = {
   pins: driveSession(driveScopeSchema)
     .output(listDrivePinsOutputSchema)
     .handler(async ({ context }) => ({
-      pins: await listDrivePins(context.appUser.userId, context.drive.drives),
+      pins: await pinnedFolders(context.appUser.userId, context.drive.drives),
     })),
 
   pin: driveSession(createDrivePinInputSchema)
     .output(successSchema)
     .handler(async ({ input, context }) => {
       const account = resolveDriveAccount(context.drive.drives, input.driveId);
-      await pinDriveFolder({
-        userId: context.appUser.userId,
+      await addPin(context.appUser.userId, {
         driveId: account.driveId,
         folderId: input.folderId,
         label: input.label,
@@ -129,10 +183,7 @@ export const driveRouter = {
   unpin: driveSession(deleteDrivePinInputSchema)
     .output(successSchema)
     .handler(async ({ input, context }) => {
-      await unpinDriveFolder({
-        userId: context.appUser.userId,
-        pinId: input.pinId,
-      });
+      await removePin(context.appUser.userId, input.pinId);
       return { success: true as const };
     }),
 
@@ -140,7 +191,7 @@ export const driveRouter = {
     .output(beginDriveUploadOutputSchema)
     .handler(async ({ input, context }) => {
       try {
-        return await context.drive.surface.createUploadSession(input.parentId ?? null, {
+        return await beginUpload(context.drive.surface, input.parentId ?? null, {
           name: input.name,
           size: input.size,
           mime: input.mime,

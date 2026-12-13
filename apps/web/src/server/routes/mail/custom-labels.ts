@@ -6,8 +6,7 @@ import {
   deleteCustomLabel,
   listCustomLabels,
   updateCustomLabel,
-} from "@/mail/custom-labels";
-import { mailboxIds } from "@/mail/session";
+} from "@/ops/labels";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   createCustomLabelInputSchema,
@@ -23,16 +22,13 @@ export const customLabelsRouter = {
   list: mailSession(mailboxScopeSchema)
     .output(listCustomLabelsOutputSchema)
     .handler(async ({ context }) => ({
-      labels: await listCustomLabels(mailboxIds(context.mail)),
+      labels: await listCustomLabels(context.mail),
     })),
 
   create: mailSession(createCustomLabelInputSchema)
     .output(customLabelSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-      const created = await createCustomLabel({
-        userId: mail.userId,
-        mailboxIds: mailboxIds(mail),
+      const created = await createCustomLabel(context.mail, {
         name: input.name,
         color: input.color,
       });
@@ -47,8 +43,7 @@ export const customLabelsRouter = {
   update: mailSession(updateCustomLabelInputSchema)
     .output(customLabelSchema)
     .handler(async ({ input, context }) => {
-      const updated = await updateCustomLabel({
-        mailboxIds: mailboxIds(context.mail),
+      const updated = await updateCustomLabel(context.mail, {
         id: input.id,
         name: input.name,
         color: input.color,
@@ -62,10 +57,7 @@ export const customLabelsRouter = {
   delete: mailSession(deleteCustomLabelInputSchema)
     .output(deleteCustomLabelOutputSchema)
     .handler(async ({ input, context }) => {
-      const deleted = await deleteCustomLabel({
-        mailboxIds: mailboxIds(context.mail),
-        id: input.id,
-      });
+      const deleted = await deleteCustomLabel(context.mail, input.id);
       if ("error" in deleted) {
         throw new ORPCError("NOT_FOUND", { message: deleted.error });
       }

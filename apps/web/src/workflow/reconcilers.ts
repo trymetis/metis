@@ -1,12 +1,8 @@
 import "server-only";
 import { isOneOf } from "@/lib/guards";
-import {
-  findFolderPath,
-  getEventValue,
-  listContactValues,
-  listEventValues,
-  listFileValues,
-} from "@/ops/values";
+import { getEvent, listEvents } from "@/ops/calendar";
+import { searchContacts } from "@/ops/contacts";
+import { findFolderPath, listAll, strictSurface } from "@/ops/drive";
 import { WRITABLE_ATTENDEE_RESPONSES } from "@/types/calendar";
 
 import {
@@ -65,13 +61,17 @@ const createdEvent: Reconciler = {
       throw new Error("The title and time of this event were not recorded");
     }
     const account = await calendarOf(ctx);
-    const events = await listEventValues(account, {
-      from: new Date(start - MINUTE),
-      to: new Date(end + MINUTE),
-      calendarId: field(ctx.expected, "calendarId") || undefined,
+    const calendarId = field(ctx.expected, "calendarId");
+    const listed = await listEvents([account], {
+      from: new Date(start - MINUTE).toISOString(),
+      to: new Date(end + MINUTE).toISOString(),
+      calendarIds: calendarId ? [calendarId] : undefined,
       limit: 100,
     });
-    return events
+    const [failed] = listed.errors;
+    if (failed) throw new Error(failed.error);
+    return listed.events
+      .slice(0, 100)
       .filter(
         (event) =>
           event.title === title &&
@@ -81,7 +81,7 @@ const createdEvent: Reconciler = {
       .map((event) => ({
         id: event.id,
         title: event.title,
-        subtitle: event.calendar || account.accountEmail,
+        subtitle: event.calendarName || account.accountEmail,
         at: event.start,
         value: event,
         receipt: {
@@ -102,7 +102,7 @@ const respondedEvent: Reconciler = {
       throw new Error("The event and response of this step were not recorded");
     }
     const account = await calendarOf(ctx);
-    const event = await getEventValue(account, field(ctx.expected, "calendarId"), eventId);
+    const event = await getEvent(account, field(ctx.expected, "calendarId"), eventId);
     if (event.myResponse !== response) return [];
     return [
       {
@@ -132,9 +132,10 @@ const uploadedFile: Reconciler = {
     });
     if (!access.ok) throw new Error(access.reason);
     const drive = access.value;
+    const surface = strictSurface(drive);
     const folder = field(ctx.expected, "folder");
-    const parentId = await findFolderPath(drive, folder);
-    const files = await listFileValues(drive, parentId, 500);
+    const parentId = await findFolderPath(surface, folder);
+    const files = await listAll(surface, parentId, 500);
     return files
       .filter((file) => {
         if (file.kind === "folder" || file.name !== name) return false;
@@ -147,7 +148,7 @@ const uploadedFile: Reconciler = {
       .map((file) => ({
         id: file.id,
         title: file.name,
-        subtitle: `${folder || "Top of the drive"} · ${file.size} bytes`,
+        subtitle: `${folder || "Top of the drive"} · ${file.size ?? 0} bytes`,
         at: file.modifiedAt ?? null,
         value: file,
         receipt: { operation: "upload", providerMessageId: file.id, resourceId: drive.driveId },
@@ -168,16 +169,22 @@ const createdContact: Reconciler = {
     if (!access.ok) throw new Error(access.reason);
     const account = access.value;
     const bookId = field(ctx.expected, "bookId") || undefined;
-    const found = await listContactValues(account, { bookId, query: email || name, limit: 50 });
-    return found
+    const { contacts, errors } = await searchContacts([account], {
+      bookIds: bookId ? [bookId] : undefined,
+      query: email || name,
+      limit: 50,
+    });
+    const [failure] = errors;
+    if (failure && contacts.length === 0) throw new Error(failure.error);
+    return contacts
       .filter(
         (contact) =>
-          (!name || contact.name === name) &&
-          (!email || contact.emails.some((e) => e.toLowerCase() === email)),
+          (!name || contact.name.display === name) &&
+          (!email || contact.emails.some((e) => e.value.toLowerCase() === email)),
       )
       .map((contact) => ({
         id: contact.id,
-        title: contact.name || contact.email,
+        title: contact.name.display || contact.email || "",
         subtitle: contact.email || account.accountEmail,
         at: null,
         value: contact,
@@ -186,7 +193,7 @@ const createdContact: Reconciler = {
           providerMessageId: contact.id,
           resourceId: account.accountId,
         },
-        detail: `confirmed in the address book as ${contact.name || contact.email}`,
+        detail: `confirmed in the address book as ${contact.name.display || contact.email || ""}`,
       }));
   },
 };

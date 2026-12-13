@@ -2,6 +2,7 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as drive from "@/ops/drive";
 
 import { getWorkspaceCtx } from "../runtime-context";
@@ -36,7 +37,10 @@ const listFolderTool = createTool({
     withToolErrors(async () => {
       const r = requireDrive(getWorkspaceCtx(requestContext), driveId);
       if ("error" in r) return r;
-      return drive.listFolder(r.drive, { folderId, cursor });
+      return shapes.toFolderListing(
+        await drive.listFolder(r.drive, { folderId, cursor }),
+        !folderId,
+      );
     }),
 });
 
@@ -51,10 +55,10 @@ const searchFilesTool = createTool({
   execute: async ({ query, cursor, driveId }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getWorkspaceCtx(requestContext);
-      if (!driveId) return drive.searchAcross(ctx.drives, query);
+      if (!driveId) return shapes.toDriveSearch(await drive.searchAcross(ctx.drives, query));
       const r = requireDrive(ctx, driveId);
       if ("error" in r) return r;
-      return drive.searchFiles(r.drive, { query, cursor });
+      return shapes.toFileSearch(await drive.searchFiles(r.drive, { query, cursor }));
     }),
 });
 
@@ -67,7 +71,7 @@ const getFileTool = createTool({
     withToolErrors(async () => {
       const r = requireDrive(getWorkspaceCtx(requestContext), driveId);
       if ("error" in r) return r;
-      return drive.getFile(r.drive, fileId);
+      return shapes.toFileDetail(await drive.getFile(r.drive, fileId));
     }),
 });
 
@@ -80,7 +84,7 @@ const getFileTextTool = createTool({
     withToolErrors(async () => {
       const r = requireDrive(getWorkspaceCtx(requestContext), driveId);
       if ("error" in r) return r;
-      return drive.getFileText(r.drive, fileId);
+      return drive.getFileText(r.drive, fileId).catch(shapes.fileTextFailure);
     }),
 });
 
@@ -107,7 +111,7 @@ const renameFileTool = createTool({
     withToolErrors(async () => {
       const r = requireDrive(getWorkspaceCtx(requestContext), driveId);
       if ("error" in r) return r;
-      return drive.renameFile(r.drive, { fileId, name });
+      return drive.renameFile(r.drive, fileId, name);
     }),
 });
 
@@ -121,7 +125,7 @@ const moveFileTool = createTool({
     withToolErrors(async () => {
       const r = requireDrive(getWorkspaceCtx(requestContext), driveId);
       if ("error" in r) return r;
-      return drive.moveFile(r.drive, { fileId, parentFolderId });
+      return drive.moveFile(r.drive, fileId, parentFolderId ?? null);
     }),
 });
 
@@ -135,7 +139,7 @@ const deleteFileTool = createTool({
     withToolErrors(async () => {
       const r = requireDrive(getWorkspaceCtx(requestContext), driveId);
       if ("error" in r) return r;
-      return drive.deleteFile(r.drive, fileId);
+      return drive.deletedFile(r.drive, fileId);
     }),
 });
 

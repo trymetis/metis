@@ -75,6 +75,7 @@ See also [AGENTS.md](../AGENTS.md), [cli.md](cli.md), [updater.md](updater.md), 
   - `preflight.Dockerfile` bundles everything else into `preflight.mjs`, including every migration, `@libsql/client`, `ws`, `ssh2` and `ssh2-sftp-client`.
   - `libsql` stays external because it loads its native binding from a target computed at runtime.
   - `cpu-features` stays external because ssh2 loads it, like its own `sshcrypto.node`, inside a `try/catch`; neither addon is built in these images, so ssh2 uses pure-JS crypto.
+  - `preflight.mjs` holds the workflow triggers (`src/workflow/hooks.ts` imports `app-events.ts`, which reaches the feeds) and the operations they call, but never Mastra: a path from them to `@mastra/core` pulls in `posthog-node`, whose `@opentelemetry/api` import fails this build.
 - **The preflight image installs `libsql` fresh, at the exact version `bun.lock` pins.**
   - The `modules` stage reads the version from the pruned lockfile and installs with `--production --ignore-scripts --linker hoisted`.
   - Only the musl binaries are kept (`rm -rf node_modules/@libsql/*-gnu*`), because the runtime is Alpine.

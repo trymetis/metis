@@ -1,6 +1,13 @@
 import "server-only";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
-import { mailValue, readMail } from "@/ops/values";
+import {
+  canListSince,
+  getMessage,
+  listMessages,
+  listMessagesSince,
+  type MailHandle,
+} from "@/ops/mail";
+import type { MailValue } from "@/ops/records";
 import { isMailFolder, type MailFolder } from "@/types/mail";
 
 import { authorizeMailbox } from "../authorization";
@@ -56,23 +63,20 @@ export async function pollMail(ctx: FeedContext): Promise<FeedPoll> {
     adapter: authorized.value.adapter,
   };
   const full = needsFullMessage(ctx);
-  const toValue = async (email: Parameters<typeof mailValue>[1]) => {
-    const summary = mailValue(handle, email);
-    const value = full ? await readMail(handle, email.id, email) : summary;
-    return { ...value, hydrate: { kind: "mail", mailboxId, id: email.id } };
+  const toValue = async (summary: MailValue) => {
+    const value = full ? await getMessage(handle, summary.id, { summary }) : summary;
+    return { ...value, hydrate: { kind: "mail", mailboxId, id: summary.id } };
   };
 
   const byId = async (id: string) => {
-    const value = full
-      ? await readMail(handle, id)
-      : mailValue(handle, { ...(await handle.adapter.getMessage(id)), id });
+    const value = await getMessage(handle, id, { lookupAttachments: full });
     return { ...value, hydrate: { kind: "mail", mailboxId, id } };
   };
   const delta = await pollByChanges(ctx, cursor, handle, folder, byId);
   if (delta === "unsupported") {
     if (folder === "starred") return pollStarred(ctx, cursor, handle, toValue);
     if (
-      handle.adapter.listSince &&
+      canListSince(handle) &&
       isPushFolder(folder) &&
       gatewayLive(await gatewayEndpointOf(ctx.trigger.id), mailboxId)
     ) {
@@ -95,12 +99,6 @@ export async function pollMail(ctx: FeedContext): Promise<FeedPoll> {
   }
   return delta.poll;
 }
-
-type MailHandle = {
-  mailboxId: string;
-  email: string;
-  adapter: Parameters<typeof mailValue>[0]["adapter"];
-};
 
 type DeltaResult =
   | "unsupported"
@@ -193,9 +191,9 @@ async function pollPushed(
   handle: MailHandle,
   folder: MailFolder,
   byId: (id: string) => Promise<unknown>,
-  toValue: (email: Parameters<typeof mailValue>[1]) => Promise<unknown>,
+  toValue: (summary: MailValue) => Promise<unknown>,
 ): Promise<FeedPoll> {
-  const { mailboxId, adapter } = handle;
+  const { mailboxId } = handle;
   const seen = new Set(cursor.seen ?? []);
   const committed: string[] = [];
   const events: FeedEvent[] = [];
@@ -217,7 +215,7 @@ async function pollPushed(
     }
   }
 
-  if (cursor.missedSince && adapter.listSince) {
+  if (cursor.missedSince && canListSince(handle)) {
     const since = new Date(new Date(cursor.missedSince).getTime() - CATCH_UP_MARGIN_MS);
     let token = cursor.catchUpToken;
     let pages = 0;
@@ -226,10 +224,10 @@ async function pollPushed(
         if (ctx.signal?.aborted) throw new Error("The tick ran out of budget");
         // oxlint-disable-next-line eslint/no-await-in-loop -- each page needs the previous page's token
         const listed = await withAbort(
-          adapter.listSince(folder, since, token, SCAN_PAGE_SIZE),
+          listMessagesSince(handle, { folder, since, pageToken: token, limit: SCAN_PAGE_SIZE }),
           ctx.signal,
         );
-        for (const email of listed.emails ?? []) {
+        for (const email of listed.emails) {
           if (!email.id || seen.has(email.id)) continue;
           const at = email.date ? new Date(email.date) : ctx.now;
           events.push({
@@ -274,7 +272,7 @@ async function scanListing(
   cursor: FeedCursor,
   handle: MailHandle,
   folder: MailFolder,
-  toValue: (email: Parameters<typeof mailValue>[1]) => Promise<unknown>,
+  toValue: (summary: MailValue) => Promise<unknown>,
 ): Promise<FeedPoll> {
   const { mailboxId } = handle;
   const scope = cursor.scope;
@@ -294,7 +292,7 @@ async function scanListing(
       if (ctx.signal?.aborted) throw new Error("The tick ran out of budget");
       // oxlint-disable-next-line eslint/no-await-in-loop -- each page needs the previous page's token
       const listed = await withAbort(
-        handle.adapter.listMessages(folder, progress.token, SCAN_PAGE_SIZE),
+        listMessages(handle, { folder, pageToken: progress.token, limit: SCAN_PAGE_SIZE }),
         ctx.signal,
       );
       let unseen = 0;
@@ -306,7 +304,7 @@ async function scanListing(
           key: `mail:${mailboxId}:${email.id}`,
           at: Number.isNaN(at.getTime()) ? ctx.now : at,
           // oxlint-disable-next-line eslint/no-await-in-loop -- a full message loads one at a time, bounded by the page size
-          value: baselining ? mailValue(handle, email) : await toValue(email),
+          value: baselining ? email : await toValue(email),
         });
         seen.add(email.id);
         committed.push(email.id);
@@ -351,11 +349,11 @@ async function scanListing(
 async function pollStarred(
   ctx: FeedContext,
   cursor: FeedCursor,
-  handle: { mailboxId: string; email: string; adapter: Parameters<typeof mailValue>[0]["adapter"] },
-  toValue: (email: Parameters<typeof mailValue>[1]) => Promise<unknown>,
+  handle: MailHandle,
+  toValue: (summary: MailValue) => Promise<unknown>,
 ): Promise<FeedPoll> {
   const listed = await withAbort(
-    handle.adapter.listMessages("starred", undefined, SNAPSHOT_LIMIT),
+    listMessages(handle, { folder: "starred", limit: SNAPSHOT_LIMIT }),
     ctx.signal,
   );
   const current = (listed.emails ?? []).filter((email) => email.id);

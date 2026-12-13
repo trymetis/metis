@@ -5,6 +5,7 @@ import type { DraftPayload, MailSignatureKind } from "@/types/mail";
 
 import { authorizeMailboxAccess, resolvePrincipal } from "../authorization";
 import { executeRun } from "../executor";
+import { POLICY_ENGINE } from "../run/policy";
 import { listDefinitions } from "../store";
 
 export interface SendPolicyInput {
@@ -68,6 +69,7 @@ export async function collectSendPolicyBccs(opts: SendPolicyInput): Promise<stri
       });
       if (!access.ok) return null;
       return executeRun({
+        engine: POLICY_ENGINE,
         runId: null,
         mode: "policy",
         definition: loaded.definition,

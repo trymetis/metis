@@ -1,10 +1,5 @@
 import "server-only";
-import {
-  addReadLater,
-  listReadLater,
-  listReadLaterEmails,
-  removeReadLater,
-} from "@/mail/read-later";
+import { readLaterEmails, readLaterIds, saveForLater, unsaveForLater } from "@/ops/inbox";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   listReadLaterEmailsOutputSchema,
@@ -19,26 +14,26 @@ export const readLaterRouter = {
   list: mailSession(mailboxScopeSchema)
     .output(listReadLaterOutputSchema)
     .handler(async ({ context }) => ({
-      messageIds: await listReadLater(context.mail),
+      messageIds: await readLaterIds(context.mail),
     })),
 
   listEmails: mailSession(mailboxScopeSchema)
     .output(listReadLaterEmailsOutputSchema)
     .handler(async ({ context }) => ({
-      emails: await listReadLaterEmails(context.mail),
+      emails: await readLaterEmails(context.mail),
     })),
 
   add: mailSession(readLaterAddInputSchema)
     .output(readLaterMutationOutputSchema)
     .handler(async ({ input, context }) => {
-      await addReadLater(context.mail, input.messageId);
+      await saveForLater(context.mail, input.messageId);
       return { success: true as const, messageId: input.messageId };
     }),
 
   remove: mailSession(readLaterRemoveInputSchema)
     .output(readLaterMutationOutputSchema)
     .handler(async ({ input, context }) => {
-      await removeReadLater(context.mail, input.messageId);
+      await unsaveForLater(context.mail, input.messageId);
       return { success: true as const, messageId: input.messageId };
     }),
 };

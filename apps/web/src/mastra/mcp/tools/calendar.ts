@@ -10,6 +10,7 @@ import {
   respondEventFields,
   updateEventFields,
 } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as calendar from "@/ops/calendar";
 
 import { mcpScopeFromCall } from "../context";
@@ -44,13 +45,15 @@ export const listEvents = createTool({
       if (accounts.length === 0) {
         return { error: "No calendar account matches that id" };
       }
-      return calendar.listEvents(accounts, {
-        timeMin,
-        timeMax,
-        calendarIds,
-        query,
-        max,
-      });
+      return shapes.toEventList(
+        await calendar.listEvents(accounts, {
+          from: timeMin,
+          to: timeMax,
+          calendarIds,
+          query,
+          limit: max ?? shapes.EVENT_LIMIT,
+        }),
+      );
     }),
 });
 
@@ -64,7 +67,7 @@ export const getEvent = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireCalendarAccount(ctx.calendars, calendarAccountId);
       if ("error" in r) return r;
-      return calendar.getEvent(r.account, calendarId, eventId);
+      return shapes.toEventDetail(await calendar.getEvent(r.account, calendarId, eventId));
     }),
 });
 
@@ -78,7 +81,7 @@ export const createEvent = createTool({
       const ctx = await mcpScopeFromCall(requestContext, input.workspaceId);
       const r = requireCalendarAccount(ctx.calendars, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.createEvent(r.account, input);
+      return calendar.createEvent(r.account, shapes.toEventDraft(input));
     }),
 });
 
@@ -92,7 +95,12 @@ export const updateEvent = createTool({
       const ctx = await mcpScopeFromCall(requestContext, input.workspaceId);
       const r = requireCalendarAccount(ctx.calendars, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.updateEvent(r.account, input.calendarId, input.eventId, input);
+      return calendar.updateEvent(
+        r.account,
+        input.calendarId,
+        input.eventId,
+        shapes.toEventPatch(input),
+      );
     }),
 });
 
@@ -119,6 +127,10 @@ export const respondToEvent = createTool({
       const ctx = await mcpScopeFromCall(requestContext, input.workspaceId);
       const r = requireCalendarAccount(ctx.calendars, input.calendarAccountId);
       if ("error" in r) return r;
-      return calendar.respondToEvent(r.account, input.calendarId, input.eventId, input.response);
+      return shapes.toResponded(
+        { accountId: r.account.accountId, calendarId: input.calendarId, eventId: input.eventId },
+        input.response,
+        await calendar.respondToEvent(r.account, input.calendarId, input.eventId, input.response),
+      );
     }),
 });

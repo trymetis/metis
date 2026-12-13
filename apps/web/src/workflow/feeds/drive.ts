@@ -1,6 +1,6 @@
 import "server-only";
 import { adapterForDrive } from "@/drive/aggregate";
-import { findFolderPath, listFileValues } from "@/ops/values";
+import { findFolderPath, listAll, strictSurface } from "@/ops/drive";
 
 import { authorizeDrive } from "../authorization";
 import {
@@ -23,9 +23,10 @@ export async function pollDrive(ctx: FeedContext): Promise<FeedPoll> {
   const authorized = await authorizeDrive({ principal: ctx.principal, driveId });
   if (!authorized.ok) return { events: [], baseline: false, cursor, error: authorized.reason };
   const drive = authorized.value;
+  const surface = strictSurface(drive);
 
   const folderId =
-    cursor.resource !== undefined ? cursor.resource : await findFolderPath(drive, folder);
+    cursor.resource !== undefined ? cursor.resource : await findFolderPath(surface, folder);
   const adapter = await adapterForDrive(drive);
   let signal = adapter.changes
     ? await withAbort(
@@ -55,7 +56,7 @@ export async function pollDrive(ctx: FeedContext): Promise<FeedPoll> {
       },
     };
   }
-  const files = await listFileValues(drive, folderId, SNAPSHOT_LIMIT);
+  const files = await listAll(surface, folderId, SNAPSHOT_LIMIT);
   const previous = cursor.snapshot ?? {};
   const current: Record<string, string> = {};
   const events: FeedEvent[] = [];
@@ -64,7 +65,7 @@ export async function pollDrive(ctx: FeedContext): Promise<FeedPoll> {
 
   for (const file of files) {
     if (file.kind === "folder") continue;
-    const stamp = `${file.modifiedAt ?? ""}|${file.size}`;
+    const stamp = `${file.modifiedAt ?? ""}|${file.size ?? 0}`;
     current[file.id] = stamp;
     if (baselining) continue;
     const before = previous[file.id];

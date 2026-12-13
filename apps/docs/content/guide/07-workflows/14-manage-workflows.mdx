@@ -96,6 +96,8 @@ If a save changed nothing in the steps or settings, you see "Nothing changed in 
 
 Revisions are for reading only. You cannot go back to an older revision from this panel. To undo a change, edit the workflow and save it again.
 
+Older revisions show the new field names that the upgrade put in, not the names that were saved. The upgrade added no revision of its own. See [Fields renamed by the upgrade](#fields-renamed-by-the-upgrade).
+
 ## Turn a workflow off or on
 
 There are two ways to turn a workflow off or on.
@@ -127,6 +129,49 @@ When you turn it back on:
 ### Workflows turned off by the upgrade
 
 When your server moved to the new workflow engine, it converted existing workflows to the new steps. A workflow it could not convert was turned off. Click an empty part of its canvas: the Inspector shows "Turned off:" and the reason, for example that the workflow could not be moved to the new workflow engine. Rebuild the workflow with the new steps, then turn it on and save.
+
+A later upgrade renamed some fields of mail, events, files and contacts. It changed your expressions to the new names for you. A workflow it could not change was turned off too. See the next section.
+
+### Fields renamed by the upgrade
+
+The upgrade that renamed fields rewrote the expressions in every saved workflow, so you see the new forms in the editor:
+
+| Before                        | After                                                     |
+| ----------------------------- | --------------------------------------------------------- |
+| Mail `mailbox`                | `mailboxEmail`                                            |
+| Attachment `name`             | `filename`                                                |
+| Event `calendar`              | `calendarName`                                            |
+| Event `organizer`             | `organizer.email`                                         |
+| File and folder `url`         | `webUrl`                                                  |
+| Contact `name`                | `name.display`                                            |
+| Contact `emails` and `phones` | `emails.map(v0, v0.value)` and `phones.map(v0, v0.value)` |
+
+For example, `item.mailbox` became `item.mailboxEmail`. `.map(v0, v0.value)` gives the list of addresses or numbers, now that each entry also has a label. See [Fields of each kind of item](/guide/workflows/expressions#fields-of-each-kind-of-item) for every field.
+
+It changed:
+
+- Every expression and every `{{ }}` value in step settings.
+- The cases of **Switch**.
+- The values in **Set fields**, in the **Inputs** of **Call workflow** and in the rows of **Return**.
+- The **Per** setting of **Rate limit**.
+- The **Send these fields** list of **Ask**.
+- Every older revision, in place (see [See what each save changed](#see-what-each-save-changed)).
+- The data of past runs: step inputs and outputs, run inputs and outputs, trigger events and pinned samples.
+
+A workflow that was on, and that had an expression the upgrade could not change, was turned off. Built-in workflows were not turned off. For a workflow that was turned off:
+
+- Click an empty part of its canvas. The Inspector shows the reason, for example "Turned off: Turned off by the upgrade that renamed mail, event, file and contact fields: update the expressions in Label, then turn it on again." The message names each step by its title, or by its step name when it has no title. When the **Per** setting could not be changed, it names "the Per setting of Rate limit".
+- Its runs that were waiting to start, or waiting at a step, were cancelled. Their waiting steps show as skipped, with "Cancelled while waiting".
+
+To turn it on again:
+
+1. Open the workflow and fix the expressions in the steps the message names. The editor marks them as problems.
+2. Click **Save**.
+3. Turn the workflow on. See [Turn a workflow off or on](#turn-a-workflow-off-or-on).
+
+If you turn it on from the list while it still has problems, you see "Fix this workflow before turning it on:" followed by the problem.
+
+A workflow that was already off stays off, and the upgrade adds no reason of its own. Expressions the upgrade could not change stay as they were, and the editor shows them as problems when you open it.
 
 ## Delete a workflow
 

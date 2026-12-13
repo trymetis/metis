@@ -5,9 +5,10 @@ import { z } from "zod";
 import * as labels from "@/ops/labels";
 import * as mail from "@/ops/mail";
 import { analyzePhishing } from "@/ops/phishing";
+import * as summaries from "@/ops/summaries";
 
 import { actorHeaders, getWorkspaceCtx } from "../runtime-context";
-import { requireMailbox, withToolErrors } from "../toolkit/resolve";
+import { caught, requireMailbox, withToolErrors } from "../toolkit/resolve";
 import {
   attachmentTarget,
   createLabelFields,
@@ -22,6 +23,7 @@ import {
   signatureField,
   summarizeThreadFields,
 } from "../toolkit/schema";
+import * as shapes from "../toolkit/shapes";
 
 const listMailboxesTool = createTool({
   id: "listMailboxes",
@@ -52,7 +54,10 @@ const aggregateInboxTool = createTool({
   execute: async ({ perMailbox }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getWorkspaceCtx(requestContext);
-      return mail.aggregateInbox(ctx.mailboxes, perMailbox);
+      return shapes.toAggregateInbox(
+        ctx.mailboxes,
+        await mail.aggregateInbox(ctx.mailboxes, perMailbox),
+      );
     }),
 });
 
@@ -67,10 +72,11 @@ const searchMailTool = createTool({
   execute: async ({ query, mailboxId }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = getWorkspaceCtx(requestContext);
-      if (!mailboxId) return mail.searchAcross(ctx.mailboxes, query);
+      if (!mailboxId)
+        return shapes.toSearchResults(await mail.searchMessages(ctx.mailboxes, query));
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.searchAcross([r.mailbox], query);
+      return shapes.toSearchResults(await mail.searchMessages([r.mailbox], query));
     }),
 });
 
@@ -84,7 +90,7 @@ const listEmailsTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.listMessages(r.mailbox, { folder, limit, pageToken });
+      return shapes.toMessageList(await mail.listMessages(r.mailbox, { folder, limit, pageToken }));
     }),
 });
 
@@ -98,7 +104,15 @@ const getEmailTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.getBody(r.mailbox, id);
+      const { mailbox } = r;
+      return caught(
+        async () =>
+          shapes.toEmailBody(
+            await mail.getMessage(mailbox, id, { lookupAttachments: false }),
+            shapes.BODY_LIMIT,
+          ),
+        (error) => ({ id, error }),
+      );
     }),
 });
 
@@ -112,7 +126,11 @@ const getThreadTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.getThread(r.mailbox, threadId);
+      const { mailbox } = r;
+      return caught(
+        async () => shapes.toThreadSummary(mailbox.email, await mail.getThread(mailbox, threadId)),
+        (error) => ({ threadId, error }),
+      );
     }),
 });
 
@@ -129,7 +147,7 @@ const markReadTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.markRead(r.mailbox, ids, read);
+      return shapes.toMarkedRead(r.mailbox.mailboxId, await mail.markRead(r.mailbox, ids, read));
     }),
 });
 
@@ -142,7 +160,7 @@ const starEmailTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.star(r.mailbox, id, starred);
+      return shapes.toStarred(r.mailbox.mailboxId, await mail.star(r.mailbox, id, starred));
     }),
 });
 
@@ -207,11 +225,13 @@ const sendEmailTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.send(
-        ctx,
-        r.mailbox,
-        { to, cc, bcc, subject, bodyHtml },
-        { signature: signature ?? true },
+      return shapes.toSent(
+        await mail.send(
+          r.mailbox,
+          mail.senderOf(ctx, r.mailbox),
+          { to, cc, bcc, subject, bodyHtml },
+          { signature: shapes.signatureKind(signature) },
+        ),
       );
     }),
   requireApproval: true,
@@ -228,10 +248,10 @@ const createDraftTool = createTool({
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
       return mail.createDraft(
-        ctx,
         r.mailbox,
+        mail.senderOf(ctx, r.mailbox),
         { to, cc, bcc, subject, bodyHtml },
-        { signature: signature ?? true },
+        { signature: shapes.signatureKind(signature) },
       );
     }),
 });
@@ -299,7 +319,7 @@ const clearLabelTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return labels.clearLabel(r.mailbox, id);
+      return labels.clearLabel(ctx.userId, r.mailbox, id);
     }),
 });
 
@@ -332,7 +352,11 @@ const listAttachmentsTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.listAttachments(r.mailbox, id);
+      return shapes.toAttachmentList(
+        r.mailbox.mailboxId,
+        id,
+        await mail.listAttachments(r.mailbox, id),
+      );
     }),
 });
 
@@ -460,7 +484,7 @@ const summarizeThreadTool = createTool({
       const ctx = getWorkspaceCtx(requestContext);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.summarizeThread(ctx, r.mailbox, { id, threadId });
+      return summaries.summarizeThread(ctx, r.mailbox, { id, threadId });
     }),
 });
 

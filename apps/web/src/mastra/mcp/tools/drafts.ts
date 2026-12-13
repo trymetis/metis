@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireMailbox, withToolErrors } from "@/mastra/toolkit/resolve";
 import { draftFields, draftTarget, mailboxTarget, signatureField } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as mail from "@/ops/mail";
 
 import { mcpScopeFromCall } from "../context";
@@ -23,10 +24,10 @@ export const createDraft = createTool({
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
       return mail.createDraft(
-        ctx,
         r.mailbox,
+        mail.senderOf(ctx, r.mailbox),
         { to, cc, bcc, subject, bodyHtml },
-        { signature: signature ?? true },
+        { signature: shapes.signatureKind(signature) },
       );
     }),
 });

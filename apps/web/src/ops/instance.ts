@@ -29,51 +29,35 @@ import {
 import { runSystemCheck } from "@/dashboard/system-checks";
 import { listInstanceUsers } from "@/dashboard/users";
 import {
-  auditEventSchema,
-  dashboardAuditOutputSchema,
-  dashboardAutomationOutputSchema,
-  dashboardConnectionsOutputSchema,
-  dashboardMcpOutputSchema,
-  dashboardOverviewOutputSchema,
-  dashboardAccountsOutputSchema,
-  dashboardPreflightOutputSchema,
-  dashboardStatsOutputSchema,
-  dashboardSystemCacheOutputSchema,
-  dashboardSystemCheckOutputSchema,
-  dashboardSystemDatabaseOutputSchema,
-  dashboardSystemInstanceOutputSchema,
-  dashboardSystemLlmOutputSchema,
-  dashboardSystemMailOutputSchema,
-  dashboardSystemOverviewOutputSchema,
-  dashboardSystemPhishingOutputSchema,
-  dashboardSystemProviderOutputSchema,
-  dashboardSystemRunnerOutputSchema,
   type DashboardSystemCheckInput,
-  dashboardUsageOutputSchema,
   type DashboardUsageRange,
   type DashboardUsersInput,
-  dashboardUsersOutputSchema,
-  dashboardWorkspacesOutputSchema,
 } from "@/server/schema";
 
 import type { Output } from "./output";
-
-export const instanceStatsOutput = dashboardStatsOutputSchema;
-export const instanceUsageOutput = dashboardUsageOutputSchema;
-export const instanceOverviewOutput = dashboardOverviewOutputSchema;
-export const instanceConnectionsOutput = dashboardConnectionsOutputSchema;
-export const instancePeopleOutput = dashboardAccountsOutputSchema;
-export const instanceUsersOutput = dashboardUsersOutputSchema;
-export const instanceWorkspacesOutput = dashboardWorkspacesOutputSchema;
-export const instanceAutomationOutput = dashboardAutomationOutputSchema;
-export const instanceMcpClientsOutput = dashboardMcpOutputSchema;
-export const instanceAuditLogOutput = dashboardAuditOutputSchema.extend({
-  events: z.array(
-    auditEventSchema.omit({ ip: true, userAgent: true }).extend({ sentence: z.string() }),
-  ),
-});
-export const systemCheckOutput = dashboardSystemCheckOutputSchema;
-export const preflightWarningsOutput = dashboardPreflightOutputSchema;
+import {
+  instanceAuditLogOutput,
+  instanceAutomationOutput,
+  instanceConnectionsOutput,
+  instanceMcpClientsOutput,
+  instanceOverviewOutput,
+  instancePeopleOutput,
+  instanceStatsOutput,
+  instanceUsageOutput,
+  instanceUsersOutput,
+  instanceWorkspacesOutput,
+  preflightWarningsOutput,
+  systemCacheOutput,
+  systemCheckOutput,
+  systemDatabaseOutput,
+  systemInstanceOutput,
+  systemLlmOutput,
+  systemMailOutput,
+  systemOverviewOutput,
+  systemPhishingOutput,
+  systemProviderOutput,
+  systemRunnerOutput,
+} from "./schema";
 
 export const instanceStats = (): Promise<Output<typeof instanceStatsOutput>> => dashboardStats();
 export const instanceUsage = (
@@ -128,16 +112,6 @@ function withoutSecretHints(value: unknown): unknown {
 function view<T extends z.ZodType>(schema: T, value: unknown): Output<T> {
   return schema.parse(withoutSecretHints(value));
 }
-
-export const systemOverviewOutput = dashboardSystemOverviewOutputSchema;
-export const systemInstanceOutput = dashboardSystemInstanceOutputSchema;
-export const systemLlmOutput = dashboardSystemLlmOutputSchema;
-export const systemPhishingOutput = dashboardSystemPhishingOutputSchema;
-export const systemMailOutput = dashboardSystemMailOutputSchema;
-export const systemCacheOutput = dashboardSystemCacheOutputSchema;
-export const systemRunnerOutput = dashboardSystemRunnerOutputSchema;
-export const systemDatabaseOutput = dashboardSystemDatabaseOutputSchema;
-export const systemProviderOutput = dashboardSystemProviderOutputSchema;
 
 export const systemOverviewView = async () => view(systemOverviewOutput, await systemOverview());
 export const systemInstanceView = async () => view(systemInstanceOutput, await systemInstance());

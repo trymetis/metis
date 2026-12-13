@@ -371,7 +371,7 @@ export function workspaceCtxReferenceScope(
       mailboxId: m.mailboxId,
       email: m.email,
       provider: m.provider,
-      adapter: async () => m.adapter,
+      handle: async () => ({ mailboxId: m.mailboxId, email: m.email, adapter: m.adapter }),
     })),
     calendars: ctx.calendars,
     drives: ctx.drives,

@@ -45,7 +45,7 @@ This line lets you tell apart the same address connected twice, for example as G
 
 Good to know:
 
-- **Label** offers the built-in labels and the custom labels of every mailbox in the workspace. If the label does not exist in the message's mailbox, the step fails with "There is no label "X" in that mailbox", where X is the label. A message has one label at a time, so **Remove** takes off the message's label, whichever label it is, not only the one you picked.
+- **Label** offers the built-in labels and the custom labels of every mailbox in the workspace. If the label does not exist in the message's mailbox, the step fails with "Unknown label key "X". These are all of them:" and a list of the labels that mailbox has, where X is the label you picked. The list names each label by its key, not by the name the app shows, for example `work` or `action_required`. Keys of custom labels start with `custom:`. A message has one label at a time, so **Remove** takes off the message's label, whichever label it is, not only the one you picked.
 - **Attachments** on **Create a draft** and **Send mail** takes a list of file contents, for example from **Download a file**.
 - **Mute the thread** mutes the conversation for the person the workflow runs as.
 - **Add signature** "Adds the default signature of the person the workflow runs as." **Create a draft** and **Send mail** use their default for new messages. **Reply** and **Forward** use their default for replies and forwards. In the signature, `{{name}}` becomes that person's account name. See [Signatures and the mail footer](/guide/mail/signatures).
@@ -71,6 +71,12 @@ The cards of **List events**, **Get an event**, **Create an event**, **Find free
 
 **Find free time** passes on whether it found a slot (`found`), the first slot (`first`) and every slot (`slots`).
 
+What the other steps pass on:
+
+- **Update an event** passes on the event as the provider returns it after the change, with its calendar name (`calendarName`).
+- **Respond to an invitation** passes on the event as the provider returns it after your answer, with its calendar name. If the provider returns no event, it passes on the event it was given, with `myResponse` set to your answer.
+- **Delete an event** passes on the event it was given, with `status` set to `cancelled`.
+
 ## Drive
 
 | Step                                              | Description on screen                                                                       | Settings                                                                                                                      |
@@ -88,6 +94,17 @@ The cards of **List events**, **Get an event**, **Create an event**, **Find free
 | **Rename a file**                                 | "Gives a file a new name."                                                                  | **File**, **New name**                                                                                                        |
 | **Copy a file** (sends or creates)                | "Copies a file into a folder, of this drive or another. A copy is never repeated."          | **File**, **To drive**, **To folder**, **Name** ("Leave empty to keep the name.")                                             |
 | **Delete a file**                                 | "Deletes a file or folder."                                                                 | **File**                                                                                                                      |
+
+Good to know:
+
+- **Read a file** reads the start of a text file of any size. It fails with a message such as one of these when it cannot:
+  - "That is a folder, not a file"
+  - "That file is not plain text"
+  - "The provider refused the download", followed by the provider's error code in parentheses, for example "The provider refused the download (403)"
+  - A reason the drive gives, such as "Google does not offer this document in a downloadable format", "Google did not offer a download link for this file", "OneDrive did not offer a download link for this file" or "Folders cannot be downloaded"
+- **Move a file** and **Rename a file** pass on the file after the change, with its new name and folder (`parentId`). On some drives, such as S3 storage, WebDAV, FTP and SFTP, the file's `id` changes too. Use the `id` the step passes on, not the old one.
+- **Delete a file** passes on the file as it was before it was deleted.
+- **Create a folder** passes on the folder, with `id`, `driveId`, `name` and `webUrl`.
 
 On a drive with a [folder restriction](/guide/drive/folder-restrictions), **Search files** fails with the reason the drive gave if it cannot check that every result is in a folder the workspace can see. It never passes on a partial list. The run is retried like any other failure (see [Automatic retries](/guide/workflows/run-and-check-history#automatic-retries)). If the step's **When this step fails** setting is **Route the item to an Error output** or **Pass the item on unchanged**, that setting applies instead, and the run is not retried.
 
@@ -146,6 +163,7 @@ To fix it:
 **List contacts**, **Search contacts**, **Get a contact** and **Create a contact** need an address book. **Update a contact** and **Delete a contact** take only a **Contact**. The step's card shows the address book's name, or "Pick an address book" when none is picked yet, or "An address book you can't see". **Search contacts** also shows what it searches for, and **Create a contact** shows the name.
 
 - **Create a contact** needs a name, an email or an organization. Otherwise the run fails with "A contact needs a name, an email or an organization". With **Book id** empty, it saves to the main address book the workspace shows. If the workspace shows none it can write to, the run fails with "This address book shows no writable book in this workspace".
+- **Create a contact** passes on the new contact. In the run history, its row shows "saved" and the contact's name, or its email when it has no name, for example "saved Ada Lovelace".
 - **Update a contact** changes only the fields you fill in. A filled-in **Email** becomes the contact's main email address, and the other addresses are kept. A filled-in **Phone** goes first, and the other numbers are kept.
 - If the address book is removed from the workspace, the run is blocked with "That address book is no longer attached to this workspace".
 

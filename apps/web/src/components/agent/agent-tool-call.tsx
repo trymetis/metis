@@ -253,7 +253,7 @@ export function toolCopy(part: AnyToolPart, mailboxEmails: MailboxEmailMap): Too
     case "deleteEmails": {
       const ids = asArray(input?.ids);
       const requested = ids.length || 1;
-      const deleted = asNumber(output?.deleted);
+      const deleted = Array.isArray(output?.ids) ? output.ids.length : undefined;
       const from = mailboxEmail ? ` from ${mailboxEmail}` : "";
       return {
         icon: Trash2,
@@ -273,10 +273,10 @@ export function toolCopy(part: AnyToolPart, mailboxEmails: MailboxEmailMap): Too
           ? `Approve sending "${subject}" to ${recipients(input?.to)}${from}`
           : `Approve sending email to ${recipients(input?.to)}${from}`,
         success:
-          output?.sent === true
+          output && Array.isArray(output.addedBcc)
             ? subject
-              ? `Sent "${subject}" to ${recipients(output?.to ?? input?.to)}`
-              : `Sent email to ${recipients(output?.to ?? input?.to)}`
+              ? `Sent "${subject}" to ${recipients(input?.to)}`
+              : `Sent email to ${recipients(input?.to)}`
             : "Send finished",
       };
     }

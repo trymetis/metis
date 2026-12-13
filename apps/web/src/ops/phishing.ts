@@ -1,19 +1,54 @@
 import "server-only";
-import { z } from "zod";
-
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import { cacheAnalysis, getCachedAnalysis } from "@/mail/cache";
-import { policyForMailbox } from "@/mail/session";
-import { analysisResultSchema } from "@/server/schema";
+import { type MailScope, policyForMailbox, scopeMessage } from "@/mail/session";
 import { getPhishingDetection, phishingDetectionEnabled } from "@/services/phishing-detection";
+import { enforceRateLimit, RateLimitedError } from "@/services/rate-limit";
+import { RATE_LIMITS } from "@/services/rate-limits";
+import type { AnalysisResult } from "@/types/analysis";
 
+import { getRaw, mailHandleOf } from "./mail";
 import type { Output } from "./output";
+import { analyzePhishingOutput } from "./schema";
 import type { AgentMailbox } from "./scope";
 
-export const analyzePhishingOutput = z.union([
-  analysisResultSchema.extend({ id: z.string(), risk_score: z.number(), cached: z.boolean() }),
-  z.object({ id: z.string(), error: z.string() }),
-]);
+export type PhishingRefusalKind = "disabled" | "off" | "empty";
+
+export class PhishingRefusal extends Error {
+  constructor(message: string, kind: PhishingRefusalKind) {
+    super(message);
+    this.kind = kind;
+  }
+
+  readonly kind: PhishingRefusalKind;
+}
+
+export async function analyzeMessage(args: {
+  mail: Pick<MailScope, "adapter" | "mailboxes" | "isAggregate">;
+  userId: string;
+  id: string;
+  headers?: Headers;
+}): Promise<{ analysis: AnalysisResult; cached: boolean }> {
+  if (!phishingDetectionEnabled()) {
+    throw new PhishingRefusal("Phishing detection is disabled", "disabled");
+  }
+  const scoped = scopeMessage(args.mail, args.id);
+  if (!policyForMailbox(args.mail, scoped.mailboxId).phishingDetection) {
+    throw new PhishingRefusal("Phishing detection is turned off for this mailbox", "off");
+  }
+  const cached = await getCachedAnalysis(scoped);
+  if (cached) return { analysis: cached, cached: true };
+  await enforceRateLimit(args.userId, RATE_LIMITS.phishingAnalyze);
+  const raw = await getRaw(mailHandleOf(args.mail), args.id);
+  if (raw.length === 0) throw new PhishingRefusal("No content to analyze", "empty");
+  const analysis = await getPhishingDetection().analyze({
+    userId: args.userId,
+    rawMimeBase64: raw.toString("base64"),
+    headers: args.headers,
+  });
+  await cacheAnalysis(scoped, analysis);
+  return { analysis, cached: false };
+}
 
 export async function analyzePhishing(args: {
   mailbox: AgentMailbox;
@@ -21,37 +56,14 @@ export async function analyzePhishing(args: {
   id: string;
   headers?: Headers;
 }): Promise<Output<typeof analyzePhishingOutput>> {
-  const { mailbox, userId, id, headers } = args;
-  if (!phishingDetectionEnabled()) {
-    return { id, error: "Phishing detection is disabled" };
-  }
+  const { id } = args;
   try {
-    const scoped = mailbox.scope(id);
-    if (!policyForMailbox(mailbox, scoped.mailboxId).phishingDetection) {
-      return { id, error: "Phishing detection is turned off for this mailbox" };
-    }
-    const cached = await getCachedAnalysis(scoped);
-    if (cached) {
-      return {
-        id,
-        classification: cached.classification,
-        risk_score: cached.risk_score,
-        confidence: cached.confidence,
-        action: cached.action,
-        reasons: cached.reasons,
-        cached: true,
-      };
-    }
-
-    const raw = await mailbox.adapter.getRaw(id);
-    if (raw.length === 0) return { id, error: "No content to analyze" };
-
-    const analysis = await getPhishingDetection().analyze({
-      userId,
-      rawMimeBase64: raw.toString("base64"),
-      headers,
+    const { analysis, cached } = await analyzeMessage({
+      mail: args.mailbox,
+      userId: args.userId,
+      id,
+      headers: args.headers,
     });
-    await cacheAnalysis(scoped, analysis);
     return {
       id,
       classification: analysis.classification,
@@ -59,9 +71,12 @@ export async function analyzePhishing(args: {
       confidence: analysis.confidence,
       action: analysis.action,
       reasons: analysis.reasons,
-      cached: false,
+      cached,
     };
   } catch (err) {
+    if (err instanceof PhishingRefusal || err instanceof RateLimitedError) {
+      return { id, error: err.message };
+    }
     console.error("[agent-tool]", err);
     return { id, error: sanitizeError(err) };
   }

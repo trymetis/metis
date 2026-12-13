@@ -3,6 +3,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { requireMailbox, withToolErrors } from "@/mastra/toolkit/resolve";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as mail from "@/ops/mail";
 
 import { mcpScopeFromCall } from "../context";
@@ -19,9 +20,10 @@ export const searchMail = createTool({
   execute: async ({ workspaceId, query, mailboxId }, { requestContext }) =>
     withToolErrors(async () => {
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
-      if (!mailboxId) return mail.searchAcross(ctx.mailboxes, query);
+      if (!mailboxId)
+        return shapes.toSearchResults(await mail.searchMessages(ctx.mailboxes, query));
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.searchAcross([r.mailbox], query);
+      return shapes.toSearchResults(await mail.searchMessages([r.mailbox], query));
     }),
 });

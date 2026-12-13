@@ -1,17 +1,7 @@
 import "server-only";
-import { z } from "zod";
-
 import { resolvedCalendarName } from "@/calendar/aggregate";
 import { resolvedAddressBookName } from "@/contacts/aggregate";
 import { driveName } from "@/drive/name";
-import {
-  cancelWorkflowRunOutputSchema,
-  previewDecisionOutputSchema,
-  resumeWorkflowRunOutputSchema,
-  workflowRunDetailSchema,
-  workflowRunSchema,
-  workflowSchema,
-} from "@/server/schema";
 import type { WorkspaceRole } from "@/types/workspace";
 import {
   cancelWorkspaceRun,
@@ -30,83 +20,23 @@ import {
 import { previewDecision as previewAsk } from "@/workflow/preview";
 import type { GraphNode } from "@/workflow/schema";
 import { allSteps, CATEGORY_LABELS, nodeOutputs } from "@/workflow/steps";
-import { STEP_CATEGORIES } from "@/workflow/steps/types";
 import { typeLabel } from "@/workflow/values";
 
-import { orFailure, type Output } from "./output";
+import { type Output } from "./output";
+import {
+  applyWorkflowsOutput,
+  cancelWorkflowRunOutput,
+  deleteWorkflowOutput,
+  getWorkflowRunOutput,
+  listWorkflowRunsOutput,
+  listWorkflowStepsOutput,
+  listWorkflowsOutput,
+  previewDecisionOutput,
+  resumeWorkflowRunOutput,
+  toggleWorkflowOutput,
+  workflowWriteOutput,
+} from "./schema";
 import { type AgentMailbox, auditedBy, mailScopeFor, type WorkspaceCtx } from "./scope";
-
-export const listWorkflowsOutput = z.object({
-  workflows: z.array(workflowSchema),
-  mailboxes: z.array(z.object({ mailboxId: z.string(), email: z.string() })),
-  calendars: z.array(z.object({ calendarAccountId: z.string(), email: z.string() })),
-  drives: z.array(z.object({ driveId: z.string(), email: z.string() })),
-});
-
-export const listWorkflowStepsOutput = z.object({
-  categories: z.record(z.enum(STEP_CATEGORIES), z.string()),
-  steps: z.array(
-    z.object({
-      step: z.string(),
-      label: z.string(),
-      category: z.enum(STEP_CATEGORIES),
-      description: z.string(),
-      effect: z.enum(["read", "write", "dispatch"]),
-      trigger: z.string().optional(),
-      passesOn: z.string().optional(),
-      merge: z.enum(["append", "join", "aggregate", "collect"]).optional(),
-      outputs: z.union([z.string(), z.array(z.string())]),
-      params: z.record(
-        z.string(),
-        z.object({
-          label: z.string(),
-          kind: z.string(),
-          type: z.string(),
-          required: z.literal(true).optional(),
-          literalOnly: z.literal(true).optional(),
-          options: z.array(z.string()).optional(),
-          default: z.unknown().optional(),
-          help: z.string().optional(),
-        }),
-      ),
-    }),
-  ),
-});
-
-export const listWorkflowRunsOutput = z.object({ runs: z.array(workflowRunSchema) });
-
-export const getWorkflowRunOutput = orFailure(z.object({ run: workflowRunDetailSchema }));
-
-export const cancelWorkflowRunOutput = orFailure(
-  z.intersection(z.object({ runId: z.string() }), cancelWorkflowRunOutputSchema),
-);
-
-export const resumeWorkflowRunOutput = orFailure(
-  z.intersection(z.object({ runId: z.string() }), resumeWorkflowRunOutputSchema),
-);
-
-export const workflowWriteOutput = orFailure(z.object({ workflow: workflowSchema }));
-
-export const toggleWorkflowOutput = orFailure(
-  z.object({ success: z.literal(true), workflowId: z.string(), enabled: z.boolean() }),
-);
-
-export const deleteWorkflowOutput = orFailure(
-  z.object({ success: z.literal(true), workflowId: z.string() }),
-);
-
-export const applyWorkflowsOutput = orFailure(
-  z.object({ queued: z.literal(true), runId: z.string(), note: z.string() }),
-);
-
-export const previewDecisionOutput = orFailure(
-  z.object({
-    mailboxId: z.string(),
-    count: z.number(),
-    items: previewDecisionOutputSchema.shape.items,
-    note: z.string(),
-  }),
-);
 
 export async function workspaceScope(ctx: WorkspaceCtx): Promise<WorkspaceScope> {
   const me = (await ctx.members()).find((member) => member.userId === ctx.userId);

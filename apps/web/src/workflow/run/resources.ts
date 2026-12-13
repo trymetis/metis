@@ -1,42 +1,48 @@
 import "server-only";
 import { pruneAuditEvents } from "@/audit/prune";
 import { getInstanceConfig } from "@/config/runtime";
+import { emptyDraft, withDisplayName } from "@/contacts/fields";
 import { isOneOf } from "@/lib/guards";
 import { pruneCachedBodies } from "@/mail/cache";
 import { pruneAbandonedCimdClients } from "@/mcp/prune-cimd-clients";
 import {
-  createContactValue,
-  createEventValue,
-  deleteContactValue,
-  deleteEventOp,
-  copyFileOp,
-  CopyNotPossibleError,
-  deleteFileOp,
-  downloadAttachment,
-  ensureFolder,
-  type EventValue,
-  type FileChange,
-  findFolderPath,
+  createEvent,
+  deleteEvent,
   freeSlots,
-  getContactValue,
-  getEventValue,
-  getFileValue,
+  getEvent,
   importIcs,
-  listContactValues,
-  listEventValues,
-  listFileValues,
-  moveFileOp,
+  listEvents,
+  respondToEvent,
+  updateEvent,
+} from "@/ops/calendar";
+import {
+  createContact,
+  deleteContact,
+  getContact,
   primaryBookId,
+  searchContacts,
+  updateContact,
+} from "@/ops/contacts";
+import {
+  copyFile,
+  CopyNotPossibleError,
+  deleteFile,
+  ensureFolder,
+  findFolderPath,
+  getFile,
+  getFileText,
+  listAll,
+  moveFile,
   readFileBytes,
-  readFileText,
-  renameFileOp,
+  renameFile,
   resolveFolderPath,
-  respondEventOp,
-  searchFileValues,
-  updateContactValue,
-  updateEventValue,
+  searchFiles,
+  strictSurface,
   writeFileBytes,
-} from "@/ops/values";
+} from "@/ops/drive";
+import { attachmentBlob } from "@/ops/mail";
+import type { ContactValue, EventValue, FileChange, FileValue } from "@/ops/records";
+import type { ContactDraft } from "@/server/schema";
 import { WRITABLE_ATTENDEE_RESPONSES } from "@/types/calendar";
 import type { EventPatch } from "@/types/calendar";
 
@@ -67,7 +73,23 @@ function eventRef(params: Params) {
 }
 
 function keepCalendarName(event: EventValue, held: Record<string, unknown>): EventValue {
-  return event.calendar ? event : { ...event, calendar: str(held.calendar) };
+  return event.calendarName ? event : { ...event, calendarName: str(held.calendarName) };
+}
+
+async function eventsIn(
+  account: Awaited<ReturnType<StepCtx["calendar"]>>,
+  args: { from: Date; to: Date; calendarId?: string; query?: string; limit: number },
+): Promise<EventValue[]> {
+  const listed = await listEvents([account], {
+    from: args.from.toISOString(),
+    to: args.to.toISOString(),
+    calendarIds: args.calendarId ? [args.calendarId] : undefined,
+    query: args.query,
+    limit: args.limit,
+  });
+  const [failed] = listed.errors;
+  if (failed) throw new Error(failed.error);
+  return listed.events.slice(0, args.limit);
 }
 
 function fileRef(params: Params, name = "file") {
@@ -78,8 +100,8 @@ function fileRef(params: Params, name = "file") {
   return { driveId, id, value: file };
 }
 
-function changedFile(held: Record<string, unknown>, change: FileChange) {
-  return change.file ?? { ...held, id: change.id, name: change.name, parentId: change.parentId };
+function changedFile(held: Record<string, unknown>, change: FileValue | FileChange) {
+  return "kind" in change ? change : { ...held, ...change };
 }
 
 function contactRef(params: Params) {
@@ -100,6 +122,46 @@ function contactFields(params: Params) {
     title: text(params, "title") || undefined,
     notes: text(params, "notes") || undefined,
   };
+}
+
+function withFields(input: ReturnType<typeof contactFields>) {
+  return (base: ContactDraft): ContactDraft => {
+    const next: ContactDraft = { ...base, name: { ...base.name } };
+    if (input.name) next.name = { display: input.name };
+    if (input.email) {
+      next.emails = [
+        { value: input.email, primary: true },
+        ...base.emails
+          .filter((e) => e.value.toLowerCase() !== input.email?.toLowerCase())
+          .map(({ primary: _p, ...e }) => e),
+      ];
+    }
+    if (input.phone) {
+      next.phones = [{ value: input.phone }, ...base.phones.filter((p) => p.value !== input.phone)];
+    }
+    if (input.organization) next.organization = input.organization;
+    if (input.title) next.title = input.title;
+    if (input.notes) next.notes = input.notes;
+    return withDisplayName(next);
+  };
+}
+
+function contactKey(contact: ContactValue): string {
+  return `${contact.addressBookId}:${contact.bookId}:${contact.id}`;
+}
+
+async function contactsIn(
+  account: Awaited<ReturnType<StepCtx["addressBook"]>>,
+  opts: { bookId?: string; query?: string; limit: number },
+): Promise<ContactValue[]> {
+  const { contacts, errors } = await searchContacts([account], {
+    bookIds: opts.bookId ? [opts.bookId] : undefined,
+    query: opts.query,
+    limit: opts.limit,
+  });
+  const [failure] = errors;
+  if (failure && contacts.length === 0) throw new Error(failure.error);
+  return contacts;
 }
 
 function isoOf(params: Params, name: string): string | undefined {
@@ -123,7 +185,7 @@ function previewEvent(params: Params, extra: Partial<EventValue> = {}) {
 const calendarList: Runner = {
   async run(ctx, params) {
     const account = await ctx.calendar(text(params, "calendar"));
-    const events = await listEventValues(account, {
+    const events = await eventsIn(account, {
       from: dateOf(params, "from") ?? ctx.now,
       to: dateOf(params, "to") ?? new Date(ctx.now.getTime() + 7 * 86_400_000),
       calendarId: text(params, "calendarId") || undefined,
@@ -141,7 +203,7 @@ const calendarList: Runner = {
 const calendarGet: Runner = {
   async run(ctx, params) {
     const account = await ctx.calendar(text(params, "calendar"));
-    return emit(await getEventValue(account, text(params, "calendarId"), text(params, "eventId")));
+    return emit(await getEvent(account, text(params, "calendarId"), text(params, "eventId")));
   },
 };
 
@@ -161,7 +223,7 @@ const calendarCreate: Runner = {
     const end = isoOf(params, "end");
     if (!start || !end) throw new Error("An event needs a start and an end");
     const attendees = list(params, "attendees");
-    const created = await createEventValue(account, {
+    const created = await createEvent(account, {
       calendarId: text(params, "calendarId") || undefined,
       title: text(params, "title"),
       description: text(params, "description") || undefined,
@@ -199,7 +261,7 @@ const calendarUpdate: Runner = {
     if (typeof params.allDay === "boolean") patch.allDay = params.allDay;
     const attendees = list(params, "attendees");
     if (attendees.length > 0) patch.attendees = attendees;
-    const updated = await updateEventValue(account, ref.calendarId, ref.id, patch);
+    const updated = await updateEvent(account, ref.calendarId, ref.id, patch);
     return emit(keepCalendarName(updated, ref.value), "updated");
   },
   preview(_ctx, params) {
@@ -211,7 +273,7 @@ const calendarDelete: Runner = {
   async run(ctx, params) {
     const ref = eventRef(params);
     const account = await ctx.calendar(ref.accountId);
-    await deleteEventOp(account, ref.calendarId, ref.id);
+    await deleteEvent(account, ref.calendarId, ref.id);
     return emit({ ...ref.value, status: "cancelled" }, "deleted");
   },
   preview(_ctx, params) {
@@ -236,7 +298,7 @@ const calendarRespond: Runner = {
       throw new Error("Respond with accepted, tentative or declined");
     }
     const account = await ctx.calendar(ref.accountId);
-    const answered = await respondEventOp(account, ref.calendarId, ref.id, response);
+    const answered = await respondToEvent(account, ref.calendarId, ref.id, response);
     const event = answered
       ? keepCalendarName(answered, ref.value)
       : { ...ref.value, myResponse: response };
@@ -279,10 +341,10 @@ async function sourceText(ctx: StepCtx, source: Record<string, unknown>): Promis
     typeof source.id === "string"
   ) {
     const handle = await ctx.mailbox(source.mailboxId);
-    return (await downloadAttachment(handle, source.messageId, source.id)).data.toString("utf8");
+    return (await attachmentBlob(handle, source.messageId, source.id)).data.toString("utf8");
   }
   if (typeof source.driveId === "string" && typeof source.id === "string") {
-    const drive = await ctx.drive(source.driveId);
+    const drive = strictSurface(await ctx.drive(source.driveId));
     return (await readFileBytes(drive, source.id, ctx.signal)).data.toString("utf8");
   }
   throw new Error("Pass an attachment or a drive file holding the invitation");
@@ -309,9 +371,9 @@ const calendarImport: Runner = {
 
 const driveList: Runner = {
   async run(ctx, params) {
-    const drive = await ctx.drive(text(params, "drive"));
+    const drive = strictSurface(await ctx.drive(text(params, "drive")));
     const folderId = await findFolderPath(drive, text(params, "folder"));
-    const files = await listFileValues(drive, folderId, numberOf(params, "limit", 100));
+    const files = await listAll(drive, folderId, numberOf(params, "limit", 100));
     return {
       kind: "emit",
       emits: files.map((file) => ({ result: file, key: `${file.driveId}:${file.id}` })),
@@ -322,12 +384,11 @@ const driveList: Runner = {
 
 const driveSearch: Runner = {
   async run(ctx, params) {
-    const drive = await ctx.drive(text(params, "drive"));
-    const files = await searchFileValues(
-      drive,
-      text(params, "query"),
-      numberOf(params, "limit", 50),
-    );
+    const drive = strictSurface(await ctx.drive(text(params, "drive")));
+    const found = await searchFiles(drive, { query: text(params, "query") });
+    const [failed] = found.errors;
+    if (failed) throw new Error(failed.message);
+    const files = found.files.slice(0, numberOf(params, "limit", 50));
     return {
       kind: "emit",
       emits: files.map((file) => ({ result: file, key: `${file.driveId}:${file.id}` })),
@@ -338,23 +399,24 @@ const driveSearch: Runner = {
 
 const driveGet: Runner = {
   async run(ctx, params) {
-    const drive = await ctx.drive(text(params, "drive"));
-    return emit(await getFileValue(drive, text(params, "fileId")));
+    const drive = strictSurface(await ctx.drive(text(params, "drive")));
+    return emit(await getFile(drive, text(params, "fileId")));
   },
 };
 
 const readText: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
-    const drive = await ctx.drive(ref.driveId);
-    return emit(await readFileText(drive, ref.id, ctx.signal));
+    const drive = strictSurface(await ctx.drive(ref.driveId));
+    const { text: contents, truncated } = await getFileText(drive, ref.id, ctx.signal);
+    return emit({ text: contents, truncated });
   },
 };
 
 const download: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
-    const drive = await ctx.drive(ref.driveId);
+    const drive = strictSurface(await ctx.drive(ref.driveId));
     const bytes = await readFileBytes(drive, ref.id, ctx.signal);
     return emit(await ctx.putBlob(bytes.name, bytes.mimeType, bytes.data), `kept ${bytes.name}`);
   },
@@ -370,11 +432,12 @@ const write: Runner = {
   },
   async run(ctx, params) {
     const drive = await ctx.drive(text(params, "drive"));
-    const parentId = await resolveFolderPath(drive, text(params, "folder"));
+    const surface = strictSurface(drive);
+    const parentId = await resolveFolderPath(surface, text(params, "folder"));
     const blob = record(params.contents);
     const fromBlob = typeof blob.id === "string" && blob.id ? await ctx.getBlob(blob.id) : null;
     const data = fromBlob?.data ?? Buffer.from(text(params, "content"), "utf8");
-    const file = await writeFileBytes(drive, {
+    const file = await writeFileBytes(surface, {
       parentId,
       name: text(params, "name"),
       mimeType: fromBlob?.mimeType ?? "text/plain",
@@ -398,13 +461,19 @@ const write: Runner = {
 const createFolder: Runner = {
   async run(ctx, params) {
     const drive = await ctx.drive(text(params, "drive"));
-    const parentId = await resolveFolderPath(drive, text(params, "folder"));
-    const folder = await ensureFolder(drive, parentId, text(params, "name"));
-    return emit({ id: folder.id, driveId: drive.driveId, name: folder.name, url: folder.url });
+    const surface = strictSurface(drive);
+    const parentId = await resolveFolderPath(surface, text(params, "folder"));
+    const folder = await ensureFolder(surface, parentId, text(params, "name"));
+    return emit({
+      id: folder.id,
+      driveId: drive.driveId,
+      name: folder.name,
+      webUrl: folder.webUrl,
+    });
   },
   preview(_ctx, params) {
     return emit(
-      { id: "", driveId: text(params, "drive"), name: text(params, "name"), url: "" },
+      { id: "", driveId: text(params, "drive"), name: text(params, "name"), webUrl: "" },
       "would create the folder",
     );
   },
@@ -413,9 +482,9 @@ const createFolder: Runner = {
 const move: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
-    const drive = await ctx.drive(ref.driveId);
+    const drive = strictSurface(await ctx.drive(ref.driveId));
     const parentId = await resolveFolderPath(drive, text(params, "folder"));
-    return emit(changedFile(ref.value, await moveFileOp(drive, ref.id, parentId)), "moved");
+    return emit(changedFile(ref.value, await moveFile(drive, ref.id, parentId)), "moved");
   },
   preview(_ctx, params) {
     return emit(fileRef(params).value, "would move the file");
@@ -425,9 +494,9 @@ const move: Runner = {
 const rename: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
-    const drive = await ctx.drive(ref.driveId);
+    const drive = strictSurface(await ctx.drive(ref.driveId));
     return emit(
-      changedFile(ref.value, await renameFileOp(drive, ref.id, text(params, "name"))),
+      changedFile(ref.value, await renameFile(drive, ref.id, text(params, "name"))),
       "renamed",
     );
   },
@@ -446,10 +515,11 @@ const copy: Runner = {
   },
   async run(ctx, params) {
     const ref = fileRef(params);
-    const source = await ctx.drive(ref.driveId);
+    const source = strictSurface(await ctx.drive(ref.driveId));
     const target = await ctx.drive(text(params, "drive"));
-    const parentId = await resolveFolderPath(target, text(params, "folder"));
-    const file = await copyFileOp(source, ref.id, target, {
+    const into = strictSurface(target);
+    const parentId = await resolveFolderPath(into, text(params, "folder"));
+    const file = await copyFile(source, ref.id, into, {
       parentId,
       name: text(params, "name"),
       signal: ctx.signal,
@@ -475,8 +545,9 @@ const copy: Runner = {
 const remove: Runner = {
   async run(ctx, params) {
     const ref = fileRef(params);
-    const drive = await ctx.drive(ref.driveId);
-    return emit(await deleteFileOp(drive, ref.id), "deleted");
+    const drive = strictSurface(await ctx.drive(ref.driveId));
+    await deleteFile(drive, ref.id);
+    return emit(ref.value, "deleted");
   },
   preview(_ctx, params) {
     return emit(fileRef(params).value, "would delete the file");
@@ -486,13 +557,13 @@ const remove: Runner = {
 const contactsList: Runner = {
   async run(ctx, params) {
     const account = await ctx.addressBook(text(params, "addressbook"));
-    const contacts = await listContactValues(account, {
+    const contacts = await contactsIn(account, {
       bookId: text(params, "book") || undefined,
       limit: numberOf(params, "limit", 100),
     });
     return {
       kind: "emit",
-      emits: contacts.map((c) => ({ result: c, key: `${c.addressBookId}:${c.bookId}:${c.id}` })),
+      emits: contacts.map((c) => ({ result: c, key: contactKey(c) })),
       detail: `${contacts.length} contact(s)`,
     };
   },
@@ -501,13 +572,13 @@ const contactsList: Runner = {
 const contactsSearch: Runner = {
   async run(ctx, params) {
     const account = await ctx.addressBook(text(params, "addressbook"));
-    const contacts = await listContactValues(account, {
+    const contacts = await contactsIn(account, {
       query: text(params, "query"),
       limit: numberOf(params, "limit", 50),
     });
     return {
       kind: "emit",
-      emits: contacts.map((c) => ({ result: c, key: `${c.addressBookId}:${c.bookId}:${c.id}` })),
+      emits: contacts.map((c) => ({ result: c, key: contactKey(c) })),
       detail: `${contacts.length} contact(s)`,
     };
   },
@@ -516,7 +587,13 @@ const contactsSearch: Runner = {
 const contactsGet: Runner = {
   async run(ctx, params) {
     const account = await ctx.addressBook(text(params, "addressbook"));
-    return emit(await getContactValue(account, text(params, "book"), text(params, "contactId")));
+    return emit(
+      await getContact([account], {
+        accountId: account.accountId,
+        bookId: text(params, "book"),
+        contactId: text(params, "contactId"),
+      }),
+    );
   },
 };
 
@@ -536,8 +613,13 @@ const contactsCreate: Runner = {
       throw new Error("A contact needs a name, an email or an organization");
     }
     const bookId = text(params, "book") || (await primaryBookId(account));
-    const created = await createContactValue(account, ctx.principal.workspaceId, bookId, fields);
-    return emit(created, `saved ${created.name || created.email}`, {
+    const created = await createContact(
+      account,
+      ctx.principal.workspaceId,
+      bookId,
+      withFields(fields)(emptyDraft()),
+    );
+    return emit(created, `saved ${created.name.display || created.email || ""}`, {
       operation: "create-contact",
       providerMessageId: created.id,
       resourceId: account.accountId,
@@ -548,7 +630,7 @@ const contactsCreate: Runner = {
       {
         ...record(emptyValue(T.contact)),
         addressBookId: text(params, "addressbook"),
-        name: text(params, "name"),
+        name: { display: text(params, "name") },
         email: text(params, "email"),
       },
       "would save the contact",
@@ -561,12 +643,12 @@ const contactsUpdate: Runner = {
     const ref = contactRef(params);
     const account = await ctx.addressBook(ref.addressBookId);
     return emit(
-      await updateContactValue(
+      await updateContact(
         account,
         ctx.principal.workspaceId,
         ref.bookId,
         ref.id,
-        contactFields(params),
+        withFields(contactFields(params)),
       ),
       "updated",
     );
@@ -580,7 +662,7 @@ const contactsDelete: Runner = {
   async run(ctx, params) {
     const ref = contactRef(params);
     const account = await ctx.addressBook(ref.addressBookId);
-    await deleteContactValue(account, ctx.principal.workspaceId, ref.bookId, ref.id);
+    await deleteContact(account, ctx.principal.workspaceId, ref.bookId, ref.id);
     return emit(ref.value, "deleted");
   },
   preview(_ctx, params) {

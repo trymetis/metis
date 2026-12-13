@@ -28,6 +28,18 @@ export async function withToolErrors<R>(fn: () => Promise<R>): Promise<R | { err
   }
 }
 
+export async function caught<R, E>(
+  fn: () => Promise<R>,
+  onError: (error: string) => E,
+): Promise<R | E> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error("[agent-tool]", err);
+    return onError(sanitizeError(err));
+  }
+}
+
 function referenceHint(ctx: WorkspaceCtx, type: string): string {
   return ctx.actor.kind === "session"
     ? ` If it came from an inline <@${type}:…> reference, tell the user that reference is no longer available.`

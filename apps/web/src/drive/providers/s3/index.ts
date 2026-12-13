@@ -17,6 +17,7 @@ import type { DriveAdapter } from "@/drive/adapter";
 import { topOfPath } from "@/drive/path-ids";
 import {
   contentDisposition,
+  NoServerStreamError,
   type RelayScope,
   relayDownloadTarget,
   relayUploadSession,
@@ -371,7 +372,7 @@ async function readStream(
   signal: AbortSignal,
 ): Promise<DriveStream> {
   if (credentials.transfer !== "relay") {
-    throw new Error("This drive downloads straight from the bucket");
+    throw new NoServerStreamError("This drive downloads straight from the bucket");
   }
   if (fileId.endsWith("/")) {
     throw new Error("Folders cannot be downloaded");
@@ -427,7 +428,7 @@ async function writeStream(
   signal: AbortSignal,
 ): Promise<DriveEntry> {
   if (credentials.transfer !== "relay") {
-    throw new Error("This drive uploads straight to the bucket");
+    throw new NoServerStreamError("This drive uploads straight to the bucket");
   }
 
   const partSize = parseSize(credentials.partSize);

@@ -140,7 +140,7 @@ test("on CalDAV, Create an event and Update an event pass on what a fresh Get an
   }
 });
 
-test("on CardDAV, Create a contact and Update a contact pass on what a fresh Get a contact reads", async () => {
+test("on CardDAV, Create a contact and Update a contact pass on what a fresh Get a contact reads, less the book name only a read knows", async () => {
   const { rpc, account } = await ana();
   const addressbook = (await directory(rpc, account)).addressBooks[0]?.id;
   if (!addressbook) throw new Error("the address book is not in the workflow directory");
@@ -171,7 +171,7 @@ test("on CardDAV, Create a contact and Update a contact pass on what a fresh Get
   );
   const contact = outputOf(created, "create");
   try {
-    expect(contact).toEqual(outputOf(created, "readcreate"));
+    expect(outputOf(created, "readcreate")).toMatchObject(contact);
 
     const updated = await outputsOf(
       rpc,
@@ -191,7 +191,7 @@ test("on CardDAV, Create a contact and Update a contact pass on what a fresh Get
     );
     const changed = outputOf(updated, "update");
     expect(changed).toMatchObject({ organization: "Harbour Hall Venues", title: "Venue manager" });
-    expect(changed).toEqual(outputOf(updated, "readupdate"));
+    expect(outputOf(updated, "readupdate")).toMatchObject(changed);
   } finally {
     await outputsOf(
       rpc,

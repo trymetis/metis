@@ -2,7 +2,7 @@ import "server-only";
 import type { ResolvedCalendar } from "@/calendar/aggregate";
 import type { ResolvedAddressBook } from "@/contacts/aggregate";
 import type { ResolvedDrive } from "@/drive/aggregate";
-import type { MailHandle } from "@/ops/values";
+import type { MailHandle } from "@/ops/mail";
 import type { DraftPayload } from "@/types/mail";
 
 import type { BackgroundPrincipal } from "../authorization";

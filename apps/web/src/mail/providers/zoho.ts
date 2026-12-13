@@ -428,8 +428,9 @@ async function updateDraft(
   draftId: string,
   payload: DraftPayload,
 ): Promise<{ id: string }> {
+  const created = await createDraft(session, payload);
   await deleteDraft(session, draftId).catch(() => {});
-  return createDraft(session, payload);
+  return created;
 }
 
 async function deleteDraft(session: ZohoSession, draftId: string): Promise<void> {

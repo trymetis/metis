@@ -1,7 +1,6 @@
 import "server-only";
 import { recordAiUsage } from "@/ai/usage";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
-import { readMail } from "@/ops/values";
 
 import type { BackgroundPrincipal } from "./authorization";
 import {
@@ -17,7 +16,7 @@ import {
 import { errorCode } from "./diagnostics";
 import { type EvalValues, evaluateBinding, evaluateExpression, type Scope } from "./expr";
 import { graphTimezone } from "./graph";
-import { runnerFor } from "./run";
+import type { Engine } from "./run/policy";
 import {
   BlockedError,
   type BlobRef,
@@ -59,7 +58,7 @@ import {
   waitForStepRun,
 } from "./store";
 import { firstError, hiddenParam, validateGraph } from "./validation";
-import { identityOf, T } from "./values";
+import { identityOf, stepValue, T } from "./values";
 
 export interface TraceStep {
   nodeId: string;
@@ -73,6 +72,7 @@ export interface TraceStep {
 }
 
 export interface ExecuteOptions {
+  engine: Engine;
   runId: string | null;
   leaseToken?: string;
   definition: DefinitionRow;
@@ -176,11 +176,13 @@ function outKey(nodeId: string, handle: string): string {
 
 function itemTitle(value: unknown): { title: string; subtitle: string } | undefined {
   const own = record(value);
-  const title = [own.subject, own.title, own.name].find(
+  const name = record(own.name);
+  const organizer = record(own.organizer);
+  const title = [own.subject, own.title, own.name, name.display].find(
     (v): v is string => typeof v === "string" && v.length > 0,
   );
   if (!title) return undefined;
-  const subtitle = [own.fromName, own.from, own.organizer, own.mimeType].find(
+  const subtitle = [own.fromName, own.from, organizer.name, organizer.email, own.mimeType].find(
     (v): v is string => typeof v === "string" && v.length > 0,
   );
   return { title, subtitle: subtitle ?? "" };
@@ -352,7 +354,7 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
   try {
     if (opts.input.source !== "inbound") {
       event = await hydrate(opts.input.event, async (mailboxId, id) =>
-        readMail(await mailbox(mailboxId), id),
+        stepValue(await opts.engine.readMessage(await mailbox(mailboxId), id)),
       );
     }
   } catch (err) {
@@ -672,7 +674,7 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
       };
     }
 
-    const runner = runnerFor(node.step);
+    const runner = opts.engine.runner(node.step);
     const effectful = def.effect === "write" || def.effect === "dispatch";
     const dispatch = def.effect === "dispatch";
     let ok = 0;
@@ -1072,13 +1074,14 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
         if (wait && wait.status === "open") await closeWait(wait.id, "resolved");
         const emits: Emit[] = result.emits.map((emission, index) => {
           const handle = emission.handle ?? "out";
-          const value = emitsFor(node, handle) === "input" ? item.value : emission.result;
+          const emitted = stepValue(emission.result);
+          const value = emitsFor(node, handle) === "input" ? item.value : emitted;
           const key = emission.key
             ? `${nodeId}:${emission.key}`
             : result.emits.length > 1 && index > 0
               ? `${item.key}#${index}`
               : item.key;
-          return { handle, key, value, result: emission.result };
+          return { handle, key, value, result: emitted };
         });
         if (stepRunId) {
           const output: StepRunOutput = { emits, detail: result.detail };

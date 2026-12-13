@@ -71,6 +71,44 @@ Email sent with **Send email** or **Schedule email** also gets the BCC addresses
 
 When a client creates, changes or deletes an event, or responds to an invitation, the attendees are notified. A contact a client creates, changes or deletes is changed at your provider, the same as in Contacts. A client can move files only within the same drive. **Attach to workspace** adds one of your own mailboxes, calendars, drives or address books to a workspace, with AI off for it there. What a client attaches is visible to every member of that workspace. An address book it attaches shows no contacts until someone switches its address books on. See [Show and hide address books](/guide/contacts/show-and-hide-address-books).
 
+## What write tools give back
+
+A tool that creates, changes or deletes something gives back the item it wrote, so the client can use it in its next step:
+
+| Tool                                                 | Gives back                                                                                                                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Create event**, **Update event**                   | The event                                                                                                                                                      |
+| **Respond to invite**                                | The event. When the provider returns no event, only `id`, `accountId`, `calendarId` and `myResponse`                                                           |
+| **Delete event**                                     | `calendarId` and `eventId`                                                                                                                                     |
+| **Create contact**, **Edit contact**                 | The contact                                                                                                                                                    |
+| **Delete contact**                                   | `bookId` and `contactId`                                                                                                                                       |
+| **Create folder**                                    | The folder, with the same fields as a file (`kind` is `folder`)                                                                                                |
+| **Rename file**, **Move file**                       | The file. When the drive reports only the change, only `id`, `driveId`, `name` and `parentId`. On S3 storage, WebDAV, FTP and SFTP drives, the `id` can change |
+| **Delete file**                                      | The file as it was before it was deleted                                                                                                                       |
+| **Archive email**, **Restore email**                 | `id`, the email's id after the move                                                                                                                            |
+| **Delete emails**                                    | `ids`, the emails' ids in the trash                                                                                                                            |
+| **Send email**                                       | `id` of the sent email, or `null` when the provider gives none, and `addedBcc`                                                                                 |
+| **Create draft**, **Update draft**, **Delete draft** | `id` of the draft. The id from **Update draft** can be a new one (always on Zoho Mail)                                                                         |
+
+The event, contact and file have the same fields as in workflows. See [Fields of each kind of item](/guide/workflows/expressions#fields-of-each-kind-of-item). Some of these names differ from the ones the read tools use for the same thing:
+
+- An event has `id` and `accountId`. Listing events gives `eventId` and `calendarAccountId` instead, and reading one event gives `id` and `calendarAccountId`.
+- A file has `id`, `webUrl` and `native`, where reading a file's details gives `fileId`, `providerUrl` and `isProviderDocument`.
+- A contact has `id`, where searching contacts gives `contactId`. In search results, `name` is text, and `emails` and `phones` are lists of text. In the contact a write tool gives back, `name` has `display` and the other name parts, and each email or phone has `value`, `label` and `primary`.
+
+## Reading a text file
+
+When a client reads a file's text, it gets the first 20,000 characters. If it cannot read the file, it gets a message, for example one of these:
+
+- "That is a folder, not a file"
+- "That file is not plain text. Use getFile for its details, or open it at the provider."
+- "The provider refused the download", followed by the provider's error code in parentheses, for example "The provider refused the download (403)"
+- A reason the drive gives, such as "Google does not offer this document in a downloadable format", "Google did not offer a download link for this file", "OneDrive did not offer a download link for this file" or "Folders cannot be downloaded"
+
+When the drive has a link to the file, the message comes with that link in `providerUrl`, so you can open the file at the provider.
+
+A read that takes longer than 30 seconds stops with an error. Try again, or open the file at the provider.
+
 ## Account invites
 
 **List sign-up invites** appears if you are the instance owner, an instance admin or an instance observer. For each account invite, it returns the email, the instance role it gives, who sent it, when it expires and whether it expired, plus how many invites it found. The client can narrow the list by email, by role (admin, observer or none) and by status (pending or expired). **Send sign-up invite** and **Revoke sign-up invite** appear only if you are the instance owner or an instance admin. An invite sent by a client always makes the new account a plain user, never an admin or observer. If the invite email cannot be sent, no invite is created, and the client is never given an invite link. See [How invites work](/guide/account/invite-people).

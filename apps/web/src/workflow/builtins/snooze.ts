@@ -1,10 +1,10 @@
 import "server-only";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
-import type { MailAdapter } from "@/mail/adapter";
 import { compositeId } from "@/mail/aggregate";
 import type { MailScope } from "@/mail/session";
+import { getMessage, type MailHandle, mailHandleOf, restore, trash } from "@/ops/mail";
+import type { MailValue } from "@/ops/records";
 import type { SnoozedEmail } from "@/server/schema";
-import type { Email } from "@/types/mail";
 
 import { requestManualRun } from "../discovery";
 import { expr, literal } from "../expr";
@@ -252,7 +252,7 @@ export async function cancelSnooze(opts: {
 }
 
 export async function unsnoozeMessage(opts: {
-  adapter: MailAdapter;
+  handle: MailHandle;
   id: string;
   target: { mailboxId: string; messageId: string };
 }): Promise<CancelResult> {
@@ -270,8 +270,8 @@ export async function unsnoozeMessage(opts: {
         : compositeId(opts.target.mailboxId, current)
       : opts.id;
   const folder = run ? snoozedFrom(run.input.event) : "inbox";
-  if (folder === "inbox") await opts.adapter.restoreMessage(restoreId);
-  else if (folder === "trash") await opts.adapter.deleteMessage(restoreId);
+  if (folder === "inbox") await restore(opts.handle, restoreId);
+  else if (folder === "trash") await trash(opts.handle, [restoreId]);
   const result = await cancelSnooze(opts.target);
   if (result.cancelled) return result;
   return {
@@ -351,10 +351,12 @@ export async function listSnoozedEmails(
       const scoped = (messageId: string) =>
         mail.isAggregate ? compositeId(row.mailboxId, messageId) : messageId;
       const id = scoped(row.messageId);
-      let meta: Partial<Email> = {};
+      let meta: Partial<MailValue> = {};
       let metaError: string | null = null;
       try {
-        meta = (await mail.adapter.getMessage(scoped(row.currentMessageId))) ?? {};
+        meta = await getMessage(mailHandleOf(mail), scoped(row.currentMessageId), {
+          lookupAttachments: false,
+        });
       } catch (err) {
         metaError = sanitizeError(err);
       }

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireMailbox, withToolErrors } from "@/mastra/toolkit/resolve";
 import { draftFields, mailboxTarget, messageTarget, signatureField } from "@/mastra/toolkit/schema";
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as mail from "@/ops/mail";
 
 import { mcpScopeFromCall } from "../context";
@@ -22,7 +23,7 @@ export const markRead = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.markRead(r.mailbox, ids, read);
+      return shapes.toMarkedRead(r.mailbox.mailboxId, await mail.markRead(r.mailbox, ids, read));
     }),
 });
 
@@ -35,7 +36,7 @@ export const starEmail = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.star(r.mailbox, id, starred);
+      return shapes.toStarred(r.mailbox.mailboxId, await mail.star(r.mailbox, id, starred));
     }),
 });
 
@@ -96,11 +97,13 @@ export const sendEmail = createTool({
       const ctx = await mcpScopeFromCall(requestContext, workspaceId);
       const r = requireMailbox(ctx, mailboxId);
       if ("error" in r) return r;
-      return mail.send(
-        ctx,
-        r.mailbox,
-        { to, cc, bcc, subject, bodyHtml },
-        { signature: signature ?? true },
+      return shapes.toSent(
+        await mail.send(
+          r.mailbox,
+          mail.senderOf(ctx, r.mailbox),
+          { to, cc, bcc, subject, bodyHtml },
+          { signature: shapes.signatureKind(signature) },
+        ),
       );
     }),
 });

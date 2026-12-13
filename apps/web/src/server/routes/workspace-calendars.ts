@@ -2,7 +2,6 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 
 import { appActor, recordAuditEvent } from "@/audit";
-import { listProviderCalendars } from "@/calendar/available";
 import {
   attachOwnedCalendar,
   detachCalendar,
@@ -11,6 +10,7 @@ import {
   listWorkspaceCalendars,
   setCalendarVisibility,
 } from "@/connections";
+import { listProviderCalendars } from "@/ops/calendar";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {

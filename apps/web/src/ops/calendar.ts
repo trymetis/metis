@@ -1,6 +1,5 @@
 import "server-only";
-import { z } from "zod";
-
+import { getCalendarAdapter } from "@/calendar/adapter";
 import {
   adapterForCalendar,
   assertWritable,
@@ -8,96 +7,61 @@ import {
   listEventsAcross,
   type ResolvedCalendar,
 } from "@/calendar/aggregate";
-import { truncate } from "@/lib/utils";
 import {
-  attendeeResponseSchema,
-  calendarEventSchema,
-  calendarProviderSchema,
-  calendarSourceErrorSchema,
-} from "@/server/schema";
-import type { WritableAttendeeResponse } from "@/types/calendar";
+  type CalendarProvider,
+  type ConnectionAuthRow,
+  type ProviderCalendar,
+  resolveConnectionAuth,
+} from "@/connections";
+import { parseCalendarInvite } from "@/mail/attachment-data";
+import type {
+  AttendeeResponse,
+  CalendarEvent,
+  CalendarSourceError,
+  EventDraft,
+  EventPatch,
+  ListEventsOptions,
+} from "@/types/calendar";
 
 import type { Output } from "./output";
+import type { EventValue } from "./records";
+import { listCalendarsOutput } from "./schema";
 
-const DEFAULT_EVENT_MAX = 250;
+export interface EventListing {
+  events: EventValue[];
+  errors: CalendarSourceError[];
+}
 
-export const listCalendarsOutput = z.object({
-  accountCount: z.number(),
-  calendars: z.array(
-    z.object({
-      calendarAccountId: z.string(),
-      accountEmail: z.string(),
-      provider: calendarProviderSchema,
-      calendarId: z.string(),
-      name: z.string(),
-      primary: z.boolean(),
-      readOnly: z.boolean(),
-      timeZone: z.string().nullable(),
-    }),
-  ),
-  errors: z.array(calendarSourceErrorSchema).optional(),
-});
+export interface Slot {
+  start: string;
+  end: string;
+}
 
-export const listEventsOutput = z.object({
-  count: z.number(),
-  events: z.array(
-    z.object({
-      eventId: z.string(),
-      calendarAccountId: z.string().optional(),
-      accountEmail: z.string().optional(),
-      calendarId: z.string(),
-      calendarName: z.string().optional(),
-      title: z.string(),
-      start: z.string(),
-      end: z.string(),
-      allDay: z.boolean(),
-      location: z.string().optional(),
-      status: calendarEventSchema.shape.status,
-      attendees: z.array(z.string()).optional(),
-    }),
-  ),
-  errors: z.array(calendarSourceErrorSchema).optional(),
-});
+export function eventValue(account: ResolvedCalendar, event: CalendarEvent): EventValue {
+  return {
+    ...event,
+    accountId: account.accountId,
+    accountSlug: account.accountSlug,
+    accountEmail: account.accountEmail,
+  };
+}
 
-export const getEventOutput = calendarEventSchema.extend({
-  calendarAccountId: z.string(),
-  accountEmail: z.string(),
-});
+export async function listProviderCalendars(
+  target: ConnectionAuthRow & { provider: CalendarProvider },
+): Promise<ProviderCalendar[]> {
+  const auth = await resolveConnectionAuth(target);
+  if (!auth) throw new Error("Could not authenticate that account");
+  return getCalendarAdapter(target.provider, auth, target.email).listCalendars();
+}
 
-export const createEventOutput = z.object({
-  created: z.literal(true),
-  eventId: z.string(),
-  calendarId: z.string(),
-  calendarAccountId: z.string(),
-  title: z.string(),
-});
-
-export const updateEventOutput = z.object({ updated: z.literal(true), eventId: z.string() });
-
-export const deleteEventOutput = z.object({ deleted: z.literal(true), eventId: z.string() });
-
-export const respondToEventOutput = z.object({
-  responded: z.literal(true),
-  eventId: z.string(),
-  response: attendeeResponseSchema,
-});
-
-export interface EventWriteInput {
-  calendarId?: string;
-  title?: string;
-  description?: string;
-  location?: string;
-  start?: string;
-  end?: string;
-  allDay?: boolean;
-  attendees?: string[];
-  timeZone?: string;
+export async function calendarCatalog(accounts: ResolvedCalendar[]) {
+  return listCalendarsAcross(accounts);
 }
 
 export async function listCalendars(
   accounts: ResolvedCalendar[],
 ): Promise<Output<typeof listCalendarsOutput>> {
-  const { calendars, errors } = await listCalendarsAcross(accounts);
+  const { calendars, errors } = await calendarCatalog(accounts);
   return {
     accountCount: accounts.length,
     calendars: calendars
@@ -119,31 +83,29 @@ export async function listCalendars(
 export async function listEvents(
   accounts: ResolvedCalendar[],
   args: {
-    timeMin: string;
-    timeMax: string;
+    from: string;
+    to: string;
     calendarIds?: string[];
     query?: string;
-    max?: number;
+    limit?: number;
+    fields?: ListEventsOptions["fields"];
   },
-): Promise<Output<typeof listEventsOutput>> {
-  const res = await listEventsAcross(accounts, { ...args, max: args.max ?? DEFAULT_EVENT_MAX });
+): Promise<EventListing> {
+  const listed = await listEventsAcross(accounts, {
+    timeMin: args.from,
+    timeMax: args.to,
+    calendarIds: args.calendarIds,
+    query: args.query || undefined,
+    max: args.limit,
+    fields: args.fields,
+  });
+  const byAccount = new Map(accounts.map((account) => [account.accountId, account]));
   return {
-    count: res.events.length,
-    events: res.events.map((event) => ({
-      eventId: event.id,
-      calendarAccountId: event.accountId,
-      accountEmail: event.accountEmail,
-      calendarId: event.calendarId,
-      calendarName: event.calendarName,
-      title: event.title,
-      start: event.start,
-      end: event.end,
-      allDay: event.allDay,
-      location: event.location,
-      status: event.status,
-      attendees: event.attendees?.map((a) => a.email),
-    })),
-    errors: res.calendarErrors,
+    events: listed.events.flatMap((event) => {
+      const account = event.accountId ? byAccount.get(event.accountId) : undefined;
+      return account ? [eventValue(account, event)] : [];
+    }),
+    errors: listed.calendarErrors ?? [],
   };
 }
 
@@ -151,84 +113,157 @@ export async function getEvent(
   account: ResolvedCalendar,
   calendarId: string,
   eventId: string,
-): Promise<Output<typeof getEventOutput>> {
+): Promise<EventValue> {
   assertWritable(account, calendarId);
   const adapter = await adapterForCalendar(account);
-  const event = await adapter.getEvent(calendarId, eventId);
-  return {
-    ...event,
-    description: event.description ? truncate(event.description, 4000) : undefined,
-    calendarAccountId: account.accountId,
-    accountEmail: account.accountEmail,
-  };
+  return eventValue(account, await adapter.getEvent(calendarId, eventId));
 }
 
 export async function createEvent(
   account: ResolvedCalendar,
-  input: EventWriteInput & { title: string; start: string; end: string },
-): Promise<Output<typeof createEventOutput>> {
-  if (input.calendarId) assertWritable(account, input.calendarId);
+  draft: EventDraft,
+): Promise<EventValue> {
+  if (draft.calendarId) assertWritable(account, draft.calendarId);
   const adapter = await adapterForCalendar(account);
-  const created = await adapter.createEvent({
-    calendarId: input.calendarId,
-    title: input.title,
-    description: input.description,
-    location: input.location,
-    start: input.start,
-    end: input.end,
-    allDay: input.allDay,
-    attendees: input.attendees,
-    timeZone: input.timeZone,
-  });
-  return {
-    created: true,
-    eventId: created.id,
-    calendarId: created.calendarId,
-    calendarAccountId: account.accountId,
-    title: created.title,
-  };
+  return eventValue(account, await adapter.createEvent(draft));
 }
 
 export async function updateEvent(
   account: ResolvedCalendar,
   calendarId: string,
   eventId: string,
-  input: EventWriteInput,
-): Promise<Output<typeof updateEventOutput>> {
+  patch: EventPatch,
+): Promise<EventValue> {
   assertWritable(account, calendarId);
   const adapter = await adapterForCalendar(account);
-  const updated = await adapter.updateEvent(calendarId, eventId, {
-    title: input.title,
-    description: input.description,
-    location: input.location,
-    start: input.start,
-    end: input.end,
-    allDay: input.allDay,
-    attendees: input.attendees,
-    timeZone: input.timeZone,
-  });
-  return { updated: true, eventId: updated.id };
-}
-
-export async function deleteEvent(
-  account: ResolvedCalendar,
-  calendarId: string,
-  eventId: string,
-): Promise<Output<typeof deleteEventOutput>> {
-  assertWritable(account, calendarId);
-  const adapter = await adapterForCalendar(account);
-  await adapter.deleteEvent(calendarId, eventId);
-  return { deleted: true, eventId };
+  return eventValue(account, await adapter.updateEvent(calendarId, eventId, patch));
 }
 
 export async function respondToEvent(
   account: ResolvedCalendar,
   calendarId: string,
   eventId: string,
-  response: WritableAttendeeResponse,
-): Promise<Output<typeof respondToEventOutput>> {
+  response: AttendeeResponse,
+): Promise<EventValue | null> {
   assertWritable(account, calendarId);
   const adapter = await adapterForCalendar(account);
-  await adapter.respondToEvent(calendarId, eventId, response);
-  return { responded: true, eventId, response };
+  const event = await adapter.respondToEvent(calendarId, eventId, response);
+  return event ? eventValue(account, event) : null;
+}
+
+export async function deleteEvent(
+  account: ResolvedCalendar,
+  calendarId: string,
+  eventId: string,
+): Promise<{ calendarId: string; eventId: string }> {
+  assertWritable(account, calendarId);
+  const adapter = await adapterForCalendar(account);
+  await adapter.deleteEvent(calendarId, eventId);
+  return { calendarId, eventId };
+}
+
+function minutesOf(clock: string): number {
+  const [hour, minute] = clock.split(":").map(Number);
+  return (hour ?? 0) * 60 + (minute ?? 0);
+}
+
+function localMinutes(at: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return hour * 60 + minute;
+}
+
+export async function freeSlots(
+  account: ResolvedCalendar,
+  args: {
+    from: Date;
+    to: Date;
+    minutes: number;
+    dayStart: string;
+    dayEnd: string;
+    timeZone: string;
+  },
+): Promise<Slot[]> {
+  const listed = await listEvents([account], {
+    from: args.from.toISOString(),
+    to: args.to.toISOString(),
+    limit: 500,
+  });
+  const [failed] = listed.errors;
+  if (failed) throw new Error(failed.error);
+  const busy = listed.events
+    .slice(0, 500)
+    .filter((event) => event.status !== "cancelled" && event.myResponse !== "declined")
+    .map((event) => ({
+      start: new Date(event.start).getTime(),
+      end: new Date(event.end).getTime(),
+    }))
+    .toSorted((a, b) => a.start - b.start);
+  const step = 15 * 60_000;
+  const length = args.minutes * 60_000;
+  const open = minutesOf(args.dayStart);
+  const close = minutesOf(args.dayEnd);
+  const slots: Slot[] = [];
+  let cursor = Math.ceil(args.from.getTime() / step) * step;
+  while (cursor + length <= args.to.getTime() && slots.length < 20) {
+    const startLocal = localMinutes(new Date(cursor), args.timeZone);
+    const endLocal = startLocal + args.minutes;
+    const clash = busy.find((b) => b.start < cursor + length && b.end > cursor);
+    if (clash) {
+      cursor = Math.ceil(clash.end / step) * step;
+      continue;
+    }
+    if (startLocal >= open && endLocal <= close) {
+      slots.push({
+        start: new Date(cursor).toISOString(),
+        end: new Date(cursor + length).toISOString(),
+      });
+      cursor += length;
+      continue;
+    }
+    cursor += step;
+  }
+  return slots;
+}
+
+export async function importIcs(
+  account: ResolvedCalendar,
+  calendarId: string | undefined,
+  ics: string,
+): Promise<EventValue> {
+  const [invite] = parseCalendarInvite(ics);
+  if (!invite || typeof invite !== "object" || Array.isArray(invite)) {
+    throw new Error("That file holds no calendar event");
+  }
+  const text = (key: string) => {
+    const value = invite[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  const start = text("start");
+  const end = text("end") ?? start;
+  if (!start || !end) throw new Error("That invitation has no start time");
+  const attendees = Array.isArray(invite.attendees)
+    ? invite.attendees.flatMap((a) => {
+        if (typeof a !== "string") return [];
+        const match = /<([^>]+)>/.exec(a);
+        return [match?.[1] ?? a];
+      })
+    : [];
+  return createEvent(account, {
+    calendarId,
+    title: text("summary") ?? "(no title)",
+    description: text("description"),
+    location: text("location"),
+    start,
+    end,
+    allDay: invite.allDay === true,
+    attendees: attendees.length > 0 ? attendees : undefined,
+    timeZone: text("timeZone"),
+  });
 }

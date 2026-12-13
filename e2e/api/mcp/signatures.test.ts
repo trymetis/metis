@@ -160,7 +160,7 @@ test("createDraft adds the signature but never the footer, and updateDraft adds 
   const subject = `${uniqueName()} draft`;
   let draftId = "";
   try {
-    ({ draftId } = await s.ok<{ draftId: string }>("createDraft", {
+    ({ id: draftId } = await s.ok<{ id: string }>("createDraft", {
       ...target,
       to: [`draft@${OUTSIDE_DOMAIN}`],
       subject,
@@ -171,7 +171,7 @@ test("createDraft adds the signature but never the footer, and updateDraft adds 
     expect(created).not.toContain(FOOTER);
 
     const edited = `${subject} edited`;
-    ({ draftId } = await s.ok<{ draftId: string }>("updateDraft", {
+    ({ id: draftId } = await s.ok<{ id: string }>("updateDraft", {
       ...target,
       draftId,
       to: [`draft@${OUTSIDE_DOMAIN}`],

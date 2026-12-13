@@ -1,14 +1,17 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 
-import {
-  adapterForCalendar,
-  assertWritable,
-  listCalendarsAcross,
-  listEventsAcross,
-  resolveCalendarAccount,
-} from "@/calendar/aggregate";
+import { assertWritable, resolveCalendarAccount } from "@/calendar/aggregate";
 import { countEventDays } from "@/calendar/day-counts";
+import {
+  calendarCatalog,
+  createEvent,
+  deleteEvent,
+  getEvent,
+  listEvents,
+  respondToEvent,
+  updateEvent,
+} from "@/ops/calendar";
 
 import { calendarSession } from "../middlewares/calendar-session";
 import {
@@ -35,7 +38,7 @@ export const calendarEventsRouter = {
   calendars: calendarSession(calendarScopeSchema)
     .output(listSessionCalendarsOutputSchema)
     .handler(async ({ context }) => {
-      const { calendars, errors } = await listCalendarsAcross(context.calendar.accounts);
+      const { calendars, errors } = await calendarCatalog(context.calendar.accounts);
       return {
         calendars,
         calendarErrors: errors.length ? errors : undefined,
@@ -46,13 +49,17 @@ export const calendarEventsRouter = {
     .output(listEventsOutputSchema)
     .handler(async ({ input, context }) => {
       try {
-        return await listEventsAcross(context.calendar.accounts, {
-          timeMin: input.timeMin,
-          timeMax: input.timeMax,
+        const listed = await listEvents(context.calendar.accounts, {
+          from: input.timeMin,
+          to: input.timeMax,
           calendarIds: input.calendarIds,
           query: input.query,
-          max: input.max,
+          limit: input.max,
         });
+        return {
+          events: listed.events,
+          calendarErrors: listed.errors.length ? listed.errors : undefined,
+        };
       } catch (err) {
         throw fail(err);
       }
@@ -62,15 +69,15 @@ export const calendarEventsRouter = {
     .output(listEventDaysOutputSchema)
     .handler(async ({ input, context }) => {
       try {
-        const { events, calendarErrors } = await listEventsAcross(context.calendar.accounts, {
-          timeMin: input.timeMin,
-          timeMax: input.timeMax,
+        const listed = await listEvents(context.calendar.accounts, {
+          from: input.timeMin,
+          to: input.timeMax,
           calendarIds: input.calendarIds,
           fields: "times",
         });
         return {
-          days: countEventDays(events, input.timeZone, input.timeMin, input.timeMax),
-          calendarErrors,
+          days: countEventDays(listed.events, input.timeZone, input.timeMin, input.timeMax),
+          calendarErrors: listed.errors.length ? listed.errors : undefined,
         };
       } catch (err) {
         throw fail(err);
@@ -83,14 +90,7 @@ export const calendarEventsRouter = {
       const account = resolveCalendarAccount(context.calendar.accounts, input.accountId);
       assertWritable(account, input.calendarId);
       try {
-        const adapter = await adapterForCalendar(account);
-        const event = await adapter.getEvent(input.calendarId, input.eventId);
-        return {
-          ...event,
-          accountId: account.accountId,
-          accountSlug: account.accountSlug,
-          accountEmail: account.accountEmail,
-        };
+        return await getEvent(account, input.calendarId, input.eventId);
       } catch (err) {
         throw fail(err);
       }
@@ -102,8 +102,7 @@ export const calendarEventsRouter = {
       const account = resolveCalendarAccount(context.calendar.accounts, input.accountId);
       if (input.calendarId) assertWritable(account, input.calendarId);
       try {
-        const adapter = await adapterForCalendar(account);
-        const created = await adapter.createEvent({
+        const created = await createEvent(account, {
           calendarId: input.calendarId,
           title: input.title,
           description: input.description,
@@ -127,8 +126,7 @@ export const calendarEventsRouter = {
       const account = resolveCalendarAccount(context.calendar.accounts, input.accountId);
       assertWritable(account, input.calendarId);
       try {
-        const adapter = await adapterForCalendar(account);
-        await adapter.updateEvent(input.calendarId, input.eventId, {
+        await updateEvent(account, input.calendarId, input.eventId, {
           title: input.title,
           description: input.description,
           location: input.location,
@@ -150,8 +148,7 @@ export const calendarEventsRouter = {
       const account = resolveCalendarAccount(context.calendar.accounts, input.accountId);
       assertWritable(account, input.calendarId);
       try {
-        const adapter = await adapterForCalendar(account);
-        await adapter.deleteEvent(input.calendarId, input.eventId);
+        await deleteEvent(account, input.calendarId, input.eventId);
         return { success: true as const };
       } catch (err) {
         throw fail(err);
@@ -164,8 +161,7 @@ export const calendarEventsRouter = {
       const account = resolveCalendarAccount(context.calendar.accounts, input.accountId);
       assertWritable(account, input.calendarId);
       try {
-        const adapter = await adapterForCalendar(account);
-        await adapter.respondToEvent(input.calendarId, input.eventId, input.response);
+        await respondToEvent(account, input.calendarId, input.eventId, input.response);
         return { success: true as const };
       } catch (err) {
         throw fail(err);

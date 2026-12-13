@@ -1,7 +1,14 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 
-import { mailboxIds } from "@/mail/session";
+import {
+  cancelScheduledMessage,
+  inspectUnconfirmedSend,
+  listScheduledMessages,
+  resolveUnconfirmedSend,
+  retryScheduledMessage,
+  scheduleMessage,
+} from "@/ops/inbox";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   cancelScheduledSendInputSchema,
@@ -19,14 +26,6 @@ import {
 } from "@/server/schema";
 import { RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
-import {
-  cancelScheduledSend,
-  inspectUnconfirmedSend,
-  listScheduledMail,
-  resolveScheduledSend,
-  retryScheduledSend,
-  scheduleOutgoing,
-} from "@/workflow/builtins";
 
 import { resolveSender } from "./sender";
 
@@ -37,9 +36,7 @@ export const scheduledSendRouter = {
       const { mail } = context;
 
       const from = await resolveSender(mail, input.fromMailboxSlug);
-      const scheduled = await scheduleOutgoing({
-        mail,
-        from,
+      const scheduled = await scheduleMessage(mail, from, {
         payload: input.payload,
         scheduledFor: input.scheduledFor,
       });
@@ -52,17 +49,13 @@ export const scheduledSendRouter = {
   list: mailSession(mailboxScopeSchema)
     .output(listScheduledSendOutputSchema)
     .handler(async ({ context }) => {
-      const { mail } = context;
-      return {
-        scheduled: await listScheduledMail(mailboxIds(mail), mail.userId),
-      };
+      return { scheduled: await listScheduledMessages(context.mail) };
     }),
 
   cancel: mailSession(cancelScheduledSendInputSchema)
     .output(cancelScheduledSendOutputSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-      const result = await cancelScheduledSend(input.id, mailboxIds(mail));
+      const result = await cancelScheduledMessage(context.mail, input.id);
       if (!result.cancelled) {
         throw new ORPCError("CONFLICT", {
           message: result.reason ?? "That message could not be called back",
@@ -74,8 +67,7 @@ export const scheduledSendRouter = {
   retry: mailSession(retryScheduledSendInputSchema)
     .output(retryScheduledSendOutputSchema)
     .handler(async ({ input, context }) => {
-      const { mail } = context;
-      const result = await retryScheduledSend(input.id, mailboxIds(mail));
+      const result = await retryScheduledMessage(context.mail, input.id);
       if (!result) {
         throw new ORPCError("NOT_FOUND", {
           message: "That scheduled message is gone",
@@ -92,7 +84,7 @@ export const scheduledSendRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
       await limitResolve(mail.userId);
-      const view = await inspectUnconfirmedSend(input.id, mailboxIds(mail));
+      const view = await inspectUnconfirmedSend(mail, input.id);
       if (!view) {
         throw new ORPCError("NOT_FOUND", {
           message: "That scheduled message is gone",
@@ -106,11 +98,9 @@ export const scheduledSendRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
       await limitResolve(mail.userId);
-      const result = await resolveScheduledSend({
-        workflowId: input.id,
-        mailboxIds: mailboxIds(mail),
+      const result = await resolveUnconfirmedSend(mail, {
+        scheduleId: input.id,
         stepRunId: input.stepRunId,
-        userId: mail.userId,
         decision: input.decision,
       });
       if (!result) {

@@ -2,6 +2,7 @@ import "server-only";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
+import * as shapes from "@/mastra/toolkit/shapes";
 import * as drive from "@/ops/drive";
 
 import { getDriveCtx } from "../runtime-context";
@@ -37,10 +38,10 @@ const listPanelFolderTool = createTool({
   inputSchema: z.object(listFolderFields),
   execute: async ({ folderId, cursor }, { requestContext }) =>
     withToolErrors(async () =>
-      drive.listFolder(getDriveCtx(requestContext).surface, {
-        folderId,
-        cursor,
-      }),
+      shapes.toFolderListing(
+        await drive.listFolder(getDriveCtx(requestContext).surface, { folderId, cursor }),
+        !folderId,
+      ),
     ),
 });
 
@@ -50,10 +51,9 @@ const searchPanelFilesTool = createTool({
   inputSchema: z.object(searchFilesFields),
   execute: async ({ query, cursor }, { requestContext }) =>
     withToolErrors(async () =>
-      drive.searchFiles(getDriveCtx(requestContext).surface, {
-        query,
-        cursor,
-      }),
+      shapes.toFileSearch(
+        await drive.searchFiles(getDriveCtx(requestContext).surface, { query, cursor }),
+      ),
     ),
 });
 
@@ -63,7 +63,9 @@ const getPanelFileTool = createTool({
     "Fetch one file or folder's details — name, size, type, when it changed, which folder holds it, and a link to open it at the provider.",
   inputSchema: z.object(fileTarget),
   execute: async ({ fileId }, { requestContext }) =>
-    withToolErrors(async () => drive.getFile(getDriveCtx(requestContext).surface, fileId)),
+    withToolErrors(async () =>
+      shapes.toFileDetail(await drive.getFile(getDriveCtx(requestContext).surface, fileId)),
+    ),
 });
 
 const getPanelFileTextTool = createTool({
@@ -72,7 +74,9 @@ const getPanelFileTextTool = createTool({
     "Read the contents of a plain-text file — notes, markdown, CSV, JSON, source code or config. Only works on text files.",
   inputSchema: z.object(fileTarget),
   execute: async ({ fileId }, { requestContext }) =>
-    withToolErrors(async () => drive.getFileText(getDriveCtx(requestContext).surface, fileId)),
+    withToolErrors(async () =>
+      drive.getFileText(getDriveCtx(requestContext).surface, fileId).catch(shapes.fileTextFailure),
+    ),
 });
 
 const createPanelFolderTool = createTool({
@@ -102,9 +106,7 @@ const renamePanelFileTool = createTool({
   }),
   requireApproval: true,
   execute: async ({ fileId, name }, { requestContext }) =>
-    withToolErrors(async () =>
-      drive.renameFile(getDriveCtx(requestContext).surface, { fileId, name }),
-    ),
+    withToolErrors(async () => drive.renameFile(getDriveCtx(requestContext).surface, fileId, name)),
 });
 
 const movePanelFileTool = createTool({
@@ -118,10 +120,7 @@ const movePanelFileTool = createTool({
   requireApproval: true,
   execute: async ({ fileId, parentFolderId }, { requestContext }) =>
     withToolErrors(async () =>
-      drive.moveFile(getDriveCtx(requestContext).surface, {
-        fileId,
-        parentFolderId,
-      }),
+      drive.moveFile(getDriveCtx(requestContext).surface, fileId, parentFolderId ?? null),
     ),
 });
 
@@ -135,7 +134,7 @@ const deletePanelFileTool = createTool({
   }),
   requireApproval: true,
   execute: async ({ fileId }, { requestContext }) =>
-    withToolErrors(async () => drive.deleteFile(getDriveCtx(requestContext).surface, fileId)),
+    withToolErrors(async () => drive.deletedFile(getDriveCtx(requestContext).surface, fileId)),
 });
 
 export const driveTools = {

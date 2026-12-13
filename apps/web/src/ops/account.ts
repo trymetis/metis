@@ -1,6 +1,4 @@
 import "server-only";
-import { z } from "zod";
-
 import type { AuditActor } from "@/audit";
 import {
   attachOwnedAddressBook,
@@ -16,133 +14,26 @@ import {
 } from "@/connections";
 import { createInvite, listAccountInvites, revokeAccountInvite } from "@/invites";
 import type { McpWorkspace } from "@/mcp/workspaces";
-import {
-  addressBookProviderSchema,
-  calendarProviderSchema,
-  connectionResourceSchema,
-  grantedInstanceRoleSchema,
-  mailProviderSchema,
-  workspaceRoleSchema,
-  type DashboardInvitesInput,
-} from "@/server/schema";
+import { type DashboardInvitesInput } from "@/server/schema";
 import type { InstanceRole } from "@/types/instance-role";
 import { createWorkspace as createOwnedWorkspace } from "@/workspace";
 
-import { listDrives, listDrivesOutput } from "./drive";
-import { listMembers, listMembersOutput } from "./member";
-import { orFailure, type Output } from "./output";
+import { listDrives } from "./drive";
+import { listMembers } from "./member";
+import { type Output } from "./output";
+import {
+  accountResourceOutput,
+  attachResourceOutput,
+  createSignupInviteOutput,
+  createWorkspaceOutput,
+  getWorkspaceOutput,
+  listAccountResourcesOutput,
+  listSignupInvitesOutput,
+  listUnavailableAccountsOutput,
+  listWorkspacesOutput,
+  revokeSignupInviteOutput,
+} from "./schema";
 import type { WorkspaceCtx } from "./scope";
-
-export const listWorkspacesOutput = z.object({
-  count: z.number(),
-  workspaces: z.array(
-    z.object({
-      workspaceId: z.string(),
-      slug: z.string(),
-      name: z.string(),
-      role: workspaceRoleSchema,
-    }),
-  ),
-});
-
-export const getWorkspaceOutput = z.object({
-  workspaceId: z.string(),
-  slug: z.string(),
-  name: z.string(),
-  role: workspaceRoleSchema,
-  mailboxes: z.array(
-    z.object({ mailboxId: z.string(), provider: mailProviderSchema, email: z.string() }),
-  ),
-  calendarAccounts: z.array(
-    z.object({
-      calendarAccountId: z.string(),
-      email: z.string(),
-      provider: calendarProviderSchema,
-    }),
-  ),
-  drives: listDrivesOutput.shape.drives,
-  addressBooks: z.array(
-    z.object({
-      addressBookId: z.string(),
-      email: z.string(),
-      provider: addressBookProviderSchema,
-    }),
-  ),
-  members: listMembersOutput.shape.members,
-});
-
-const accountResourceOutput = z.object({
-  resourceId: z.string(),
-  provider: z.string(),
-  email: z.string(),
-  workspaces: z.array(
-    z.object({ workspace: z.string(), workspaceSlug: z.string(), aiEnabled: z.boolean() }),
-  ),
-});
-
-export const listAccountResourcesOutput = z.object({
-  mailboxes: z.array(accountResourceOutput),
-  calendars: z.array(accountResourceOutput),
-  drives: z.array(accountResourceOutput),
-  addressBooks: z.array(accountResourceOutput),
-});
-
-export const listUnavailableAccountsOutput = z.object({
-  count: z.number(),
-  accounts: z.array(
-    z.object({ provider: z.string(), email: z.string(), unavailableSince: z.string() }),
-  ),
-  note: z.string().optional(),
-});
-
-export const createWorkspaceOutput = z.object({
-  created: z.literal(true),
-  workspaceId: z.string(),
-  slug: z.string(),
-  name: z.string(),
-  note: z.string(),
-});
-
-export const attachResourceOutput = orFailure(
-  z.object({
-    attached: z.literal(true),
-    kind: connectionResourceSchema,
-    resourceId: z.string(),
-    workspaceId: z.string(),
-    aiEnabled: z.literal(false),
-    note: z.string(),
-  }),
-);
-
-export const listSignupInvitesOutput = orFailure(
-  z.object({
-    count: z.number(),
-    invites: z.array(
-      z.object({
-        inviteId: z.string(),
-        email: z.string(),
-        instanceRole: grantedInstanceRoleSchema.nullable(),
-        invitedBy: z.string().nullable(),
-        expiresAt: z.string(),
-        expired: z.boolean(),
-        createdAt: z.string(),
-      }),
-    ),
-  }),
-);
-
-export const createSignupInviteOutput = orFailure(
-  z.object({
-    invited: z.literal(true),
-    inviteId: z.string(),
-    email: z.string(),
-    expiresAt: z.string(),
-  }),
-);
-
-export const revokeSignupInviteOutput = orFailure(
-  z.object({ revoked: z.literal(true), inviteId: z.string() }),
-);
 
 export interface AccountCtx {
   userId: string;

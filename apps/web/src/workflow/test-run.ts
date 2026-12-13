@@ -1,5 +1,9 @@
 import "server-only";
-import { listEventValues, listFileValues, findFolderPath, listMail, readMail } from "@/ops/values";
+import type { ResolvedCalendar } from "@/calendar/aggregate";
+import { listEvents } from "@/ops/calendar";
+import { findFolderPath, listAll, strictSurface } from "@/ops/drive";
+import { getMessage, listMessages } from "@/ops/mail";
+import type { EventValue } from "@/ops/records";
 import { enforceRateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import { isMailFolder } from "@/types/mail";
@@ -12,10 +16,12 @@ import {
 } from "./authorization";
 import { executeRun, type TraceStep } from "./executor";
 import { checkGraph, type WorkspaceScope } from "./index";
+import { ENGINE } from "./run";
 import type { RunInput } from "./runtime";
 import type { GraphNode, RunStatus, StepStatus, WorkflowGraph } from "./schema";
 import { stepDef } from "./steps";
 import { type DefinitionRow, listStepRuns, loadRunScope, runEvent } from "./store";
+import { stepValue } from "./values";
 
 const SAMPLE_WINDOW = 15;
 
@@ -88,6 +94,21 @@ async function principalFor(scope: WorkspaceScope) {
   return { definition, principal: principal.value };
 }
 
+async function eventsAround(
+  account: ResolvedCalendar,
+  args: { from: number; to: number; calendarId: string; limit: number },
+): Promise<EventValue[]> {
+  const listed = await listEvents([account], {
+    from: new Date(args.from).toISOString(),
+    to: new Date(args.to).toISOString(),
+    calendarIds: args.calendarId ? [args.calendarId] : undefined,
+    limit: args.limit,
+  });
+  const [failed] = listed.errors;
+  if (failed) throw new Error(failed.error);
+  return listed.events.slice(0, args.limit);
+}
+
 export async function listTestSamples(
   scope: WorkspaceScope,
   graph: WorkflowGraph,
@@ -105,15 +126,14 @@ export async function listTestSamples(
         return "That mailbox is not in this workspace";
       const box = await authorizeMailbox({ definition, principal, mailboxId });
       if (!box.ok) return box.reason;
-      const mails = await listMail(
+      const listed = await listMessages(
         { mailboxId, email: box.value.email, adapter: box.value.adapter },
-        mailFolderOf(node),
-        SAMPLE_WINDOW,
+        { folder: mailFolderOf(node), limit: SAMPLE_WINDOW },
       );
-      return mails.map((mail) => ({
+      return listed.emails.slice(0, SAMPLE_WINDOW).map((mail) => ({
         id: mail.id,
         title: mail.subject || "(no subject)",
-        subtitle: mail.fromName || mail.from,
+        subtitle: mail.fromName || mail.from || "",
         at: mail.date ?? null,
       }));
     }
@@ -124,16 +144,16 @@ export async function listTestSamples(
       const account = await authorizeCalendar({ principal, accountId });
       if (!account.ok) return account.reason;
       const now = Date.now();
-      const events = await listEventValues(account.value, {
-        from: new Date(now - 7 * 86_400_000),
-        to: new Date(now + 14 * 86_400_000),
-        calendarId: literal(node, "calendarId") || undefined,
+      const events = await eventsAround(account.value, {
+        from: now - 7 * 86_400_000,
+        to: now + 14 * 86_400_000,
+        calendarId: literal(node, "calendarId"),
         limit: SAMPLE_WINDOW,
       });
       return events.map((event) => ({
         id: `${event.calendarId}\u0000${event.id}`,
         title: event.title || "(no title)",
-        subtitle: event.organizer,
+        subtitle: event.organizer?.name || event.organizer?.email || "",
         at: event.start,
       }));
     }
@@ -142,14 +162,15 @@ export async function listTestSamples(
       return "That drive is not in this workspace";
     const drive = await authorizeDrive({ principal, driveId });
     if (!drive.ok) return drive.reason;
-    const folderId = await findFolderPath(drive.value, literal(node, "folder"));
-    const files = await listFileValues(drive.value, folderId, SAMPLE_WINDOW);
+    const surface = strictSurface(drive.value);
+    const folderId = await findFolderPath(surface, literal(node, "folder"));
+    const files = await listAll(surface, folderId, SAMPLE_WINDOW);
     return files
       .filter((file) => file.kind !== "folder")
       .map((file) => ({
         id: file.id,
         title: file.name,
-        subtitle: file.mimeType,
+        subtitle: file.mimeType ?? "",
         at: file.modifiedAt ?? null,
       }));
   } catch (err) {
@@ -169,16 +190,18 @@ async function sampleEvent(
     const mailboxId = literal(node, "mailbox");
     const box = await authorizeMailbox({ definition, principal, mailboxId });
     if (!box.ok) throw new Error(box.reason);
-    return readMail({ mailboxId, email: box.value.email, adapter: box.value.adapter }, sampleId);
+    return stepValue(
+      await getMessage({ mailboxId, email: box.value.email, adapter: box.value.adapter }, sampleId),
+    );
   }
   if (source.resource === "calendar") {
     const [calendarId = "", eventId = ""] = sampleId.split("\u0000");
     const account = await authorizeCalendar({ principal, accountId: literal(node, "calendar") });
     if (!account.ok) throw new Error(account.reason);
     const now = Date.now();
-    const events = await listEventValues(account.value, {
-      from: new Date(now - 30 * 86_400_000),
-      to: new Date(now + 90 * 86_400_000),
+    const events = await eventsAround(account.value, {
+      from: now - 30 * 86_400_000,
+      to: now + 90 * 86_400_000,
       calendarId,
       limit: 500,
     });
@@ -187,18 +210,15 @@ async function sampleEvent(
     return node.step === "trigger.calendar.rsvp"
       ? {
           event,
-          attendee: event.attendees[0] ?? { email: "", name: "", response: "accepted" },
+          attendee: event.attendees?.[0] ?? { email: "", name: "", response: "accepted" },
           previous: "needsAction",
         }
       : event;
   }
   const drive = await authorizeDrive({ principal, driveId: literal(node, "drive") });
   if (!drive.ok) throw new Error(drive.reason);
-  const files = await listFileValues(
-    drive.value,
-    await findFolderPath(drive.value, literal(node, "folder")),
-    500,
-  );
+  const surface = strictSurface(drive.value);
+  const files = await listAll(surface, await findFolderPath(surface, literal(node, "folder")), 500);
   const file = files.find((f) => f.id === sampleId);
   if (!file) throw new Error("That file is no longer in the folder");
   return file;
@@ -331,6 +351,7 @@ export async function testRunGraph(args: {
     requestedByUserId: scope.userId,
   };
   const outcome = await executeRun({
+    engine: ENGINE,
     runId: null,
     mode: "test",
     definition,

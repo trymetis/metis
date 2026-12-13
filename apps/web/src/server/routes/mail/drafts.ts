@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 
 import { adapterForMailbox, compositeId } from "@/mail/aggregate";
 import { forSender, type MailSession, scopeMessage } from "@/mail/session";
+import { createDraft, deleteDraft, updateDraft } from "@/ops/mail";
 import { mailSession } from "@/server/middlewares/mail-session";
 import {
   deleteDraftInputSchema,
@@ -43,19 +44,10 @@ export const draftsRouter = {
       const idFor = (id: string) => (mail.isAggregate ? compositeId(from.mailboxId, id) : id);
 
       try {
-        if (draftId) {
-          if (from.provider === "zoho") {
-            const { id } = await adapter.createDraft(payload);
-            try {
-              await adapter.deleteDraft(draftId);
-            } catch {}
-            return { id: idFor(id) };
-          }
-          const { id } = await adapter.updateDraft(draftId, payload);
-          return { id: idFor(id) };
-        }
-
-        const { id } = await adapter.createDraft(payload);
+        const handle = { mailboxId: from.mailboxId, email: from.mailboxEmail, adapter };
+        const { id } = draftId
+          ? await updateDraft(handle, draftId, payload)
+          : await createDraft(handle, null, payload, { signature: null });
         return { id: idFor(id) };
       } catch (err) {
         throw new ORPCError("BAD_GATEWAY", { cause: err });
@@ -67,12 +59,15 @@ export const draftsRouter = {
     .handler(async ({ input, context }) => {
       const { mail } = context;
       const existing = mail.isAggregate ? aggregateDraft(mail, input.draftId) : null;
-      const adapter = existing
-        ? await adapterForMailbox(existing.mailbox)
-        : await adapterForMailbox(await resolveSender(mail, input.fromMailboxSlug));
+      const owner = existing ? existing.mailbox : await resolveSender(mail, input.fromMailboxSlug);
+      const handle = {
+        mailboxId: owner.mailboxId,
+        email: owner.mailboxEmail,
+        adapter: await adapterForMailbox(owner),
+      };
 
       try {
-        await adapter.deleteDraft(existing ? existing.messageId : input.draftId);
+        await deleteDraft(handle, existing ? existing.messageId : input.draftId);
         return { success: true as const };
       } catch (err) {
         throw new ORPCError("BAD_GATEWAY", { cause: err });

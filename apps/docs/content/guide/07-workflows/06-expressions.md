@@ -45,16 +45,18 @@ To get a step's reference, select the step, click **More step actions** (**...**
 
 A condition is an expression that is either true or false. Some examples:
 
-| Condition                                       | True when                                               |
-| ----------------------------------------------- | ------------------------------------------------------- |
-| `item.from.endsWith("@example.com")`            | The sender's address ends with `@example.com`.          |
-| `item.subject.lowerAscii().contains("invoice")` | The subject contains "invoice", in any mix of capitals. |
-| `item.hasAttachments`                           | The message has attachments.                            |
-| `domain(item.from) == "example.com"`            | The sender's domain is `example.com`.                   |
-| `item.to.exists(a, a.endsWith("@example.com"))` | Any recipient's address ends with `@example.com`.       |
-| `item.name.lowerAscii().endsWith(".pdf")`       | A file or attachment name ends with `.pdf`.             |
-| `item.start < now + duration("24h")`            | An event starts in the next 24 hours.                   |
-| `!item.isRead && item.isStarred`                | The message is unread and starred.                      |
+| Condition                                             | True when                                                |
+| ----------------------------------------------------- | -------------------------------------------------------- |
+| `item.from.endsWith("@example.com")`                  | The sender's address ends with `@example.com`.           |
+| `item.subject.lowerAscii().contains("invoice")`       | The subject contains "invoice", in any mix of capitals.  |
+| `item.hasAttachments`                                 | The message has attachments.                             |
+| `domain(item.from) == "example.com"`                  | The sender's domain is `example.com`.                    |
+| `item.to.exists(a, a.endsWith("@example.com"))`       | Any recipient's address ends with `@example.com`.        |
+| `item.name.lowerAscii().endsWith(".pdf")`             | A file's name ends with `.pdf`.                          |
+| `item.filename.lowerAscii().endsWith(".pdf")`         | An attachment's name ends with `.pdf`.                   |
+| `item.emails.exists(e, e.value == "ada@example.com")` | One of a contact's email addresses is `ada@example.com`. |
+| `item.start < now + duration("24h")`                  | An event starts in the next 24 hours.                    |
+| `!item.isRead && item.isStarred`                      | The message is unread and starred.                       |
 
 Use `&&` for "and", `||` for "or" and `!` for "not". Put text in double quotes. Use `==` to compare two values.
 
@@ -127,22 +129,45 @@ The same time zone applies to **Create an event**, to **Find free time** when it
 
 ## Fields of each kind of item
 
-| Kind                             | Fields                                                                                                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Mail**                         | `id`, `mailboxId`, `mailbox`, `threadId`, `from`, `fromName`, `to`, `cc`, `subject`, `snippet`, `body`, `date`, `isRead`, `isStarred`, `labels`, `folder`, `hasAttachments`, `attachments` |
-| **Attachment**                   | `id`, `mailboxId`, `messageId`, `name`, `mimeType`, `size`                                                                                                                                 |
-| **Thread**                       | `id`, `mailboxId`, `subject`, `count`, `participants`, `lastDate`, `messages`                                                                                                              |
-| **Draft** (a message being sent) | `id`, `mailboxId`, `to`, `cc`, `bcc`, `subject`, `body`, `html`, `replyToMessageId`, `attachments`                                                                                         |
-| **Event**                        | `id`, `accountId`, `calendarId`, `calendar`, `title`, `description`, `location`, `start`, `end`, `allDay`, `status`, `organizer`, `attendees`, `myResponse`, `meetingUrl`, `recurring`     |
-| **Attendee**                     | `email`, `name`, `response`                                                                                                                                                                |
-| **File**                         | `id`, `driveId`, `name`, `kind`, `mimeType`, `size`, `modifiedAt`, `parentId`, `url`                                                                                                       |
-| **Folder**                       | `id`, `driveId`, `name`, `url`                                                                                                                                                             |
-| **Person**                       | `email`, `name`                                                                                                                                                                            |
-| **Contact**                      | `id`, `addressBookId`, `bookId`, `name`, `email`, `emails`, `phones`, `organization`, `title`, `notes`                                                                                     |
-| **File contents**                | `id`, `name`, `mimeType`, `size`                                                                                                                                                           |
-| **Answer**                       | `value`, `label`, `probability`, `score`, `model`                                                                                                                                          |
+| Kind                             | Fields                                                                                                                                                                                                                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mail**                         | `id`, `mailboxId`, `mailboxEmail`, `mailboxSlug`, `provider`, `threadId`, `from`, `fromName`, `to`, `cc`, `bcc`, `toRecipients`, `ccRecipients`, `replyTo`, `messageIdHeader`, `references`, `subject`, `snippet`, `body`, `date`, `isRead`, `isStarred`, `labels`, `folder`, `hasAttachments`, `attachments` |
+| **Attachment**                   | `id`, `mailboxId`, `messageId`, `filename`, `mimeType`, `size`                                                                                                                                                                                                                                                |
+| **Thread**                       | `id`, `mailboxId`, `subject`, `count`, `participants`, `lastDate`, `messages`                                                                                                                                                                                                                                 |
+| **Draft** (a message being sent) | `id`, `mailboxId`, `to`, `cc`, `bcc`, `subject`, `body`, `html`, `replyToMessageId`, `attachments`                                                                                                                                                                                                            |
+| **Event**                        | `id`, `accountId`, `accountSlug`, `accountEmail`, `calendarId`, `calendarName`, `title`, `description`, `location`, `start`, `end`, `allDay`, `status`, `recurring`, `organizer`, `attendees`, `myResponse`, `meetingUrl`, `conference`, `timeZone`, `updatedAt`                                              |
+| **Attendee**                     | `email`, `name`, `response`, `optional`, `organizer`, `self`                                                                                                                                                                                                                                                  |
+| **File**                         | `id`, `driveId`, `driveSlug`, `name`, `kind`, `mimeType`, `size`, `modifiedAt`, `parentId`, `webUrl`, `native`                                                                                                                                                                                                |
+| **Folder**                       | `id`, `driveId`, `name`, `webUrl`                                                                                                                                                                                                                                                                             |
+| **Person**                       | `email`, `name`                                                                                                                                                                                                                                                                                               |
+| **Contact**                      | `id`, `addressBookId`, `accountSlug`, `accountEmail`, `accountName`, `bookId`, `bookName`, `etag`, `photoUrl`, `updatedAt`, `name`, `nickname`, `email`, `emails`, `phones`, `addresses`, `organization`, `department`, `title`, `birthday`, `urls`, `notes`, `groupIds`                                      |
+| **File contents**                | `id`, `name`, `mimeType`, `size`                                                                                                                                                                                                                                                                              |
+| **Answer**                       | `value`, `label`, `probability`, `score`, `model`                                                                                                                                                                                                                                                             |
 
-`to`, `cc`, `labels`, `attachments`, `attendees`, `emails` and `phones` are lists. Use `exists()` to test whether any entry matches, or `size()` to count them.
+`to`, `cc`, `bcc`, `toRecipients`, `ccRecipients`, `replyTo`, `labels`, `attachments`, `attendees`, `emails`, `phones`, `urls`, `addresses` and `groupIds` are lists. Use `exists()` to test whether any entry matches, or `size()` to count them.
+
+Some fields hold more than one value:
+
+- **Mail:** `to`, `cc` and `bcc` are lists of addresses. `toRecipients`, `ccRecipients` and `replyTo` are lists of people, each with `email` and `name`. `body` is the message as plain text, cut at 20,000 characters. There is no field for the message's HTML.
+- **Event:** `organizer` is an attendee, so the organizer's address is `item.organizer.email` and the name is `item.organizer.name`. `conference` holds the meeting details: `name`, `meetingId`, `passcode` and `phones` (each with `number`, `label` and `pin`).
+- **Attendee:** `optional`, `organizer` and `self` are yes / no. `self` is yes for the attendee that is the calendar account itself.
+- **File:** `native` is yes when the file is a document of the provider, such as a Google Doc.
+- **Contact:** `name` has `display`, `given`, `middle`, `family`, `prefix` and `suffix`. For the name the app shows, use `item.name.display`. Each entry of `emails`, `phones` and `urls` has `value`, `label` and `primary`, so you read an address with `e.value`, as in `item.emails.exists(e, e.value == "ada@example.com")`. Each entry of `addresses` has `street`, `city`, `region`, `postalCode`, `country` and `label`.
+
+### Fields the provider did not send
+
+A value holds only the fields the provider sent. In the run history, a missing field does not show, or shows as `null`. An expression that reads a missing field gets an empty value:
+
+| Kind of field                                    | Empty value                                                    |
+| ------------------------------------------------ | -------------------------------------------------------------- |
+| Text                                             | `""`                                                           |
+| Number                                           | `0`                                                            |
+| Yes / no                                         | No                                                             |
+| List                                             | An empty list                                                  |
+| Date                                             | 1 January 1970, 00:00 UTC                                      |
+| A field with its own fields, such as `organizer` | Each of its fields is empty, so `item.organizer.email` is `""` |
+
+For example, a file's `modifiedAt` reads as 1 January 1970 when the drive does not say when the file was changed.
 
 ## Declared fields
 

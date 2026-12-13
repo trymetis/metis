@@ -4,6 +4,7 @@ import { DriveNotVisibleError } from "@/drive/aggregate";
 import { getDriveSession } from "@/drive/session";
 import { failureStatus } from "@/lib/errors/provider-error";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
+import { downloadTarget } from "@/ops/drive";
 import { rateLimit, tooManyRequests } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   if (!rl.ok) return tooManyRequests(rl);
 
   try {
-    const target = await session.surface.getDownloadTarget(fileId);
+    const target = await downloadTarget(session.surface, fileId);
 
     if (target.kind === "unavailable") {
       return Response.json({ error: target.reason, webUrl: target.webUrl }, { status: 409 });

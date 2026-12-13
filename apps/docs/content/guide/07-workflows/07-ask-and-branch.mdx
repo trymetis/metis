@@ -29,6 +29,8 @@ An **If** step needs a rule you can write as a condition. When the rule is harde
 
     Under **Send these fields**, list the fields of the item that the model may read. It starts with `from`, `subject` and `snippet`. Click a suggestion to add another field, such as `body` or `to`. The help text says: "Only these fields of the item reach the model. Leave empty to send all of it."
 
+    The suggestions are the item's fields, as listed in [Fields of each kind of item](/guide/workflows/expressions#fields-of-each-kind-of-item). With the list empty, the model gets every field of the item. For mail, that includes the recipients' names, the reply-to addresses, the message ids from its headers (`messageIdHeader` and `references`) and the provider.
+
     Send only what the model needs. A long body is cut to its first 8,000 characters.
 
   </Step>

@@ -298,7 +298,7 @@ function wantedStates(ast: ParserAst | boolean): {
 }
 
 export async function listMailInState(
-  mail: MailSession,
+  mail: Pick<MailSession, "adapter" | "userId">,
   folder: MailFolder,
   state: MailListState,
   pageToken?: string,
