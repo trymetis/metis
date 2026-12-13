@@ -38,7 +38,11 @@ func newAddGatewayResendCommand() *cobra.Command {
 			if flags.endpoint != "" {
 				return addGatewayResendRemote(cmd.Context(), flags.endpoint, opts)
 			}
-			return addComponent(cmd.Context(), components.GatewayComponent, flags.yes, opts)
+			if err := addComponent(cmd.Context(), components.GatewayComponent, flags.yes, opts); err != nil {
+				return err
+			}
+			printInstalledRoutes()
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&flags.domain, "domain", "", "the mail domain")

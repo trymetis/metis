@@ -151,3 +151,55 @@ func TestDomainAndCaddyfile(t *testing.T) {
 		t.Fatalf("env %v", in.Env.Map())
 	}
 }
+
+func TestDomainBehindProxy(t *testing.T) {
+	ctx := context.Background()
+	in := newTestInstall(t, "")
+	if err := get(t, "caddy").Add(ctx, in, Options{Domain: "mail.example.com", Listen: "192.168.1.10"}); err == nil {
+		t.Fatal("--listen without --behind-proxy")
+	}
+	if err := get(t, "caddy").Add(ctx, in, Options{Domain: "mail.example.com", Proxy: true, Listen: "mail.example.com"}); err == nil {
+		t.Fatal("--listen took a hostname")
+	}
+	if err := get(t, "caddy").Add(ctx, in, Options{Domain: "mail.example.com", Proxy: true, Listen: "127.0.0.1"}); err != nil || in.State.Domain.Listen != "" {
+		t.Fatalf("loopback listen %+v %v", in.State.Domain, err)
+	}
+	if err := get(t, "caddy").Add(ctx, in, Options{Domain: "mail.example.com", Proxy: true, Listen: "192.168.1.10"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := get(t, "objstore").Add(ctx, in, Options{Direct: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.save(); err != nil {
+		t.Fatal(err)
+	}
+	if in.State.Components.Caddy != nil || caddy.Fronts(in.State) {
+		t.Fatalf("caddy runs behind the proxy: %+v", in.State.Components)
+	}
+	if _, err := os.Stat(caddy.Path(in.Dir)); !os.IsNotExist(err) {
+		t.Fatalf("a Caddyfile behind the proxy: %v", err)
+	}
+	if in.Env.Value("BETTER_AUTH_URL") != "https://mail.example.com" || in.Env.Value("METIS_DOMAIN") != "mail.example.com" {
+		t.Fatalf("env %v", in.Env.Map())
+	}
+	routes := ProxyRoutes(in.State)
+	want := []Route{{Host: "mail.example.com", Address: "192.168.1.10:3000"}, {Host: "storage.mail.example.com", Address: "192.168.1.10:9000"}}
+	if !slices.Equal(routes, want) {
+		t.Fatalf("routes %+v", routes)
+	}
+	if _, on := get(t, "caddy").Status(ctx, in.State); on {
+		t.Fatal("caddy shows as on behind the proxy")
+	}
+	if err := get(t, "caddy").Add(ctx, in, Options{Domain: "mail.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.save(); err != nil {
+		t.Fatal(err)
+	}
+	if in.State.Components.Caddy == nil || in.State.BehindProxy() || in.State.ListenAddress() != state.Loopback || ProxyRoutes(in.State) != nil {
+		t.Fatalf("back to caddy %+v %+v", in.State.Domain, in.State.Components)
+	}
+	if _, err := os.Stat(caddy.Path(in.Dir)); err != nil {
+		t.Fatalf("no Caddyfile with caddy: %v", err)
+	}
+}

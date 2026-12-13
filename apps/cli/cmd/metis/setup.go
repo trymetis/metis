@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/mail"
 	"os"
 	"path/filepath"
@@ -32,6 +33,8 @@ var setupOptions = []string{"updater", "worker", "objstore"}
 type setupFlags struct {
 	dir            string
 	domain         string
+	behindProxy    bool
+	listen         string
 	ownerEmail     string
 	databaseURL    string
 	databaseToken  string
@@ -72,11 +75,24 @@ func setupForm(ctx context.Context, flags *setupFlags, mastraURL, mastraToken, r
 		huh.NewOption("Amazon SES gateway", "gateway "+state.BackendSES),
 	}
 	googleChoice := "later"
+	https := "caddy"
+	if flags.behindProxy {
+		https = "proxy"
+	}
 	err := ui.Run(ctx,
 		huh.NewGroup(
 			huh.NewInput().Title("Domain").Description("The hostname people open, such as mail.example.com. Leave it blank to reach Metis only through an SSH tunnel for now.").Value(&flags.domain).Validate(validHost),
 			huh.NewInput().Title("Owner email").Description("The instance owner; the setup page accepts only this address.").Value(&flags.ownerEmail).Validate(validEmail),
 		),
+		huh.NewGroup(
+			huh.NewSelect[string]().Title("HTTPS").Description("Who answers HTTPS for the domain").Options(
+				huh.NewOption("Caddy on this server gets a certificate", "caddy"),
+				huh.NewOption("My own proxy or tunnel, such as Cloudflare Tunnel or nginx", "proxy"),
+			).Value(&https),
+		).WithHideFunc(func() bool { return flags.domain == "" }),
+		huh.NewGroup(
+			huh.NewInput().Title("Listen address").Description("The IP address the app listens on for your proxy. Keep 127.0.0.1 when the proxy runs on this server; anything else serves plain HTTP to that network.").Placeholder(state.Loopback).Value(&flags.listen).Validate(validListen),
+		).WithHideFunc(func() bool { return flags.domain == "" || https != "proxy" }),
 		huh.NewGroup(
 			huh.NewSelect[string]().Title("Database").Options(
 				huh.NewOption("sqld on this server", "sqld"),
@@ -115,8 +131,17 @@ func setupForm(ctx context.Context, flags *setupFlags, mastraURL, mastraToken, r
 		}
 	}
 	flags.googleNow = googleChoice == "now"
+	flags.behindProxy = flags.domain != "" && https == "proxy"
+	if !flags.behindProxy {
+		flags.listen = ""
+	}
 	flags.databaseRemote = database == "remote"
 	return nil
+}
+
+func validListen(value string) error {
+	_, err := components.ListenAddress(strings.TrimSpace(value))
+	return err
 }
 
 func requiredDatabaseURL(value string) error {
@@ -233,6 +258,15 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 	if err := validHost(flags.domain); err != nil {
 		missing = append(missing, "--domain mail.example.com")
 	}
+	if flags.behindProxy && flags.domain == "" {
+		missing = append(missing, "--domain mail.example.com for --behind-proxy")
+	}
+	if flags.listen != "" && !flags.behindProxy {
+		missing = append(missing, "--behind-proxy for --listen; with Caddy or no domain the app listens on 127.0.0.1 only")
+	}
+	if validListen(flags.listen) != nil {
+		missing = append(missing, "--listen with an IP address such as 192.168.1.10 or 0.0.0.0")
+	}
 	for _, name := range flags.with {
 		if isGatewayChoice(name) {
 			missing = append(missing, fmt.Sprintf("a running install for %s: add it after setup with sudo metis add gateway cloudflare, resend or ses --domain example.com", name))
@@ -246,9 +280,12 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 
 	if ui.Interactive() && !flags.yes {
 		summary := []string{"Install folder: " + dir, "Owner: " + flags.ownerEmail}
-		if flags.domain != "" {
+		switch {
+		case flags.behindProxy:
+			summary = append(summary, "Domain: "+flags.domain+" (your proxy serves HTTPS; the app listens on "+net.JoinHostPort(listenOrLoopback(flags.listen), strconv.Itoa(flags.appPort))+")")
+		case flags.domain != "":
 			summary = append(summary, "Domain: "+flags.domain+" (Caddy with HTTPS)")
-		} else {
+		default:
 			summary = append(summary, "Domain: none, 127.0.0.1:"+strconv.Itoa(flags.appPort)+" only")
 		}
 		if flags.databaseRemote {
@@ -322,7 +359,7 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 		return err
 	}
 	if flags.domain != "" {
-		if err := components.AddWithRequirements(ctx, in, mustComponent("caddy"), components.Options{Domain: flags.domain}); err != nil {
+		if err := components.AddWithRequirements(ctx, in, mustComponent("caddy"), components.Options{Domain: flags.domain, Proxy: flags.behindProxy, Listen: strings.TrimSpace(flags.listen)}); err != nil {
 			return err
 		}
 	}
@@ -363,7 +400,12 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 	switch {
 	case fx != nil:
 		fx.notices(env)
+		printRoutes(st)
 		ui.Info("Sign in at %s with an account from the export.", url)
+	case flags.behindProxy:
+		printRoutes(st)
+		ui.Info("Open %s/setup once your proxy or tunnel forwards %s.", url, flags.domain)
+		ui.Info("Setup code: %s", env.Value("METIS_SETUP_CODE"))
 	case flags.domain != "":
 		ui.Info("Open %s/setup once DNS for %s points at this server.", url, flags.domain)
 		ui.Info("Setup code: %s", env.Value("METIS_SETUP_CODE"))
@@ -451,12 +493,14 @@ func newSetupCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&flags.dir, "dir", mode.DefaultInstallDir, "the install folder; it must be empty")
 	cmd.Flags().StringVar(&flags.domain, "domain", "", "the hostname people open, such as mail.example.com")
+	cmd.Flags().BoolVar(&flags.behindProxy, "behind-proxy", false, "your own proxy or tunnel serves HTTPS for --domain, so Caddy does not run")
+	cmd.Flags().StringVar(&flags.listen, "listen", "", "with --behind-proxy: the IP address the app listens on (default 127.0.0.1)")
 	cmd.Flags().StringVar(&flags.ownerEmail, "owner-email", "", "the instance owner's email address")
 	cmd.Flags().StringVar(&flags.databaseURL, "database-url", "", "a libSQL URL to use instead of sqld on this server")
 	cmd.Flags().StringVar(&flags.databaseToken, "database-token", "", "the token for --database-url")
 	cmd.Flags().StringSliceVar(&flags.with, "with", []string{"updater"}, "components to add: updater, worker, objstore")
 	cmd.Flags().StringVar(&flags.version, "version", "", "install this release instead of the newest one this CLI supports")
-	cmd.Flags().IntVar(&flags.appPort, "app-port", state.DefaultPort, "the port on 127.0.0.1 the app listens on")
+	cmd.Flags().IntVar(&flags.appPort, "app-port", state.DefaultPort, "the port the app listens on")
 	cmd.Flags().StringArrayVar(&flags.env, "env", nil, "an extra KEY=VALUE for .env (repeatable)")
 	cmd.Flags().StringVar(&flags.envFile, "env-file", "", "a file of extra KEY=VALUE lines for .env")
 	cmd.Flags().BoolVar(&flags.yes, "yes", false, "skip the questions and use the flags")
@@ -464,4 +508,11 @@ func newSetupCommand() *cobra.Command {
 	cmd.Flags().StringVar(&flags.fromExport, "from-export", "", "restore an export archive onto this new server")
 	flags.identity.add(cmd)
 	return needsRoot(modes(cmd, modeInstall))
+}
+
+func listenOrLoopback(listen string) string {
+	if listen = strings.TrimSpace(listen); listen != "" {
+		return listen
+	}
+	return state.Loopback
 }

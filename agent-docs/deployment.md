@@ -118,7 +118,7 @@ See also [AGENTS.md](../AGENTS.md), [cli.md](cli.md), [updater.md](updater.md), 
   - runs `backfillServerIds` and `reconcileQuarantine` ([connections.md](connections.md));
   - records every warning for the dashboard's Deploy checks ([dashboard.md](dashboard.md)).
   - It warns on a failed probe and exits non-zero only when the run itself fails (invalid boot config such as a missing `METIS_OWNER_EMAIL`, a failed or unknown migration, a database error), so one bad server never blocks a deploy.
-- **The app publishes only `127.0.0.1:${APP_PORT}`.** With a domain it is reached through Caddy; without one, through an SSH tunnel.
+- **The app publishes only `127.0.0.1:${APP_PORT}`, unless the domain sits behind the operator's own proxy with a listen address** ([cli.md](cli.md)). With a Caddy domain it is reached through Caddy; without a domain, through an SSH tunnel.
 - **The CLI reads `.env` and the files in `env/` raw** (`apps/cli/internal/envfile`), so values reach the containers verbatim with no `$` interpolation.
 - **sqld** keeps every namespace in the `metis-sqld` volume and is health-checked with `GET /health` over bash's `/dev/tcp`, because the image has no curl or wget; the CLI waits for it to be healthy before anything that uses it.
 - **Published images.**

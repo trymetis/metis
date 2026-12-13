@@ -130,12 +130,12 @@ Before it puts the app in maintenance, it checks the required variables, the enc
 
 It works in this order, and prints a faint line for each step:
 
-1. It puts the site in maintenance. On a server with a domain, Caddy starts to give the maintenance answers, then the app and the workers are stopped (`putting the site in maintenance`, `stopping metis-app`, `stopping metis-worker-1` and so on). Without a domain, the app and the workers restart in maintenance mode (`putting the app in maintenance`).
+1. It puts the site in maintenance. When Caddy serves your domain, Caddy starts to give the maintenance answers, then the app and the workers are stopped (`putting the site in maintenance`, `stopping metis-app`, `stopping metis-worker-1` and so on). Without a domain, or behind your own proxy or tunnel, the app and the workers restart in maintenance mode (`putting the app in maintenance`).
 2. If the Resend gateway runs on this server, it stops the gateway and copies the gateway's database (`copying the Resend gateway's database (its stored messages are not copied)`).
 3. It waits for running background work to finish (`waiting for 2 running workflow runs and 0 ticks to finish`, only if there is any), then copies both databases and encrypts the archive (`copying the app database`, `copying the Mastra database`, `encrypting the archive`).
-4. After it prints the result (shown below), it starts the Resend gateway again and takes the app out of maintenance (`taking the app out of maintenance`). On a server with a domain, it then waits until the app answers and lets Caddy serve it again (`taking the site out of maintenance`).
+4. After it prints the result (shown below), it starts the Resend gateway again and takes the app out of maintenance (`taking the app out of maintenance`). When Caddy serves your domain, it then waits until the app answers and lets Caddy serve it again (`taking the site out of maintenance`).
 
-While it runs, people see the maintenance page. On a server with a domain, that is Caddy's plain maintenance page, with the status `503`. Without a domain, it is the app's own maintenance page. See [Upgrade and undo](/self-hosting/operate/upgrade-and-undo#upgrade) for both. Before it takes the app out of maintenance, it prints:
+While it runs, people see the maintenance page. When Caddy serves your domain, that is Caddy's plain maintenance page, with the status `503`. Without a domain, or behind your own proxy, it is the app's own maintenance page. See [Upgrade and undo](/self-hosting/operate/upgrade-and-undo#upgrade) for both. Before it takes the app out of maintenance, it prints:
 
 ```
 Exported /opt/metis-suite/exports/metis-export-20261111T100000Z.tar (48.2 MB) from Metis 1.4.0
@@ -169,7 +169,7 @@ The app stays in maintenance and the Resend gateway stays stopped. The export al
 sudo metis apply
 ```
 
-It lists what it will do and asks "Apply these changes?". On a server with a domain, the list looks like this, with a line for each worker, and one for the Resend gateway when it is on:
+It lists what it will do and asks "Apply these changes?". When Caddy serves your domain, the list looks like this, with a line for each worker, and one for the Resend gateway when it is on:
 
 ```
   ^ start    metis-app
@@ -177,7 +177,7 @@ It lists what it will do and asks "Apply these changes?". On a server with a dom
   > take the site out of maintenance
 ```
 
-Answer **Yes**, or pass `--yes`. It starts the app and the workers, waits until the app answers, and only then lets Caddy serve the app again, so visitors never get an error in between.
+Answer **Yes**, or pass `--yes`. It starts the app and the workers, and waits until the app answers. When Caddy serves your domain, only then does Caddy serve the app again, so visitors never get an error in between.
 
 The same command brings the app back when the CLI could not. A command says so with a warning that starts "Taking the app out of maintenance failed:", followed by the error, and ends "Run sudo metis apply."
 
@@ -214,8 +214,12 @@ The same command brings the app back when the CLI could not. A command says so w
   2026-11-11T10:00:00Z". Setup takes the owner email from the archive, and the domain from the
   archive's address, unless you pass `--owner-email` or `--domain`. In the form they are filled in
   already, and with `--yes` you need not pass them. If the old address was `localhost` or an IP
-  address, the domain is left blank. Choose the components for this server. They are not in the
-  archive.
+  address, the domain is left blank. When the domain is filled in, the form also asks **HTTPS**:
+  Caddy on this server, or your own proxy or tunnel, with its **Listen address**. The archive does
+  not hold this choice, so pass `--behind-proxy` (and `--listen`) with `--yes` to restore behind
+  your own proxy. See [Use your own proxy or
+  tunnel](/self-hosting/install/domain-and-https#use-your-own-proxy-or-tunnel). Choose the
+  components for this server. They are not in the archive.
 </Step>
 
   <Step title="Wait for it to start">
@@ -228,7 +232,9 @@ The same command brings the app back when the CLI could not. A command says so w
     `loading the app database from the export` and
     `loading the Mastra database from the export`. It prints no setup code. At the end, it
     prints, for example, "Sign in at https://mail.example.com with an
-    account from the export."
+    account from the export." Behind your own proxy, the routes your
+    proxy needs come right before that line, under "Your proxy or tunnel
+    serves HTTPS and forwards each host over plain HTTP:".
 
   </Step>
 </Steps>
@@ -280,7 +286,7 @@ Before it changes anything, it checks the two databases, as [`metis db load` doe
 - "Pass `--token` and `--mastra-token`: the app needs a token for each database."
 - "`--to`: the target database is not empty", which names something the database already holds
 
-Then it puts the site in maintenance, as `sudo metis db export` does (see [Export the server](#export-the-server)), copies both databases and prints "Copied both databases". It switches the app to the new databases, runs preflight and starts the app on them. On a server with a domain, Caddy keeps giving the maintenance answers until the app answers on the new databases. Then it prints "Metis runs on the new databases". If the old databases were on the server's sqld, it also prints one of these:
+Then it puts the site in maintenance, as `sudo metis db export` does (see [Export the server](#export-the-server)), copies both databases and prints "Copied both databases". It switches the app to the new databases, runs preflight and starts the app on them. When Caddy serves your domain, Caddy keeps giving the maintenance answers until the app answers on the new databases. Then it prints "Metis runs on the new databases". If the old databases were on the server's sqld, it also prints one of these:
 
 - "sqld keeps the old copy. Once you are sure, remove it with sudo metis remove sqld `--purge`."
 - "sqld keeps the old copy and still serves the Resend gateway.", when the Resend gateway keeps its database on the server's sqld.

@@ -81,7 +81,7 @@ If the app finds no usable address, the audit log row has no IP address, sign-in
 
 #### When to fill it in
 
-- **Behind the Caddy that `metis domain` adds, or behind one load balancer** that adds the caller's address to the end of `X-Forwarded-For`: leave the field empty.
+- **Behind the Caddy that `metis domain` adds, or behind one load balancer or proxy** that adds the caller's address to the end of `X-Forwarded-For`, such as your own proxy with `metis domain set mail.example.com --behind-proxy`: leave the field empty.
 - **Cloudflare in front of the Caddy that `metis domain` adds:** list Cloudflare's address ranges. The app then takes the visitor's address from `cf-connecting-ip`. If you do not, every visitor who comes through one Cloudflare server gets that server's address. They share one rate limit, and the audit log shows the same address for all of them. See [Behind Cloudflare or another CDN](/self-hosting/install/domain-and-https#behind-cloudflare-or-another-cdn).
 - **Another CDN in front of the Caddy that `metis domain` adds:** listing the CDN's ranges does not help. Caddy replaces the `X-Forwarded-For` header that the CDN sends with the CDN server's address, and the app reads no other CDN's header. Visitors still share the CDN server's address.
 - **A CDN in front of your own proxy**, where that proxy keeps the CDN's `X-Forwarded-For` and adds the CDN server's address after it: list the CDN's address ranges.

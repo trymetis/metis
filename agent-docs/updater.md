@@ -65,14 +65,14 @@ See also [AGENTS.md](../AGENTS.md), [deployment.md](deployment.md), [configurati
 - **`snapshots`** says whether this install can snapshot its database; `rollback_version` is set only when it can and a snapshot is kept.
 - **Errors are Connect codes**, returned by `manager.go` and `releases.go` and mapped by the app in `toOrpcError`.
 
-- **While an upgrade or undo has the app away, visitors keep getting the maintenance answers when the server has a domain**, because Caddy gives them and stays up for the whole run ([cli.md](cli.md) → `stack.Maintenance`, [configuration.md](configuration.md)).
+- **While an upgrade or undo has the app away, visitors keep getting the maintenance answers when Caddy serves the domain**, because Caddy gives them and stays up for the whole run ([cli.md](cli.md) → `stack.Maintenance`, [configuration.md](configuration.md)).
   - The updater stops the app and workers behind Caddy; after `READY` it calls `leaveMaintenance`, which hands the site back to the app.
   - A hand-back that still fails after its retries does not undo a good release: the run ends `SUCCEEDED` with the reason in `error` (a restore ends `FAILED` with it appended), `metis update` and `metis undo` print it as a warning, and the Updates page shows it under the result. It names `sudo metis apply`, which ends the maintenance.
   - Without a domain nothing stands in front of the app: it is recreated with `METIS_MAINTENANCE`, so it answers nothing while it starts, and again while the new release starts. The maintenance page shows only when the database copy outlasts the app's start.
   - `StackBackend.Maintenance` is `stack.Maintenance`; in maintenance the app answers from its proxy without the database, so an app that is up keeps serving the page while sqld is stopped.
   - Every way out ends it: the switch replaces the app and workers, `leaveMaintenance` runs after a successful `READY` on an upgrade, a restore and an undo, and a failed snapshot, or an undo that could not enter maintenance, takes the running release out of maintenance before it reports `FAILED`.
 - **The upgrade sequence.** `PULL` the target; `SNAPSHOT` (only with snapshots): enter maintenance, stop sqld, copy its volume, start sqld; `PREFLIGHT`, which migrates the database; `SWITCH` the app to the target; then `READY`: poll the app's `/api/readyz` until it answers 200 or the deadline passes.
-  - Without a domain the switch ends maintenance; with a domain, Caddy hands back after `READY`.
+  - Without Caddy the switch ends maintenance; with Caddy, it hands back after `READY`.
 - **The undo sequence** (`UPGRADE_KIND_ROLLBACK`). `PULL` the previous release; `RESTORE`: put the app in maintenance, stop sqld, replace its volume with the kept snapshot, start sqld; `SWITCH`; `READY`.
 - **States.**
   - `RUNNING`, then `SUCCEEDED`.
@@ -92,7 +92,7 @@ See also [AGENTS.md](../AGENTS.md), [deployment.md](deployment.md), [configurati
   - The step names come from `Manager.OnStep`, which the manager calls as it enters a step: inside `Upgrade` or `Rollback` for the pull, then on the upgrade's own goroutine, the one the stack's progress lines are printed from, so a name always precedes its step's lines. The hook gets a copy of the record and must not call the manager, which holds its lock during the first call; the updater service sets no hook.
   - The signal handler reads the step from the live record, and `Manager.upgrade` and `Manager.undo` check for a cancel once the pull returns and then run every later step on an uncancellable context, so a signal during the pull stops the run before anything changed and none can stop it between maintenance and the switch.
 - **Settings.** The install directory comes from `/etc/metis/install-dir`, or `METIS_INSTALL_DIR` in the container; the socket, readiness timeout and release cache TTL come from `--socket`, `--ready-timeout` and `--releases-ttl`, or `METIS_UPDATER_SOCKET`, `METIS_UPDATER_READY_TIMEOUT` and `METIS_UPDATER_RELEASES_TTL`.
-  - Readiness is `http://127.0.0.1:APP_PORT/api/readyz`, or `http://app:3000/api/readyz` in docker mode; `METIS_UPDATER_READY_URL` overrides it.
+  - Readiness is `http://LOCAL:APP_PORT/api/readyz`, where `LOCAL` is the app's listen address (`state.LocalAddress`, loopback unless the domain sits behind the operator's proxy), or `http://app:3000/api/readyz` in docker mode; `METIS_UPDATER_READY_URL` overrides it.
 - **Releases** are read anonymously from the registry's tag list and cached for the TTL; a failed refresh keeps serving the last list.
 - **Steps** (`StackBackend`).
   - `Pull` pulls the target's app, preflight and worker images.

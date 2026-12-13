@@ -1,20 +1,27 @@
 ---
 title: Domain and HTTPS
-description: Serve your instance on your own domain with an automatic HTTPS certificate.
+description: Serve your instance on your own domain over HTTPS, with a certificate from Caddy or through your own proxy or tunnel.
 ---
 
 Until you set a domain, the app listens only on the server itself, at `127.0.0.1:3000`. Without HTTPS, sign-in cookies are not marked secure, so the app is not exposed to the internet. You reach it through an SSH tunnel instead.
 
-Once you set a domain, the `metis` CLI adds Caddy, a web server that gets and renews an HTTPS certificate for you. This page is for a server the `metis` CLI runs. Container platforms and Vercel handle HTTPS themselves.
+Once you set a domain, HTTPS is served in one of two ways:
+
+- **Caddy**, the usual choice. The `metis` CLI adds Caddy, a web server that gets and renews an HTTPS certificate for you. See [Set the domain](#set-the-domain).
+- **Your own proxy or tunnel**, such as Cloudflare Tunnel, nginx or Traefik. A proxy is a server that passes requests on to another one. Yours serves HTTPS and passes requests on to the app over plain HTTP. Caddy does not run. See [Use your own proxy or tunnel](#use-your-own-proxy-or-tunnel).
+
+This page is for a server the `metis` CLI runs. Container platforms and Vercel handle HTTPS themselves.
 
 ## Before you start
 
-- Make sure ports 80 and 443 are open on the server and its firewall. Port 443 is used over TCP, and over UDP for HTTP/3.
-- Decide on the domain, for example `mail.example.com`. Its DNS record must point at the server. The CLI can create it for you on Cloudflare (see below).
+Decide on the domain, for example `mail.example.com`. Then:
+
+- **With Caddy:** make sure ports 80 and 443 are open on the server and its firewall. Port 443 is used over TCP, and over UDP for HTTP/3. The domain's DNS record must point at the server. The CLI can create it for you on Cloudflare (see below).
+- **With your own proxy or tunnel:** it must serve HTTPS for the domain and be able to reach the server. The domain's DNS record points at your proxy or tunnel, and you create it yourself. The server needs no open ports 80 and 443.
 
 ## Set the domain
 
-Run:
+To serve the domain through Caddy, run:
 
 ```bash
 sudo metis domain set mail.example.com
@@ -27,15 +34,15 @@ Write the name only, without `https://`. The command:
 3. Shows what it changes and restarts the app on the new address.
 4. Creates or lists the DNS record (see below).
 
-It prints "Metis is served on https://mail.example.com once its DNS points at this server". Then it ends with a warning about passkeys, on a line that starts with `!`. See [Passkeys and your address](#passkeys-and-your-address). Caddy gets the certificate on the first request, so the first page load can take a few seconds.
+It prints "Metis is served on https://mail.example.com once its DNS points at this server". When the address changes, it then ends with a warning about passkeys, on a line that starts with `!`. See [Passkeys and your address](#passkeys-and-your-address). Caddy gets the certificate on the first request, so the first page load can take a few seconds.
 
 You can also set the domain during the install, in the **Domain** field of the form or with `--domain`. Setup creates no DNS record. See [Install with the metis CLI](/self-hosting/install/install-with-bootstrap).
 
-To move to another domain, run the same command with the new name.
+To move to another domain, run the same command with the new name. Without `--behind-proxy`, the command always serves the domain through Caddy. On a server behind your own proxy, it switches to Caddy. See [Switch between Caddy and your own proxy](#switch-between-caddy-and-your-own-proxy).
 
 ### The DNS record
 
-The command finds the server's public IPv4 address. Then:
+With Caddy, the command finds the server's public IPv4 address. Then:
 
 - **With a Cloudflare API token,** when the domain's zone is on that Cloudflare account, it creates an A record that points the domain at the server, and prints a line such as "DNS A mail.example.com → 203.0.113.10". Pass the token on the same line:
 
@@ -50,13 +57,97 @@ The command finds the server's public IPv4 address. Then:
 
 If the server's address cannot be found, the command prints nothing about DNS. Create the record yourself.
 
+## Use your own proxy or tunnel
+
+To serve the domain through your own proxy or tunnel, run:
+
+```bash
+sudo metis domain set mail.example.com --behind-proxy
+```
+
+The command:
+
+1. Changes `BETTER_AUTH_URL` to `https://mail.example.com` in `/opt/metis-suite/.env`, as with Caddy.
+2. Stops and removes Caddy, if it ran.
+3. Makes the app answer over plain HTTP on the listen address, `127.0.0.1:3000` by default. See [The listen address](#the-listen-address).
+4. Shows what it changes and restarts the app on the new address.
+
+It creates no DNS record and lists none. It then prints the route your proxy needs for each host: the public `https://` address, and the plain `http://` address it forwards to. For example:
+
+```
+✓ Metis is served on https://mail.example.com once your proxy or tunnel forwards it
+Your proxy or tunnel serves HTTPS and forwards each host over plain HTTP:
+  https://mail.example.com → http://127.0.0.1:3000
+```
+
+When the address changes, it then ends with the same warning about passkeys as with Caddy. See [Passkeys and your address](#passkeys-and-your-address).
+
+The app's port is the one you chose with `metis setup --app-port`, `3000` by default. Nothing else changes it.
+
+You can also choose your own proxy during the install. In the form, pick **My own proxy or tunnel, such as Cloudflare Tunnel or nginx** under **HTTPS**, or pass `--behind-proxy`. See [Install with the metis CLI](/self-hosting/install/install-with-bootstrap#install-without-questions).
+
+### The listen address
+
+The listen address is the IP address of the server that the app answers on. By default it is `127.0.0.1`, so only a proxy or a tunnel that runs on the same server can reach the app. Keep it when your proxy runs on the server. A proxy that runs in a Docker container on the server reaches `127.0.0.1` only with host networking. Otherwise, pass an address of the server that the container can reach.
+
+When your proxy runs on another machine, pass the server's address that the proxy reaches with `--listen`:
+
+```bash
+sudo metis domain set mail.example.com --behind-proxy --listen 192.168.1.10
+```
+
+- `--listen` takes an IP address only. `0.0.0.0` makes the app answer on every IPv4 address of the server. An IPv6 address is shown in square brackets in the routes, such as `http://[::]:3000`.
+- `--listen` works only with `--behind-proxy`. With Caddy, the app always listens on `127.0.0.1`.
+- Each run of `metis domain set` uses only the flags you give it. If you leave out `--listen`, the address goes back to `127.0.0.1`.
+
+With any address other than `127.0.0.1` or `::1`, the command also warns, for example: "These addresses answer over plain HTTP to anyone who can reach 0.0.0.0; let only your proxy reach them." Set a firewall so that only your proxy reaches the app's port, and the ports of the Resend gateway and storage when they are on. Rules in a host firewall such as ufw do not cover ports that Docker opens. Use your cloud provider's firewall, or add the rule to Docker's `DOCKER-USER` chain. A caller who reaches the app directly skips HTTPS, and can send any address as their own. See [Proxies](/self-hosting/reference/dashboard-settings#proxies).
+
+### Other hosts behind your proxy
+
+The Resend gateway and object storage with `--direct` each have their own host on your domain. Behind your own proxy, each one also answers on a fixed port of the listen address:
+
+| Host                       | Your proxy forwards it to | When                                                                                                                  |
+| -------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `mail.example.com`         | `http://127.0.0.1:3000`   | Always. The port is the app's port.                                                                                   |
+| `resend.mail.example.com`  | `http://127.0.0.1:8787`   | The [Resend gateway](/self-hosting/mail-gateways/resend) is on. With `--host`, the host is the one you chose.         |
+| `storage.mail.example.com` | `http://127.0.0.1:9000`   | [Object storage with `--direct`](/self-hosting/configure/drive-transfers#direct-transfers-through-your-domain) is on. |
+
+The ports `8787` and `9000` are fixed. If another service on the server already uses port `8787` or `9000` on the listen address, the command fails. Free the port or choose another listen address, then run the command again. `metis domain set`, `metis add gateway resend` and `metis add objstore --direct` each print the full list of routes when they finish, for example:
+
+```
+Your proxy or tunnel serves HTTPS and forwards each host over plain HTTP:
+  https://mail.example.com → http://127.0.0.1:3000
+  https://resend.mail.example.com → http://127.0.0.1:8787
+  https://storage.mail.example.com → http://127.0.0.1:9000
+```
+
+### What your proxy needs
+
+Set up your proxy or tunnel so that:
+
+- **Every host in the list has HTTPS** with a valid certificate.
+- **Every host is forwarded to its address** over plain HTTP.
+- **Every host has a DNS record** that points at your proxy or tunnel. The CLI creates none.
+- **The app gets requests from the internet** for webhooks and push, which send `POST` requests to paths under `/api/inbound/`. See [Webhooks and push](/self-hosting/configure/background-work#webhooks-and-push).
+- **The server can reach every host in the list.** With push, the Resend gateway reaches the app through its public address, such as `https://mail.example.com`. The app and `sudo metis gateway token` reach the gateway at `https://resend.mail.example.com`, and the app reaches the storage at `https://storage.mail.example.com`. Resend's webhook and the browsers reach the same addresses from the internet.
+- **Your proxy adds the visitor's address** to the `X-Forwarded-For` header. See [Behind Cloudflare or another CDN](#behind-cloudflare-or-another-cdn).
+
+## Switch between Caddy and your own proxy
+
+You can switch at any time. Run `metis domain set` with the same domain:
+
+- **To your own proxy,** add `--behind-proxy`. Caddy stops and its container is removed. Its certificates stay on the server, in the `metis-caddy-data` Docker volume, and are reused if you go back to Caddy. The CLI has no command that deletes them.
+- **Back to Caddy,** leave out `--behind-proxy`. Open ports 80 and 443 first, and point `mail.example.com` back at the server (see [Before you start](#before-you-start)). Caddy starts again, and the app listens on `127.0.0.1` only. The Resend gateway and storage no longer answer on the listen address: Caddy serves their hosts. The command creates or lists the DNS record for the domain only. If the Resend gateway or storage with `--direct` is on, point `resend.mail.example.com` and `storage.mail.example.com` at the server yourself.
+
+When the domain stays the same, the address users open does not change. Passkeys keep working, and the command prints no warning about them.
+
 ## Remove the domain
 
 ```bash
 sudo metis domain remove
 ```
 
-`BETTER_AUTH_URL` goes back to `http://localhost:3000`, Caddy stops, and the command prints "Metis is reachable on 127.0.0.1 only", followed by the same warning about passkeys. Reach the app through an SSH tunnel again. The certificates stay on the server, in the `metis-caddy-data` Docker volume, so they are reused if you set the domain again.
+It works the same with Caddy or with your own proxy. `BETTER_AUTH_URL` goes back to `http://localhost:3000`, and Caddy stops if it runs. The app listens on `127.0.0.1` only again. The command prints "Metis is reachable on 127.0.0.1 only", followed by the same warning about passkeys. Reach the app through an SSH tunnel again. The certificates stay on the server, in the `metis-caddy-data` Docker volume, so they are reused if you set the domain again with Caddy.
 
 :::warning[Update your OAuth redirect URIs]
 The redirect URIs for Google, Microsoft and Zoho are built from your app's address. After you change the domain, open each provider page under **Dashboard**, **System**, copy the new **Redirect URI** and register it in the provider's console. Until you do, connecting those accounts fails. See [OAuth providers](/self-hosting/configure/sign-in-providers).
@@ -85,11 +176,15 @@ A user who has only passkeys and no backup codes left cannot get back in after t
 
 Open the **Instance** page under **System** in the owner dashboard. The **App** card shows the **Public URL**, and **Secure cookies** reads **Yes** once the address starts with `https://`.
 
+On the server, `sudo metis status` shows the domain under its heading. With Caddy, the line reads, for example, "https://mail.example.com through Caddy". Behind your own proxy, it reads "https://mail.example.com through your proxy, which forwards to 127.0.0.1:3000". See [Health checks](/self-hosting/operate/health-checks#check-the-server-with-the-metis-cli).
+
 ## Behind Cloudflare or another CDN
 
-A CDN (content delivery network) is a service, such as Cloudflare, that sits in front of your server and passes requests on to it. Behind a CDN, requests reach Caddy from the CDN's servers, not from your visitors.
+A CDN (content delivery network) is a service, such as Cloudflare, that sits in front of your server and passes requests on to it. Behind a CDN, requests reach Caddy, or your own proxy, from the CDN's servers, not from your visitors.
 
 The app uses each visitor's address for rate limits, sign-in limits and the IP addresses in the audit log. If you do nothing, every visitor who comes through one CDN server gets that server's address. They share one rate limit, and the audit log shows the same address for all of them.
+
+### With Caddy
 
 If you use Cloudflare, you can fix this. List Cloudflare's address ranges:
 
@@ -110,17 +205,37 @@ List only Cloudflare's published ranges. A list that is too wide, such as `0.0.0
 Without a CDN, Caddy alone needs nothing in this list.
 :::
 
+### With your own proxy
+
+Behind your own proxy, the app takes the visitor's address from the `X-Forwarded-For` header. Set your proxy to add the address of the computer that connected to it to the end of that header. Then:
+
+- **With no CDN in front of your proxy,** leave **Trusted proxies** empty.
+- **With a CDN in front of your proxy,** and your proxy keeps the CDN's `X-Forwarded-For` and adds the CDN server's address after it, list the CDN's published address ranges in **Trusted proxies**, as in the steps above. This works for any CDN, not only Cloudflare.
+- **If your proxy sends no `X-Forwarded-For`,** the app finds no visitor address. See [Proxies](/self-hosting/reference/dashboard-settings#proxies) for what happens then.
+
+Webhooks with **Only from these IPs** use the separate **Trusted proxies** list on the **Workflow runner** page. See [Webhooks that only accept some addresses](/self-hosting/configure/background-work#webhooks-that-only-accept-some-addresses).
+
 ## If something goes wrong
 
 | Message                                                                                                                 | What to do                                                                                                                                                                                      |
 | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Enter a hostname such as mail.example.com, without https://."                                                          | Write the domain name only, such as `mail.example.com`.                                                                                                                                         |
 | "Metis domain set changes the server; run it as root: sudo metis domain set mail.example.com."                          | Run the command with `sudo`. `metis domain remove` says the same, with "sudo metis domain remove".                                                                                              |
+| "--listen takes an IP address such as 192.168.1.10 or 0.0.0.0, not proxy.example.com."                                  | Pass an IP address of the server, not a name. An IPv6 address with a zone, such as `fe80::1%eth0`, is refused too.                                                                              |
+| "--listen needs --behind-proxy; with Caddy the app listens on 127.0.0.1 only."                                          | Add `--behind-proxy`, or leave out `--listen` to use Caddy.                                                                                                                                     |
 | "Objstore `--direct` serves files from a public host on the domain; run `metis add objstore` without `--direct` first." | Object storage serves files on your domain. Run `sudo metis add objstore` first, then remove the domain. See [Drive transfers](/self-hosting/configure/drive-transfers#storage-on-your-server). |
 | "The Resend gateway needs a public HTTPS address; run `metis remove gateway resend` first."                             | Remove the Resend gateway first. See [Set up the Resend gateway](/self-hosting/mail-gateways/resend).                                                                                           |
 
-If the certificate never arrives, check that DNS points at this server and that ports 80 and 443 are reachable from the internet. Caddy's log shows what failed:
+With Caddy, if the certificate never arrives, check that DNS points at this server and that ports 80 and 443 are reachable from the internet. Caddy's log shows what failed:
 
 ```bash
 sudo metis logs caddy
 ```
+
+Behind your own proxy, Caddy does not run, so that command says "Caddy has no containers." If your proxy gets no answer, check that the app answers on the listen address. On the server, run, for example:
+
+```bash
+curl -sS http://127.0.0.1:3000/api/livez
+```
+
+Use the address and port from the routes the command printed. If the app answers there, check your proxy's own log. During an upgrade, an undo, an export or a database move, the app restarts, and nothing answers on its port for a short time. See [Upgrade and undo](/self-hosting/operate/upgrade-and-undo#upgrade).

@@ -13,7 +13,8 @@ import (
 func fronted() *state.State {
 	st := state.New()
 	st.App.Version = "1.4.0"
-	st.Components.Caddy = &state.Caddy{Domain: "mail.example.com"}
+	st.Components.Caddy = &state.Caddy{}
+	st.Domain = &state.Domain{Host: "mail.example.com"}
 	st.Components.Gateways = map[string]state.Gateway{"example.com": {Resend: &state.GatewayResend{Host: "resend.mail.example.com"}}}
 	st.Components.Objstore = &state.Objstore{Direct: true}
 	return st
@@ -32,6 +33,12 @@ func TestRender(t *testing.T) {
 	st := state.New()
 	if Sites(st) != nil || Fronts(st) {
 		t.Fatal("sites without caddy")
+	}
+	st = fronted()
+	st.Domain.Proxy = true
+	st.Components.Caddy = nil
+	if Sites(st) != nil || Fronts(st) || len(Public(st)) != 3 {
+		t.Fatal("caddy serves a domain behind the operator's proxy")
 	}
 	st = fronted()
 	want := "mail.example.com {\n\treverse_proxy app:3000\n}\n\nresend.mail.example.com {\n\treverse_proxy gateway-resend:8787\n}\n\nstorage.mail.example.com {\n\treverse_proxy objstore:9000\n}\n"

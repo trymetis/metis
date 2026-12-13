@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -31,8 +33,15 @@ type componentStatus struct {
 	Healthy bool   `json:"healthy"`
 }
 
+type domainStatus struct {
+	Host     string `json:"host"`
+	ServedBy string `json:"servedBy"`
+	Listen   string `json:"listen"`
+}
+
 type statusReport struct {
 	Version    string            `json:"version"`
+	Domain     *domainStatus     `json:"domain,omitempty"`
 	Updater    string            `json:"updater"`
 	Last       json.RawMessage   `json:"lastUpgrade"`
 	Components []componentStatus `json:"components"`
@@ -56,6 +65,11 @@ func newStatusCommand() *cobra.Command {
 				return encoder.Encode(report)
 			}
 			ui.Heading("Metis %s", report.Version)
+			if domain := report.Domain; domain != nil && domain.ServedBy == "proxy" {
+				ui.Info("https://%s through your proxy, which forwards to %s", domain.Host, domain.Listen)
+			} else if domain != nil {
+				ui.Info("https://%s through Caddy", domain.Host)
+			}
 			table := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 			for _, component := range report.Components {
 				mark := "ok"
@@ -107,6 +121,12 @@ func collectStatus(ctx context.Context) (statusReport, error) {
 		return statusReport{}, err
 	}
 	report := statusReport{Version: st.App.Version, Updater: "off", Last: st.Updater.Last}
+	if host := st.DomainHost(); host != "" {
+		report.Domain = &domainStatus{Host: host, ServedBy: "caddy", Listen: net.JoinHostPort(st.ListenAddress(), strconv.Itoa(st.AppPort))}
+		if st.BehindProxy() {
+			report.Domain.ServedBy = "proxy"
+		}
+	}
 	if st.Components.Updater != nil {
 		report.Updater = string(st.Components.Updater.Mode)
 	}

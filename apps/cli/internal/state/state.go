@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -12,10 +13,11 @@ import (
 )
 
 const (
-	SchemaVersion = 2
+	SchemaVersion = 3
 	FileName      = "metis.json"
 	LockName      = "metis.lock"
 	DefaultPort   = 3000
+	Loopback      = "127.0.0.1"
 )
 
 type Images struct {
@@ -31,8 +33,12 @@ type App struct {
 
 type Sqld struct{}
 
-type Caddy struct {
-	Domain string `json:"domain"`
+type Caddy struct{}
+
+type Domain struct {
+	Host   string `json:"host"`
+	Proxy  bool   `json:"proxy,omitempty"`
+	Listen string `json:"listen,omitempty"`
 }
 
 type UpdaterMode string
@@ -141,6 +147,7 @@ type State struct {
 	SchemaVersion    int           `json:"schemaVersion"`
 	WrittenBy        string        `json:"writtenBy"`
 	AppPort          int           `json:"appPort"`
+	Domain           *Domain       `json:"domain,omitempty"`
 	App              App           `json:"app"`
 	Components       Components    `json:"components"`
 	Updater          UpdaterRecord `json:"updater"`
@@ -152,6 +159,37 @@ const (
 	OperationExport = "export"
 	OperationMove   = "move"
 )
+
+func (st *State) DomainHost() string {
+	if st.Domain == nil {
+		return ""
+	}
+	return st.Domain.Host
+}
+
+func (st *State) BehindProxy() bool {
+	return st.Domain != nil && st.Domain.Proxy
+}
+
+func (st *State) ListenAddress() string {
+	if st.BehindProxy() && st.Domain.Listen != "" {
+		return st.Domain.Listen
+	}
+	return Loopback
+}
+
+func (st *State) LocalAddress() string {
+	address, err := netip.ParseAddr(st.ListenAddress())
+	switch {
+	case err != nil:
+		return Loopback
+	case address.IsUnspecified() && address.Is6():
+		return "::1"
+	case address.IsUnspecified():
+		return Loopback
+	}
+	return address.String()
+}
 
 func (st *State) RunningOperation() (string, time.Time, bool) {
 	if st.Running == nil {
@@ -208,6 +246,13 @@ func decode(raw []byte) (*State, error) {
 	}
 	if head.SchemaVersion < 2 {
 		upgraded, err := mergeGateways(raw)
+		if err != nil {
+			return nil, fmt.Errorf("metis.json: %w", err)
+		}
+		raw = upgraded
+	}
+	if head.SchemaVersion < 3 {
+		upgraded, err := liftDomain(raw)
 		if err != nil {
 			return nil, fmt.Errorf("metis.json: %w", err)
 		}
@@ -283,6 +328,45 @@ func mergeGateways(raw []byte) ([]byte, error) {
 		}
 		doc["components"] = merged
 	}
+	return json.Marshal(doc)
+}
+
+func liftDomain(raw []byte) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	var components map[string]json.RawMessage
+	if len(doc["components"]) > 0 {
+		if err := json.Unmarshal(doc["components"], &components); err != nil {
+			return nil, err
+		}
+	}
+	old := components["caddy"]
+	if len(old) == 0 || string(old) == "null" {
+		return raw, nil
+	}
+	var caddy struct {
+		Domain string `json:"domain"`
+	}
+	if err := json.Unmarshal(old, &caddy); err != nil {
+		return nil, err
+	}
+	if caddy.Domain == "" {
+		delete(components, "caddy")
+	} else {
+		components["caddy"] = json.RawMessage("{}")
+		lifted, err := json.Marshal(Domain{Host: caddy.Domain})
+		if err != nil {
+			return nil, err
+		}
+		doc["domain"] = lifted
+	}
+	merged, err := json.Marshal(components)
+	if err != nil {
+		return nil, err
+	}
+	doc["components"] = merged
 	return json.Marshal(doc)
 }
 

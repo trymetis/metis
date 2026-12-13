@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"golang.org/x/mod/semver"
 
+	"github.com/trymetis/metis/apps/cli/internal/catalog"
 	"github.com/trymetis/metis/apps/cli/internal/cloudflare"
 	"github.com/trymetis/metis/apps/cli/internal/gateways"
 	"github.com/trymetis/metis/apps/cli/internal/resend"
@@ -387,7 +390,7 @@ func createBucket(ctx context.Context, in *Install, keyID, secret, bucket string
 }
 
 func addResend(ctx context.Context, in *Install, opts Options) (state.Gateway, string, error) {
-	if in.State.Components.Caddy == nil {
+	if in.State.DomainHost() == "" {
 		return state.Gateway{}, "", errors.New("the Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first")
 	}
 	domain := opts.Domain
@@ -396,7 +399,7 @@ func addResend(ctx context.Context, in *Install, opts Options) (state.Gateway, s
 	}
 	host := strings.ToLower(opts.Host)
 	if host == "" {
-		host = "resend." + in.State.Components.Caddy.Domain
+		host = "resend." + in.State.DomainHost()
 	}
 	database := opts.Database
 	if database == "" {
@@ -423,8 +426,10 @@ func addResend(ctx context.Context, in *Install, opts Options) (state.Gateway, s
 		return state.Gateway{}, "", err
 	}
 	var extra []cloudflare.Record
-	if ip, err := cloudflare.PublicIPv4(ctx); err == nil {
-		extra = append(extra, cloudflare.Record{Type: "A", Name: host, Value: ip})
+	if !in.State.BehindProxy() {
+		if ip, err := cloudflare.PublicIPv4(ctx); err == nil {
+			extra = append(extra, cloudflare.Record{Type: "A", Name: host, Value: ip})
+		}
 	}
 	opts.Domain = domain
 	setUp, err := SetUpResendDomain(ctx, opts, env.Value("RESEND_API_KEY"), extra)
@@ -498,6 +503,11 @@ func addResend(ctx context.Context, in *Install, opts Options) (state.Gateway, s
 	}
 	apiToken := env.Value("API_TOKEN")
 	in.After = append(in.After, func(ctx context.Context) error {
+		if in.State.BehindProxy() {
+			local := "http://" + net.JoinHostPort(in.State.LocalAddress(), strconv.Itoa(catalog.ResendPort))
+			ui.Info("Waiting for the gateway to answer on %s…", local)
+			return gateways.WaitHealthy(ctx, local, apiToken, 3*time.Minute)
+		}
 		ui.Info("Waiting for https://%s to answer (Caddy may first need a certificate)…", host)
 		return gateways.WaitHealthy(ctx, "https://"+host, apiToken, 3*time.Minute)
 	})

@@ -34,7 +34,11 @@ With a domain, browsers can transfer files with the storage directly, without pa
 sudo metis add objstore --direct
 ```
 
-The storage is then served on `storage.` followed by your domain, such as `storage.mail.example.com`, through Caddy. The CLI also sets the storage's CORS rule for the app's address. The CLI creates no DNS record for `storage.mail.example.com`: point it at the server yourself. `--direct` needs a domain first. Without one, it is refused with "--direct serves files from storage. plus the domain; run metis domain set HOST first." See [Domain and HTTPS](/self-hosting/install/domain-and-https).
+The storage is then served on `storage.` followed by your domain, such as `storage.mail.example.com`, through Caddy or through your own proxy. The CLI also sets the storage's CORS rule for the app's address. The CLI creates no DNS record for `storage.mail.example.com`. With Caddy, point it at the server yourself.
+
+Behind your own proxy or tunnel, point the DNS record at your proxy instead. The command ends with the routes your proxy needs, such as "https://storage.mail.example.com → http://127.0.0.1:9000". Give `storage.mail.example.com` HTTPS and forward it to port `9000` on the listen address. Browsers reach it from the internet, and the app on the server reaches it too, at `https://storage.mail.example.com`. See [Use your own proxy or tunnel](/self-hosting/install/domain-and-https#use-your-own-proxy-or-tunnel).
+
+`--direct` needs a domain first, served by Caddy or by your own proxy. Without one, it is refused with "--direct serves files from storage. plus the domain; run metis domain set HOST first." See [Domain and HTTPS](/self-hosting/install/domain-and-https).
 
 To go back to relayed transfers, run `sudo metis add objstore` again without `--direct`.
 

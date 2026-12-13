@@ -70,7 +70,7 @@ func StorageHost(domain string) string {
 }
 
 func Fronts(st *state.State) bool {
-	return st.Components.Caddy != nil && st.Components.Caddy.Domain != ""
+	return st.Components.Caddy != nil && st.DomainHost() != "" && !st.BehindProxy()
 }
 
 func Path(installDir string) string {
@@ -85,7 +85,14 @@ func Sites(st *state.State) []Site {
 	if !Fronts(st) {
 		return nil
 	}
-	domain := st.Components.Caddy.Domain
+	return Public(st)
+}
+
+func Public(st *state.State) []Site {
+	domain := st.DomainHost()
+	if domain == "" {
+		return nil
+	}
 	sites := []Site{{Host: domain, Upstream: AppUpstream}}
 	if _, resend := st.Components.ResendGateway(); resend != nil && resend.Host != "" {
 		sites = append(sites, Site{Host: resend.Host, Upstream: "gateway-resend:8787"})

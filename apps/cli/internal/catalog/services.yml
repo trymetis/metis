@@ -59,7 +59,7 @@ services:
     environment:
       METIS_UPDATER_SOCKET: /run/metis-updater/updater.sock
     ports:
-      - "127.0.0.1:${APP_PORT}:3000"
+      - "${APP_ADDRESS}:${APP_PORT}:3000"
     volumes:
       - ${UPDATER_SOCKET_SOURCE}:/run/metis-updater:ro
     stop_grace_period: 30s

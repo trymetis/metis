@@ -3,6 +3,7 @@ package updater
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -211,7 +212,7 @@ func (backend *StackBackend) readyURL(st *state.State) string {
 	if backend.ReadyURL != "" {
 		return backend.ReadyURL
 	}
-	return "http://127.0.0.1:" + strconv.Itoa(st.AppPort) + "/api/readyz"
+	return "http://" + net.JoinHostPort(st.LocalAddress(), strconv.Itoa(st.AppPort)) + "/api/readyz"
 }
 
 func (backend *StackBackend) WaitReady(ctx context.Context, st *state.State) error {

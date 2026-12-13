@@ -68,6 +68,9 @@ export function docker(host: Host, args: string[], options: RunOptions = {}): Pr
 
 const statusSchema = z.object({
   version: z.string(),
+  domain: z
+    .object({ host: z.string(), servedBy: z.enum(["caddy", "proxy"]), listen: z.string() })
+    .optional(),
   updater: z.string(),
   lastUpgrade: z.unknown(),
   components: z.array(z.object({ name: z.string(), detail: z.string(), healthy: z.boolean() })),

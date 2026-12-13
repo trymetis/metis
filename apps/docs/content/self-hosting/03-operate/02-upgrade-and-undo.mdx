@@ -6,7 +6,7 @@ description: Upgrade your instance to a newer release from the owner dashboard o
 On a server the `metis` CLI runs, you upgrade Metis Suite from the owner dashboard or with `sudo metis update`. The updater (the part of the CLI that changes which release runs) does the work for you:
 
 1. It downloads the release you choose.
-2. It puts the app in maintenance and takes a snapshot of the database, when your instance supports it (see below). During maintenance, visitors see a maintenance page and nothing is written to the database. On a server with a domain, the app and the workers are stopped, and Caddy (the web server that serves your domain) answers visitors instead. Without a domain, the app runs in its own maintenance mode. A snapshot is a full copy of the database at that moment.
+2. It puts the app in maintenance and takes a snapshot of the database, when your instance supports it (see below). During maintenance, visitors see a maintenance page and nothing is written to the database. When Caddy (the web server that serves your domain) runs, the app and the workers are stopped, and Caddy answers visitors instead. Without a domain, or behind your own proxy or tunnel, the app runs in its own maintenance mode. A snapshot is a full copy of the database at that moment.
 3. It runs preflight, the check that runs before the app starts. Preflight applies the new release's changes to your database, then checks your settings.
 4. It switches the app to the new release and waits until it answers.
 
@@ -98,17 +98,17 @@ If you skip releases, read the notes of every release between yours and the one 
 
 Only one upgrade or undo runs at a time. The buttons are turned off while one runs.
 
-While an upgrade runs, your instance is unavailable for a while. What visitors get depends on whether the server has a domain (see [Domain and HTTPS](/self-hosting/install/domain-and-https)):
+While an upgrade runs, your instance is unavailable for a while. What visitors get depends on whether Caddy serves your domain (see [Domain and HTTPS](/self-hosting/install/domain-and-https)):
 
-- **With snapshots, on a server with a domain**, the site goes into maintenance at the snapshot step. Caddy starts to give the maintenance answers, then the app and any workers are stopped. Visitors get the maintenance answers through the snapshot, preflight, the switch and the wait for the new release. Caddy hands requests back to the app only once the new release answers, so visitors never see a release that is half started. No background work runs.
-- **With snapshots, on a server without a domain**, the app and any workers go into maintenance mode at the snapshot step. From then until the switch to the new release, visitors see the app's maintenance page, API calls are refused with the status `503`, and no background work runs. The switch ends maintenance. While the app restarts into maintenance, and again while the new release starts, nothing answers on the app's port, so an SSH tunnel or your own proxy gets connection errors.
-- **Without snapshots**, there is no maintenance. Your current release keeps working while preflight runs. The app is offline only while it switches to the new release. On a server with a domain, visitors get an error from Caddy during that time.
+- **With snapshots, when Caddy serves your domain**, the site goes into maintenance at the snapshot step. Caddy starts to give the maintenance answers, then the app and any workers are stopped. Visitors get the maintenance answers through the snapshot, preflight, the switch and the wait for the new release. Caddy hands requests back to the app only once the new release answers, so visitors never see a release that is half started. No background work runs.
+- **With snapshots, without a domain or behind your own proxy**, the app and any workers go into maintenance mode at the snapshot step. From then until the switch to the new release, visitors see the app's maintenance page, API calls are refused with the status `503`, and no background work runs. The switch ends maintenance. While the app restarts into maintenance, and again while the new release starts, nothing answers on the app's port, so an SSH tunnel or your own proxy gets connection errors.
+- **Without snapshots**, there is no maintenance. Your current release keeps working while preflight runs. The app is offline only while it switches to the new release. When Caddy serves your domain, visitors get an error from Caddy during that time. Behind your own proxy, they get your proxy's error.
 
 A large database takes longer to copy. If an upgrade with a snapshot fails, the updater puts the site in maintenance again when it puts the snapshot back, so the time on the maintenance page changes to that moment. A maintenance page that is already open switches to the new time within about 30 seconds.
 
-On a server with a domain, the maintenance page comes from Caddy, with the status `503`. Caddy shows it to a browser that opens or reloads an address on your domain. The page says **Down for maintenance**. Below it is how long maintenance has lasted and when it began in UTC, for example "Down for 5 min. Since 10:00 UTC on 11 November 2026." Then it says "This page reloads by itself when the app is back. Contact your administrator if this takes longer than expected." The browser tab reads **Down for maintenance**. The page reloads the way the app's page does (see [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode)). In a browser with JavaScript turned off, the "Down for" part is missing and the page does not reload by itself, so the visitor reloads it to check. The page is plain: it has no Metis mark and no **Source code** link. It is light, or dark when the visitor's device is set to dark. Every other request gets the status `503` and a short JSON answer, such as `{"error":"maintenance","since":"2026-11-11T10:00:00Z"}`. That includes a form submitted from a tab that is already open, the app's own requests from that tab, API and MCP calls, webhooks, plain `curl` requests, and the checks of a load balancer or monitor. Both answers carry `Retry-After: 300`, `Cache-Control: no-store`, the `Metis-Maintenance` header with the time maintenance began, and the `Metis-Version` header with the release the server ran. `Metis-Version` is left out when the server runs images that are not a release. Every address on your domain answers this way, including the health endpoints, the site icons, the API, MCP and webhooks. The Resend gateway and the direct storage address keep working.
+When Caddy serves your domain, the maintenance page comes from Caddy, with the status `503`. Caddy shows it to a browser that opens or reloads an address on your domain. The page says **Down for maintenance**. Below it is how long maintenance has lasted and when it began in UTC, for example "Down for 5 min. Since 10:00 UTC on 11 November 2026." Then it says "This page reloads by itself when the app is back. Contact your administrator if this takes longer than expected." The browser tab reads **Down for maintenance**. The page reloads the way the app's page does (see [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode)). In a browser with JavaScript turned off, the "Down for" part is missing and the page does not reload by itself, so the visitor reloads it to check. The page is plain: it has no Metis mark and no **Source code** link. It is light, or dark when the visitor's device is set to dark. Every other request gets the status `503` and a short JSON answer, such as `{"error":"maintenance","since":"2026-11-11T10:00:00Z"}`. That includes a form submitted from a tab that is already open, the app's own requests from that tab, API and MCP calls, webhooks, plain `curl` requests, and the checks of a load balancer or monitor. Both answers carry `Retry-After: 300`, `Cache-Control: no-store`, the `Metis-Maintenance` header with the time maintenance began, and the `Metis-Version` header with the release the server ran. `Metis-Version` is left out when the server runs images that are not a release. Every address on your domain answers this way, including the health endpoints, the site icons, the API, MCP and webhooks. The Resend gateway and the direct storage address keep working.
 
-Without a domain, the app shows its own maintenance page, pictured below. It has the same lines and reloads the same way, with the status `200`. The **Source code** link shows at the bottom, and the browser tab reads **Down for maintenance • Metis Suite**. The page is light or dark as the visitor last chose in Metis Suite in that browser, and dark if they never chose. Any server shows this page while you hold it in maintenance yourself with `METIS_MAINTENANCE` (see [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode)).
+Without a domain, or behind your own proxy, the app shows its own maintenance page, pictured below. It has the same lines and reloads the same way, with the status `200`. The **Source code** link shows at the bottom, and the browser tab reads **Down for maintenance • Metis Suite**. The page is light or dark as the visitor last chose in Metis Suite in that browser, and dark if they never chose. Any server shows this page while you hold it in maintenance yourself with `METIS_MAINTENANCE` (see [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode)).
 
 If you reload the **Updates** page during maintenance, you see the maintenance page too.
 
@@ -119,7 +119,7 @@ If you reload the **Updates** page during maintenance, you see the maintenance p
 
 Apps, scripts and health checks can tell maintenance from a failure: every maintenance answer, from Caddy or from the app, carries a `Metis-Maintenance` header. See [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode).
 
-A release older than maintenance mode does not have it. On a server without a domain, the first upgrade away from such a release shows no maintenance page. The old release keeps running during the snapshot step. While the database server is stopped for the copy, it can answer with errors. On a server with a domain, the old release is stopped and visitors get Caddy's maintenance page as usual.
+A release older than maintenance mode does not have it. Without a domain, or behind your own proxy, the first upgrade away from such a release shows no maintenance page. The old release keeps running during the snapshot step. While the database server is stopped for the copy, it can answer with errors. When Caddy serves your domain, the old release is stopped and visitors get Caddy's maintenance page as usual.
 
 :::warning[Keep free disk space for the snapshot]
 Each snapshot is a full copy of your database, kept on the server. During an upgrade, the server can hold two copies at once: the one kept for undo and the new one. Make sure the disk has room for both.
@@ -209,10 +209,10 @@ To undo:
     4. **Wait until it is ready**
 
     From the restore step, the site is in maintenance: visitors see the
-    maintenance page and API calls are refused. On a server with a domain,
-    maintenance lasts until the previous release answers. Without a
-    domain, the switch ends maintenance, and nothing answers while the
-    previous release starts.
+    maintenance page and API calls are refused. When Caddy serves your
+    domain, maintenance lasts until the previous release answers. Without
+    a domain, or behind your own proxy, the switch ends maintenance, and
+    nothing answers while the previous release starts.
 
   </Step>
 
@@ -286,7 +286,7 @@ The site may still be in maintenance, so visitors see the maintenance page. Once
 sudo metis apply
 ```
 
-It shows what changes and asks "Apply these changes?" before it acts. On a server with a domain, the list can look like this, with a line for each worker:
+It shows what changes and asks "Apply these changes?" before it acts. When Caddy serves your domain, the list can look like this, with a line for each worker:
 
 ```
   ^ start    metis-app
@@ -294,7 +294,7 @@ It shows what changes and asks "Apply these changes?" before it acts. On a serve
   > take the site out of maintenance
 ```
 
-It then starts the app and the workers, waits until the app answers, and only then lets Caddy serve the app again.
+It then starts the app and the workers, and waits until the app answers. When Caddy serves your domain, only then does Caddy serve the app again.
 
 ### The site stays in maintenance
 

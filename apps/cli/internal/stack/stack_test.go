@@ -385,7 +385,8 @@ func TestMaintenanceBehindCaddyAnswersFromCaddyAndStopsTheApp(t *testing.T) {
 	stack, engine := testStack(t)
 	ctx := context.Background()
 	st := testState()
-	st.Components.Caddy = &state.Caddy{Domain: "mail.example.com"}
+	st.Components.Caddy = &state.Caddy{}
+	st.Domain = &state.Domain{Host: "mail.example.com"}
 	if _, err := stack.Apply(ctx, st, Options{}); err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +477,8 @@ func frontedStack(t *testing.T) (*Stack, *fakeEngine, *state.State) {
 	t.Helper()
 	stack, engine := testStack(t)
 	st := testState()
-	st.Components.Caddy = &state.Caddy{Domain: "mail.example.com"}
+	st.Components.Caddy = &state.Caddy{}
+	st.Domain = &state.Domain{Host: "mail.example.com"}
 	if _, err := stack.Apply(context.Background(), st, Options{}); err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,7 @@ You can set it up with the `metis` CLI, or by hand.
 
 - A Resend account and an API key with full access.
 - A domain you control, such as `example.com`. If it already has MX records for another mail service, use a subdomain.
-- On a server the `metis` CLI runs, a domain for the instance itself. The gateway needs a public HTTPS address for Resend's webhook. See [Domain and HTTPS](/self-hosting/install/domain-and-https).
+- On a server the `metis` CLI runs, a domain for the instance itself, served by Caddy or by your own proxy or tunnel. The gateway needs a public HTTPS address for Resend's webhook. See [Domain and HTTPS](/self-hosting/install/domain-and-https).
 
 ### On the server
 
@@ -32,11 +32,11 @@ Without `RESEND_API_KEY`, the command asks for the **Resend API key**: "A key wi
 The command:
 
 1. Adds the domain to Resend, or finds it there: "Resend domain example.com".
-2. Creates the DNS records Resend needs, and an A record for the gateway's address that points at the server. With `CLOUDFLARE_API_TOKEN` set and the domain on that Cloudflare account, it creates them there. Otherwise it prints them under "Add these DNS records at your DNS provider:". Add them at your DNS provider.
+2. Creates the DNS records Resend needs. When Caddy serves your instance's domain, it also creates an A record for the gateway's address that points at the server. With `CLOUDFLARE_API_TOKEN` set and the domain on that Cloudflare account, it creates them there. Otherwise it prints them under "Add these DNS records at your DNS provider:". Add them at your DNS provider.
 3. Asks Resend to check the domain: "Waiting for Resend to verify example.com (up to 10 minutes)…", then "Resend verified example.com". If it takes longer, the command lists each record with its status and says "Run the same command again once DNS has spread." Running it again continues where it stopped.
 4. Creates Resend's webhook: "Resend webhook to https://resend.mail.example.com/webhooks/resend".
-5. Starts the gateway on the server, served by Caddy on `resend.` followed by your instance's domain, such as `resend.mail.example.com`. It also checks Resend for missed mail every 5 minutes.
-6. Waits until it answers: "Waiting for https://resend.mail.example.com to answer (Caddy may first need a certificate)…", for up to 3 minutes.
+5. Starts the gateway on the server, on `resend.` followed by your instance's domain, such as `resend.mail.example.com`. Caddy serves that address, or your own proxy does (see [Behind your own proxy](#behind-your-own-proxy)). The gateway also checks Resend for missed mail every 5 minutes.
+6. Waits until it answers, for up to 3 minutes. With Caddy, it prints "Waiting for https://resend.mail.example.com to answer (Caddy may first need a certificate)…". Behind your own proxy, it checks the gateway on the server itself and prints, for example, "Waiting for the gateway to answer on http://127.0.0.1:8787…".
 7. Adds the gateway to the **Mail gateways** server list, named after the domain, with **Logo** set to `resend`, and stores it at once.
 
 Then create a mailbox token for each address with `sudo metis gateway token create alice@example.com`. Add `--name "Alice Doe"` to give the address a sender name. See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens).
@@ -54,6 +54,24 @@ Then create a mailbox token for each address with `sudo metis gateway token crea
 Mail gateways have their own releases, separate from Metis Suite releases. Any gateway release works with any Metis Suite release. Upgrading your instance never changes the gateway. To move the gateway to its newest release, run the same `metis add` command again. To stay on one release, pass `--version`, such as `--version 0.1.0`. A flag you leave out then goes back to its default.
 
 `sudo metis status` shows the release the gateway runs. When a newer one is out, it says so, on its `gateway` line, for example "example.com on Resend at https://resend.mail.example.com, 0.1.0, 0.2.0 is out: run metis add again to move it".
+
+#### Behind your own proxy
+
+When your own proxy or tunnel serves your instance's domain, the command creates no DNS record for the gateway's address, and lists none. The records Resend needs are created or listed as usual. After "✓ the Resend gateway for example.com is on", the command prints the routes your proxy needs, for example:
+
+```
+Your proxy or tunnel serves HTTPS and forwards each host over plain HTTP:
+  https://mail.example.com → http://127.0.0.1:3000
+  https://resend.mail.example.com → http://127.0.0.1:8787
+```
+
+Set up your proxy so that:
+
+- `resend.mail.example.com` has HTTPS and a DNS record that points at your proxy or tunnel, and is forwarded to the gateway's port, `8787`, on the listen address.
+- Resend reaches it from the internet, for its webhook.
+- The server reaches it too, at `https://resend.mail.example.com`. The app and `sudo metis gateway token` use that address.
+
+See [Use your own proxy or tunnel](/self-hosting/install/domain-and-https#use-your-own-proxy-or-tunnel).
 
 ### With the gateway elsewhere
 
@@ -83,18 +101,19 @@ It deletes the webhooks to that address and prints, for example, "Deleted 1 Rese
 
 ### If something goes wrong
 
-| Message                                                                                                                                 | What to do                                                                                                                        |
-| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| "The Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first."                         | Give the instance a domain first. See [Domain and HTTPS](/self-hosting/install/domain-and-https).                                 |
-| "`--database stack` needs the server's sqld."                                                                                           | Your instance's databases are elsewhere. Use `--database own`.                                                                    |
-| "`--blobs objstore` needs `metis add objstore` first."                                                                                  | Run `sudo metis add objstore` first, or use `--blobs dir`.                                                                        |
-| "`--region` takes us-east-1, eu-west-1, sa-east-1, ap-northeast-1."                                                                     | Pick one of these regions.                                                                                                        |
-| "Run the same command again once DNS has spread."                                                                                       | DNS changes take time to spread. Wait, then run the same command again.                                                           |
-| "Gateway is not on."                                                                                                                    | There is no mail gateway on this server.                                                                                          |
-| "Pass `--domain example.com`."                                                                                                          | Add `--domain`. From `sudo metis remove gateway resend`, it means this server has other gateways but no Resend gateway to remove. |
-| "No Resend gateway on this server serves example.org."                                                                                  | No Resend gateway on this server serves that domain. Check the domain, or leave out `--domain`.                                   |
-| "The Resend gateway already serves example.com; remove it first with sudo metis remove gateway resend."                                 | A server runs one Resend gateway. Remove it first, then add the gateway for the new domain.                                       |
-| "example.com already has the Cloudflare Email gateway; remove it first with sudo metis remove gateway cloudflare --domain example.com." | The domain already has another gateway. A domain has one gateway. Remove that one first, then add this one.                       |
+| Message                                                                                                                                 | What to do                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first."                         | Give the instance a domain first. See [Domain and HTTPS](/self-hosting/install/domain-and-https).                                               |
+| "`--database stack` needs the server's sqld."                                                                                           | Your instance's databases are elsewhere. Use `--database own`.                                                                                  |
+| "`--blobs objstore` needs `metis add objstore` first."                                                                                  | Run `sudo metis add objstore` first, or use `--blobs dir`.                                                                                      |
+| "`--region` takes us-east-1, eu-west-1, sa-east-1, ap-northeast-1."                                                                     | Pick one of these regions.                                                                                                                      |
+| A message such as "http://127.0.0.1:8787/v1/health did not answer within 3m0s (last: …)."                                               | Behind your own proxy, the gateway did not answer on the server. Check its log with `sudo metis logs gateway`, then run the same command again. |
+| "Run the same command again once DNS has spread."                                                                                       | DNS changes take time to spread. Wait, then run the same command again.                                                                         |
+| "Gateway is not on."                                                                                                                    | There is no mail gateway on this server.                                                                                                        |
+| "Pass `--domain example.com`."                                                                                                          | Add `--domain`. From `sudo metis remove gateway resend`, it means this server has other gateways but no Resend gateway to remove.               |
+| "No Resend gateway on this server serves example.org."                                                                                  | No Resend gateway on this server serves that domain. Check the domain, or leave out `--domain`.                                                 |
+| "The Resend gateway already serves example.com; remove it first with sudo metis remove gateway resend."                                 | A server runs one Resend gateway. Remove it first, then add the gateway for the new domain.                                                     |
+| "example.com already has the Cloudflare Email gateway; remove it first with sudo metis remove gateway cloudflare --domain example.com." | The domain already has another gateway. A domain has one gateway. Remove that one first, then add this one.                                     |
 
 ## Set it up by hand
 

@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -24,6 +23,8 @@ type Options struct {
 	Direct        bool
 	UpdaterMode   state.UpdaterMode
 	Domain        string
+	Proxy         bool
+	Listen        string
 	Purge         bool
 	Addresses     []string
 	Host          string
@@ -254,40 +255,18 @@ func (caddyComponent) Validate(*state.State) error {
 }
 func (caddyComponent) Warning(*Install, bool) string { return "" }
 func (caddyComponent) Status(_ context.Context, st *state.State) (string, bool) {
-	if st.Components.Caddy == nil {
+	if !caddy.Fronts(st) {
 		return "", false
 	}
 	return "serving " + strings.Join(caddy.Hosts(st), ", "), true
 }
 
 func (caddyComponent) Add(ctx context.Context, in *Install, opts Options) error {
-	if opts.Domain == "" {
-		return errors.New("caddy serves a domain; run metis domain set HOST")
-	}
-	in.State.Components.Caddy = &state.Caddy{Domain: opts.Domain}
-	in.Env.Set("METIS_DOMAIN", opts.Domain)
-	in.Env.Set("BETTER_AUTH_URL", "https://"+opts.Domain)
-	if objstore := in.State.Components.Objstore; objstore != nil && objstore.Direct {
-		return objstoreComponent{}.Add(ctx, in, Options{DataDir: objstore.DataDir, Direct: true})
-	}
-	return nil
+	return setDomain(ctx, in, opts)
 }
 
 func (caddyComponent) Remove(_ context.Context, in *Install, opts Options) error {
-	purge := opts.Purge
-	if objstore := in.State.Components.Objstore; objstore != nil && objstore.Direct {
-		return errors.New("objstore --direct serves files from a public host on the domain; run metis add objstore without --direct first")
-	}
-	if _, resend := in.State.Components.ResendGateway(); resend != nil {
-		return errors.New("the Resend gateway needs a public HTTPS address; run metis remove gateway resend first")
-	}
-	in.State.Components.Caddy = nil
-	in.Env.Unset("METIS_DOMAIN")
-	in.Env.Set("BETTER_AUTH_URL", "http://localhost:"+strconv.Itoa(in.State.AppPort))
-	if purge {
-		in.Purge = append(in.Purge, "metis-caddy-data", "metis-caddy-config")
-	}
-	return nil
+	return removeDomain(in, opts.Purge)
 }
 
 type redisComponent struct{}
@@ -382,7 +361,7 @@ func (objstoreComponent) Status(_ context.Context, st *state.State) (string, boo
 	}
 	parts := []string{"relay transfers"}
 	if objstore.Direct {
-		parts[0] = "direct transfers through " + caddy.StorageHost(st.Components.Caddy.Domain)
+		parts[0] = "direct transfers through " + caddy.StorageHost(st.DomainHost())
 	}
 	if objstore.DataDir != "" {
 		parts = append(parts, "data in "+objstore.DataDir)
@@ -391,7 +370,7 @@ func (objstoreComponent) Status(_ context.Context, st *state.State) (string, boo
 }
 
 func (objstoreComponent) Add(_ context.Context, in *Install, opts Options) error {
-	if opts.Direct && (in.State.Components.Caddy == nil || in.State.Components.Caddy.Domain == "") {
+	if opts.Direct && in.State.DomainHost() == "" {
 		return errors.New("--direct serves files from storage. plus the domain; run metis domain set HOST first")
 	}
 	if opts.DataDir != "" {
@@ -420,7 +399,7 @@ func (objstoreComponent) Add(_ context.Context, in *Install, opts Options) error
 		"transfer":        "relay",
 	}
 	if opts.Direct {
-		entry["endpoint"] = "https://" + caddy.StorageHost(in.State.Components.Caddy.Domain)
+		entry["endpoint"] = "https://" + caddy.StorageHost(in.State.DomainHost())
 		entry["transfer"] = "direct"
 		env.Set("RUSTFS_CORS_ALLOWED_ORIGINS", AppOrigin(in))
 	} else {

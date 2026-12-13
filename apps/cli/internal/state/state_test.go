@@ -40,7 +40,7 @@ func TestCreateUpdateLoad(t *testing.T) {
 
 func TestNewerSchemaIsRefused(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":3,"writtenBy":"0.4.0"}`), 0o600); err != nil {
+	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":4,"writtenBy":"0.4.0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := Load(dir)
@@ -70,6 +70,49 @@ func TestSchemaOneGatewaysBecomeOneMap(t *testing.T) {
 	}
 	if domain, resend := st.Components.ResendGateway(); domain != "r.example.com" || resend.Version != "1.0.0" {
 		t.Fatalf("resend %s %+v", domain, resend)
+	}
+}
+
+func TestSchemaTwoDomainMovesToTheTop(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":2,"components":{"caddy":{"domain":"mail.example.com"},"worker":{"replicas":1}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Components.Caddy == nil || st.Domain == nil || *st.Domain != (Domain{Host: "mail.example.com"}) || st.Components.Worker == nil {
+		t.Fatalf("state %+v %+v", st.Domain, st.Components)
+	}
+	if st.BehindProxy() || st.ListenAddress() != Loopback {
+		t.Fatalf("caddy install behind a proxy: %s", st.ListenAddress())
+	}
+	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":2,"components":{"caddy":{"domain":""}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = Load(dir); err != nil || st.Components.Caddy != nil || st.Domain != nil {
+		t.Fatalf("empty caddy %+v %v", st, err)
+	}
+	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":2,"components":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = Load(dir); err != nil || st.Components.Caddy != nil || st.Domain != nil {
+		t.Fatalf("no caddy %+v %v", st, err)
+	}
+}
+
+func TestListenAddress(t *testing.T) {
+	st := New()
+	st.Domain = &Domain{Host: "mail.example.com", Listen: "192.168.1.10"}
+	if st.ListenAddress() != Loopback {
+		t.Fatal("a listen address applies without the proxy")
+	}
+	for listen, local := range map[string]string{"": Loopback, "192.168.1.10": "192.168.1.10", "0.0.0.0": Loopback, "::": "::1"} {
+		st.Domain = &Domain{Host: "mail.example.com", Proxy: true, Listen: listen}
+		if got := st.LocalAddress(); got != local {
+			t.Fatalf("local address for %q is %s, want %s", listen, got, local)
+		}
 	}
 }
 

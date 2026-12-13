@@ -7,18 +7,22 @@ description: The ports a server the metis CLI runs uses, the outbound access it 
 
 On a server the `metis` CLI runs:
 
-| Port              | Service                                                        | Reachable from                                                      |
-| ----------------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `80` TCP          | Caddy, for HTTP and certificate checks                         | The internet, once a domain is set                                  |
-| `443` TCP and UDP | Caddy, for HTTPS and HTTP/3                                    | The internet, once a domain is set                                  |
-| `3000` TCP        | The app. Change it with `metis setup --app-port`.              | `127.0.0.1` only. Reach it through Caddy or an SSH tunnel           |
-| Two random ports  | The database server (sqld): its admin access and its HTTP port | `127.0.0.1` only. The admin access is protected by `SQLD_ADMIN_KEY` |
-| A random port     | Object storage, when it is on                                  | `127.0.0.1` only                                                    |
-| A random port     | The Resend gateway's own database server, when it is on        | `127.0.0.1` only                                                    |
+| Port              | Service                                                        | Reachable from                                                                                                             |
+| ----------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `80` TCP          | Caddy, for HTTP and certificate checks                         | The internet, once a domain is set and Caddy serves it                                                                     |
+| `443` TCP and UDP | Caddy, for HTTPS and HTTP/3                                    | The internet, once a domain is set and Caddy serves it                                                                     |
+| `3000` TCP        | The app. Change it with `metis setup --app-port`.              | `127.0.0.1` only. Reach it through Caddy or an SSH tunnel. Behind your own proxy, the listen address you chose (see below) |
+| `8787` TCP        | The Resend gateway, behind your own proxy only                 | The listen address you chose                                                                                               |
+| `9000` TCP        | Object storage with `--direct`, behind your own proxy only     | The listen address you chose                                                                                               |
+| Two random ports  | The database server (sqld): its admin access and its HTTP port | `127.0.0.1` only. The admin access is protected by `SQLD_ADMIN_KEY`                                                        |
+| A random port     | Object storage, when it is on                                  | `127.0.0.1` only                                                                                                           |
+| A random port     | The Resend gateway's own database server, when it is on        | `127.0.0.1` only                                                                                                           |
 
-The updater publishes no port. The app reaches it through a local socket file. The Resend gateway on the server publishes no port either: Caddy serves it.
+The updater publishes no port. The app reaches it through a local socket file. When Caddy serves your domain, the Resend gateway on the server publishes no port either: Caddy serves it.
 
-Caddy serves these public addresses:
+Behind your own proxy or tunnel, Caddy does not run, so ports 80 and 443 are not used. The app, the Resend gateway and object storage with `--direct` answer over plain HTTP on the listen address, `127.0.0.1` unless you chose another one with `--listen`. The ports `8787` and `9000` are fixed. See [Use your own proxy or tunnel](/self-hosting/install/domain-and-https#use-your-own-proxy-or-tunnel).
+
+These are the public addresses. Caddy serves them, or your own proxy forwards them to the ports above:
 
 - Your domain, such as `mail.example.com`.
 - `resend.` followed by your domain, such as `resend.mail.example.com`, for the Resend gateway (or the address you chose with `--host`).
@@ -35,7 +39,7 @@ A Resend gateway you run yourself listens on port `8787` by default (`PORT`). An
 | Docker Hub                                                    | The Redis (Valkey), object storage (RustFS) and Caddy images                                   |
 | `gcr.io`                                                      | The base image of the updater, when it runs as a container                                     |
 | `download.docker.com` and your distribution's package mirrors | Installing Docker, when the CLI does it                                                        |
-| `https://1.1.1.1/cdn-cgi/trace`                               | Finding the server's public IPv4 address, for DNS records                                      |
+| `https://1.1.1.1/cdn-cgi/trace`                               | Finding the server's public IPv4 address, for DNS records, when Caddy serves your domain       |
 | `raw.githubusercontent.com`                                   | Files the mail gateway commands need                                                           |
 | The Cloudflare, Resend, AWS and Google APIs                   | The `metis` commands that set those up                                                         |
 | Your providers and servers                                    | Google, Microsoft, Zoho, and every server in your lists                                        |
@@ -58,7 +62,7 @@ A Resend gateway you run yourself listens on port `8787` by default (`PORT`). An
 
 In maintenance mode, a browser that opens a page gets the maintenance page with the status `200`, and every other request gets `503` with a short JSON answer. `/api/livez`, `/api/readyz`, `/favicon.ico`, `/icon.svg`, `/apple-icon.png` and the app's built script, style and font files answer as usual. See [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode).
 
-On a server the `metis` CLI runs with a domain, the CLI's own maintenance (during an upgrade, an undo, `sudo metis db export` or `sudo metis db move`) works differently. The app and the workers are stopped, and Caddy answers every address on your domain with `503`, `/api/livez` and `/api/readyz` included, until the app answers again. A browser that opens or reloads a page gets a plain maintenance page. Every other request gets a short JSON answer, including a form submitted from a tab that is already open and the app's own requests from that tab. Nothing answers on `127.0.0.1:3000` while the app is stopped. Caddy still passes requests on to the Resend gateway and storage addresses, although an export stops the Resend gateway while it runs. See [Health checks](/self-hosting/operate/health-checks#during-an-upgrade-undo-export-or-move).
+On a server the `metis` CLI runs where Caddy serves your domain, the CLI's own maintenance (during an upgrade, an undo, `sudo metis db export` or `sudo metis db move`) works differently. The app and the workers are stopped, and Caddy answers every address on your domain with `503`, `/api/livez` and `/api/readyz` included, until the app answers again. A browser that opens or reloads a page gets a plain maintenance page. Every other request gets a short JSON answer, including a form submitted from a tab that is already open and the app's own requests from that tab. Nothing answers on `127.0.0.1:3000` while the app is stopped. Caddy still passes requests on to the Resend gateway and storage addresses, although an export stops the Resend gateway while it runs. Behind your own proxy, the app runs in its own maintenance mode instead, as on a server without a domain, and nothing answers on the listen address while the app restarts. See [Health checks](/self-hosting/operate/health-checks#during-an-upgrade-undo-export-or-move).
 
 See [Health checks](/self-hosting/operate/health-checks) and [Background work](/self-hosting/configure/background-work).
 

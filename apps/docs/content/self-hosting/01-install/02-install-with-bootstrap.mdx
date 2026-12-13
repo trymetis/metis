@@ -9,13 +9,13 @@ In this tutorial you install a complete Metis Suite instance on a Linux server. 
 
 These always run:
 
-- **The app**: Metis Suite itself. It listens on `127.0.0.1:3000` only, so it is not reachable from the internet on its own.
+- **The app**: Metis Suite itself. It listens on `127.0.0.1:3000` only, so it is not reachable from the internet on its own. Behind your own proxy, you can choose another listen address (see below).
 - **Preflight**: a one-time check that runs before a new app starts. It applies the release's changes to the database and checks your settings.
 - **sqld**: the database server, unless you choose another database. It holds the app database and the AI memory database, in the `metis-sqld` Docker volume.
 
 These are optional. Each one is a component, a part you can add or remove at any time with `metis add` and `metis remove`:
 
-- **Caddy**: serves the app over HTTPS. It comes with a domain.
+- **Caddy**: serves the app over HTTPS. It comes with a domain, unless your own proxy or tunnel serves HTTPS for it.
 - **The updater**: lets you upgrade from **Dashboard**, **System**, **Updates**, and undo the last upgrade. It is on by default.
 - **Workers with Redis**: run background work outside the app.
 - **Object storage**: a drive on your server.
@@ -63,6 +63,17 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
       Write the name only, without `https://`.
     - **Owner email**: "The instance owner; the setup page accepts only
       this address."
+    - **HTTPS**, only when you filled in **Domain**: "Who answers HTTPS for
+      the domain". Choose **Caddy on this server gets a certificate** (the
+      usual choice), or **My own proxy or tunnel, such as Cloudflare Tunnel
+      or nginx**. With `--behind-proxy`, the second choice is picked
+      already. See
+      [Domain and HTTPS](/self-hosting/install/domain-and-https).
+    - **Listen address**, only for your own proxy: "The IP address the app
+      listens on for your proxy. Keep 127.0.0.1 when the proxy runs on this
+      server; anything else serves plain HTTP to that network." Leave it
+      blank for `127.0.0.1`, or enter an IP address such as `192.168.1.10`.
+      See [The listen address](/self-hosting/install/domain-and-https#the-listen-address).
     - **Database**: **sqld on this server** (the usual choice), or **A
       libSQL database elsewhere (Turso or your own sqld)**. See
       [Use Turso or your own database server](#use-turso-or-your-own-database-server).
@@ -101,7 +112,10 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
     Components: updater
     ```
 
-    Without a domain, the domain line reads "Domain: none, 127.0.0.1:3000 only".
+    Behind your own proxy, the domain line reads, for example, "Domain:
+    mail.example.com (your proxy serves HTTPS; the app listens on
+    127.0.0.1:3000)". Without a domain, it reads "Domain: none,
+    127.0.0.1:3000 only".
 
     Answer **Yes** to install. **No** stops with "Setup cancelled.", and
     nothing is installed.
@@ -114,8 +128,14 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
     and starts everything. When the app is up, it prints "Metis is running"
     and then:
 
-    - With a domain: "Open https://mail.example.com/setup once DNS for
-      mail.example.com points at this server."
+    - With a domain and Caddy: "Open https://mail.example.com/setup once
+      DNS for mail.example.com points at this server."
+    - With a domain behind your own proxy: first the route your proxy needs,
+      such as "https://mail.example.com → http://127.0.0.1:3000", under
+      "Your proxy or tunnel serves HTTPS and forwards each host over plain
+      HTTP:". Then "Open https://mail.example.com/setup once your proxy or
+      tunnel forwards mail.example.com." See
+      [Use your own proxy or tunnel](/self-hosting/install/domain-and-https#use-your-own-proxy-or-tunnel).
     - Without a domain: "Metis listens on 127.0.0.1:3000. Reach it with ssh
       -L 3000:127.0.0.1:3000, then open http://localhost:3000/setup," and
       "or give it a domain with sudo metis domain set mail.example.com."
@@ -124,8 +144,10 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
 
     <Shot name="self-hosting/terminal-setup" alt="The install script downloaded with curl and run, the end of the setup form with the Google sign-in choice and the Install Metis? summary, then setup checking Docker, picking the release, creating the database, preflight, app and updater containers and printing Metis is running, followed by how to reach the app through an SSH tunnel, the setup code and a warning to back up METIS_ENCRYPTION_KEY" />
 
-    Setup creates no DNS record. Point your domain at the server yourself,
-    or let `metis domain set` create it later on Cloudflare. See
+    Setup creates no DNS record. With Caddy, point your domain at the
+    server yourself, or let `metis domain set` create it later on
+    Cloudflare. Behind your own proxy, point it at your proxy or tunnel.
+    See
     [Domain and HTTPS](/self-hosting/install/domain-and-https).
 
   </Step>
@@ -194,7 +216,8 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
 
   <Step title="Open the app">
     With a domain, open `/setup` at your domain once DNS points at the
-    server, for example `https://mail.example.com/setup`.
+    server, or once your proxy or tunnel forwards the domain. For example,
+    open `https://mail.example.com/setup`.
 
     Without a domain, the app listens only on the server itself. Open a
     tunnel from your own computer. Use your own user name and your server's
@@ -223,15 +246,29 @@ If a value is missing or wrong, setup stops at once and lists what it needs, for
 - **Mail gateways and Google** cannot be set up without questions. Add them once Metis runs, with `sudo metis add` and `sudo metis connect google`.
 - **Starting values** for other settings, such as OAuth clients, the AI model, server lists or the workflow runner, go in with `--env` or `--env-file`. They are written to `.env` last, and the first preflight stores them as the starting values of those dashboard settings. See [Environment variables](/self-hosting/reference/environment-variables).
 
+To serve the domain through your own proxy or tunnel, add `--behind-proxy`, and `--listen` for another listen address:
+
+```bash
+sudo sh bootstrap.sh --yes --owner-email alice@example.com --domain mail.example.com --behind-proxy
+```
+
+The "Setup needs" list can then also name:
+
+- "`--domain mail.example.com` for `--behind-proxy`": you passed `--behind-proxy` without a domain.
+- "`--behind-proxy` for `--listen`; with Caddy or no domain the app listens on 127.0.0.1 only": you passed `--listen` without `--behind-proxy`.
+- "`--listen` with an IP address such as 192.168.1.10 or 0.0.0.0": the listen address is not an IP address.
+
 | Flag               | What it does                                                                                                                                                                                              | Default            |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `--owner-email`    | The instance owner's email address. Required, unless `--from-export` restores an export that holds it.                                                                                                    | None               |
 | `--domain`         | The hostname people open, such as `mail.example.com`.                                                                                                                                                     | None               |
+| `--behind-proxy`   | Your own proxy or tunnel serves HTTPS for `--domain`, so Caddy does not run. See [Use your own proxy or tunnel](/self-hosting/install/domain-and-https#use-your-own-proxy-or-tunnel).                     | Caddy              |
+| `--listen`         | With `--behind-proxy`: the IP address the app listens on, such as `192.168.1.10`.                                                                                                                         | `127.0.0.1`        |
 | `--with`           | The components to add: `updater`, `worker` and `objstore`, separated by commas. The list replaces the default, so `--with worker` installs without the updater. Write `--with updater,worker` to keep it. | `updater`          |
 | `--database-url`   | A libSQL database URL to use instead of sqld on this server.                                                                                                                                              | None               |
 | `--database-token` | The token for `--database-url`.                                                                                                                                                                           | None               |
 | `--version`        | Install this release instead of the newest one this CLI supports, such as `1.4.0`. A leading `v` is ignored.                                                                                              | The newest release |
-| `--app-port`       | The port on `127.0.0.1` the app listens on.                                                                                                                                                               | `3000`             |
+| `--app-port`       | The port the app listens on.                                                                                                                                                                              | `3000`             |
 | `--env`            | An extra `KEY=VALUE` line for `.env`. Repeat it for each line.                                                                                                                                            | None               |
 | `--env-file`       | A file of extra `KEY=VALUE` lines for `.env`.                                                                                                                                                             | None               |
 | `--dir`            | The install folder. It must be empty, and the path must start with `/`.                                                                                                                                   | `/opt/metis-suite` |

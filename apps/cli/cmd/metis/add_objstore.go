@@ -19,7 +19,13 @@ func newAddObjstoreCommand() *cobra.Command {
 		Short: "Run object storage on this server",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return addComponent(cmd.Context(), "objstore", flags.yes, components.Options{DataDir: flags.dataDir, Direct: flags.direct})
+			if err := addComponent(cmd.Context(), "objstore", flags.yes, components.Options{DataDir: flags.dataDir, Direct: flags.direct}); err != nil {
+				return err
+			}
+			if flags.direct {
+				printInstalledRoutes()
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&flags.dataDir, "data-dir", "", "keep the data in this host folder instead of a volume")

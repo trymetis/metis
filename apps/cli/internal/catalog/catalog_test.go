@@ -17,13 +17,14 @@ func fullState() *state.State {
 	}}
 	st.Components = state.Components{
 		Sqld:     &state.Sqld{},
-		Caddy:    &state.Caddy{Domain: "mail.example.com"},
+		Caddy:    &state.Caddy{},
 		Updater:  &state.UpdaterComponent{Mode: state.UpdaterDocker},
 		Worker:   &state.Worker{Replicas: 2},
 		Redis:    &state.Redis{},
 		Objstore: &state.Objstore{DataDir: "/srv/metis-objstore"},
 		Gateways: map[string]state.Gateway{"example.com": {Resend: &state.GatewayResend{Database: "own", Version: "1.3.0"}}},
 	}
+	st.Domain = &state.Domain{Host: "mail.example.com"}
 	return st
 }
 
@@ -68,6 +69,40 @@ func TestLoadEveryComponent(t *testing.T) {
 	}
 	if app.Config.Ports[0].Published != "3000" || app.Config.Ports[0].HostIP != "127.0.0.1" {
 		t.Fatalf("app port %+v", app.Config.Ports[0])
+	}
+}
+
+func TestBehindProxyPublishesOnTheListenAddress(t *testing.T) {
+	st := fullState()
+	st.Components.Caddy = nil
+	st.Components.Objstore.Direct = true
+	st.Domain = &state.Domain{Host: "mail.example.com", Proxy: true, Listen: "192.168.1.10"}
+	catalog, err := Load(context.Background(), st, "/opt/metis-suite", map[string]string{"SQLD_AUTH_JWT_KEY": "jwt", "SQLD_ADMIN_KEY": "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := catalog.Service("caddy"); ok {
+		t.Fatal("caddy runs behind the operator's proxy")
+	}
+	app, _ := catalog.Service("app")
+	if len(app.Config.Ports) != 1 || app.Config.Ports[0].HostIP != "192.168.1.10" || app.Config.Ports[0].Published != "3000" {
+		t.Fatalf("app ports %+v", app.Config.Ports)
+	}
+	resend, _ := catalog.Service("gateway-resend")
+	if len(resend.Config.Ports) != 1 || resend.Config.Ports[0].HostIP != "192.168.1.10" || resend.Config.Ports[0].Published != "8787" || resend.Config.Ports[0].Target != 8787 {
+		t.Fatalf("resend ports %+v", resend.Config.Ports)
+	}
+	objstore, _ := catalog.Service("objstore")
+	if len(objstore.Config.Ports) != 2 || objstore.Config.Ports[0].HostIP != "127.0.0.1" || objstore.Config.Ports[1].HostIP != "192.168.1.10" || objstore.Config.Ports[1].Published != "9000" {
+		t.Fatalf("objstore ports %+v", objstore.Config.Ports)
+	}
+	st.Components.Objstore.Direct = false
+	catalog, err = Load(context.Background(), st, "/opt/metis-suite", map[string]string{"SQLD_AUTH_JWT_KEY": "jwt", "SQLD_ADMIN_KEY": "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if objstore, _ := catalog.Service("objstore"); len(objstore.Config.Ports) != 1 {
+		t.Fatalf("relay objstore ports %+v", objstore.Config.Ports)
 	}
 }
 

@@ -6,6 +6,15 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Upgrade notes
+
+- `metis.json` moves to schema 3: the domain moves from `components.caddy` to a top-level `domain` entry. This CLI reads older files as they are and saves the new format the next time it changes the install (a change, an apply, an upgrade, an undo or an export); older CLIs then refuse the file until `sudo metis self-update`.
+
+### Added
+
+- `metis domain set HOST --behind-proxy` and `metis setup --domain HOST --behind-proxy` serve the domain through your own proxy or tunnel, such as Cloudflare Tunnel, nginx or Traefik, with no Caddy. `--listen IP` sets the address the app listens on for that proxy (default `127.0.0.1`). The Resend gateway and `--direct` object storage stay available on fixed ports 8787 and 9000 of that address. The CLI prints the route your proxy needs for each host and creates no A record.
+- `metis status` shows the domain and whether Caddy or your proxy serves it.
+
 ### Changed
 
 - Mail gateways are one component: `metis add gateway cloudflare`, `metis add gateway resend` and `metis add gateway ses` replace `gateway-cloudflare`, `gateway-resend` and `gateway-ses`, and `metis remove gateway …` replaces the three remove commands. A domain has one gateway, `metis status` lists every gateway on one **gateway** line, and removing any gateway warns that its mailboxes are quarantined.

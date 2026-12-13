@@ -23,6 +23,8 @@ const (
 	UpdaterVolume  = "metis-updater"
 	ObjstoreVolume = "metis-objstore"
 	ResendImage    = "ghcr.io/trymetis/metis-gateway-resend"
+	ResendPort     = 8787
+	StoragePort    = 9000
 )
 
 var Order = []string{
@@ -96,6 +98,7 @@ func Environment(st *state.State, installDir string, dotenv map[string]string) m
 		"WORKER_IMAGE":           st.App.Images.Worker,
 		"GATEWAY_RESEND_VERSION": resendVersion,
 		"APP_PORT":               strconv.Itoa(st.AppPort),
+		"APP_ADDRESS":            st.ListenAddress(),
 		"METIS_INSTALL_DIR":      installDir,
 		"UPDATER_SOCKET_SOURCE":  socket,
 		"OBJSTORE_DATA":          objstore,
@@ -167,6 +170,11 @@ func Load(ctx context.Context, st *state.State, installDir string, dotenv map[st
 				return volume.Target == UpdaterSocket
 			})
 		}
+		if port := proxyPort(st, name); port != 0 {
+			config.Ports = append(config.Ports, types.ServicePortConfig{
+				HostIP: st.ListenAddress(), Published: strconv.Itoa(port), Target: uint32(port), Protocol: "tcp", Mode: "ingress",
+			})
+		}
 		service := Service{Name: name, Component: components[name], OneShot: name == "preflight", Replicas: 1, Config: config}
 		if name == "worker" {
 			service.Replicas = max(st.Components.Worker.Replicas, 1)
@@ -174,6 +182,21 @@ func Load(ctx context.Context, st *state.State, installDir string, dotenv map[st
 		catalog.Services = append(catalog.Services, service)
 	}
 	return catalog, nil
+}
+
+func proxyPort(st *state.State, name string) int {
+	if !st.BehindProxy() {
+		return 0
+	}
+	switch name {
+	case "gateway-resend":
+		return ResendPort
+	case "objstore":
+		if st.Components.Objstore != nil && st.Components.Objstore.Direct {
+			return StoragePort
+		}
+	}
+	return 0
 }
 
 func Pins() ([]string, error) {

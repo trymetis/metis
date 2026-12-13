@@ -53,7 +53,7 @@ Some changes warn you and ask "Go ahead?" first. Answer **Yes**, or pass `--yes`
 
 If you answer **No**, the command stops with "Nothing changed."
 
-Some components need another one. Adding `worker` adds `redis` too, with the notice "Added redis, which worker needs". The Resend gateway and `objstore --direct` need a domain: set one first with `sudo metis domain set mail.example.com`. See [Domain and HTTPS](/self-hosting/install/domain-and-https).
+Some components need another one. Adding `worker` adds `redis` too, with the notice "Added redis, which worker needs". The Resend gateway and `objstore --direct` need a domain: set one first with `sudo metis domain set mail.example.com`. A domain behind your own proxy counts too. See [Domain and HTTPS](/self-hosting/install/domain-and-https).
 
 ## sqld
 
@@ -66,7 +66,9 @@ The database server. It holds the app database and the AI memory database, in th
 
 ## caddy
 
-The web server that serves the app over HTTPS. It comes and goes with your domain, so you never add or remove it yourself.
+The web server that serves the app over HTTPS. It comes and goes with your domain, so you never add or remove it yourself. `sudo metis domain set` adds it, and `sudo metis domain remove` removes it.
+
+When your own proxy or tunnel serves the domain (`sudo metis domain set mail.example.com --behind-proxy`), Caddy does not run. `metis status` then shows no `caddy` line, and `sudo metis logs caddy` and `sudo metis restart caddy` say "Caddy has no containers."
 
 See [Domain and HTTPS](/self-hosting/install/domain-and-https).
 
@@ -97,7 +99,7 @@ Workers run background work outside the app. `--replicas` sets how many worker c
 
 ## objstore
 
-S3-compatible object storage on the server, listed as **Server storage** for drives. `--data-dir` keeps the files in a folder of the server, and `--direct` lets browsers transfer files through `storage.` followed by your domain. See [Storage on your server](/self-hosting/configure/drive-transfers#storage-on-your-server).
+S3-compatible object storage on the server, listed as **Server storage** for drives. `--data-dir` keeps the files in a folder of the server, and `--direct` lets browsers transfer files through `storage.` followed by your domain. Behind your own proxy, `sudo metis add objstore --direct` ends with the routes your proxy needs, the storage host included. See [Storage on your server](/self-hosting/configure/drive-transfers#storage-on-your-server).
 
 ## Mail gateways
 
@@ -115,7 +117,7 @@ Run `metis add gateway` or `metis remove gateway` alone to see the three. Each o
 | `gateway resend`     | `--endpoint`                                                       |
 | `gateway ses`        | `--remote`, and `--region` (with `--remote`: the gateway's region) |
 
-Adding a gateway ends with, for example, "✓ the Cloudflare Email gateway for example.com is on". Removing one ends with "✓ the Cloudflare Email gateway for example.com is off".
+Adding a gateway ends with, for example, "✓ the Cloudflare Email gateway for example.com is on". Behind your own proxy, adding the Resend gateway then prints the routes your proxy needs, the gateway's host included. See [Other hosts behind your proxy](/self-hosting/install/domain-and-https#other-hosts-behind-your-proxy). Removing one ends with "✓ the Cloudflare Email gateway for example.com is off".
 
 - **One gateway per domain.** Adding a different gateway for a domain that already has one is refused, for example: "example.com already has the Cloudflare Email gateway; remove it first with sudo metis remove gateway cloudflare --domain example.com." Remove the gateway the message names, then add the new one. Running `add` again with the same gateway and domain changes that gateway instead.
 - **One Resend gateway per server.** A second Resend gateway, for another domain, is refused: "The Resend gateway already serves example.com; remove it first with sudo metis remove gateway resend."
