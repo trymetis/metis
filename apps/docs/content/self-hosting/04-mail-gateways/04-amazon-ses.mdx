@@ -35,7 +35,7 @@ On a server the `metis` CLI runs, pass the AWS access key on the same line:
 
 ```bash
 sudo AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=your-secret-access-key \
-  metis add gateway-ses --domain example.com --region eu-west-1 \
+  metis add gateway ses --domain example.com --region eu-west-1 \
   --database-url libsql://metis-ses-acme.turso.io --database-token your-database-token
 ```
 
@@ -61,51 +61,61 @@ The command deploys the newest release of the Amazon SES gateway, or the release
 7. Creates the function: "Lambda function metis-ses-example-com (0.1.0)", on Node.js 24 and arm64, with 1024 MB of memory and a 60-second timeout.
 8. Gives it a function URL ("Function URL https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.eu-west-1.on.aws"). A failed delivery to the function is tried twice more, for up to 6 hours, and then goes to the queue.
 9. Adds the receipt rule to the active rule set: "Receipt rule metis-ses-example-com in metis". Only when no rule set is active, it creates one first: "Created and activated the rule set metis".
-10. Adds the gateway to the **Amazon SES** server list, named after the domain, and stores it at once.
+10. Adds the gateway to the **Mail gateways** server list, named after the domain, with **Logo** set to `ses`, and stores it at once.
 
 Then create a mailbox token for each address with `sudo metis gateway token create alice@example.com`. Add `--name "Alice Doe"` to give the address a sender name. See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens).
 
-`sudo metis status` shows the gateway, with the number of deliveries in the failure queue, for example ", 2 failed receipt(s) in metis-ses-example-com-failed".
+`sudo metis status` shows the gateway on its `gateway` line, with the number of deliveries in the failure queue, for example "example.com on Amazon SES in eu-west-1 0.1.0, 2 failed receipt(s) in metis-ses-example-com-failed". It shows the count only when there are failed receipts and the command has AWS credentials, for example `sudo AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=your-secret-access-key metis status`.
 
 Mail gateways have their own releases, separate from Metis Suite releases. Any gateway release works with any Metis Suite release. Upgrading your instance never changes the gateway. To move the gateway to its newest release, run the same `metis add` command again. To stay on one release, pass `--version`, such as `--version 0.1.0`.
 
-`sudo metis status` also shows the release the gateway runs, for example "example.com in eu-west-1 0.1.0". When a newer one is out, it adds, for example, ", 0.2.0 is out: run metis add again to move it".
+`sudo metis status` also shows the release the gateway runs, for example "example.com on Amazon SES in eu-west-1 0.1.0". When a newer one is out, the release is followed by, for example, ", 0.2.0 is out: run metis add again to move it", before any failed receipts.
 
 ### From your computer
 
 Add `--remote`. On your computer, the CLI finds your AWS credentials the usual way, so `AWS_PROFILE` works too:
 
 ```bash
-metis add gateway-ses --remote --domain example.com --region eu-west-1 \
+metis add gateway ses --remote --domain example.com --region eu-west-1 \
   --database-url libsql://metis-ses-acme.turso.io --database-token your-database-token
 ```
 
 It deploys the newest gateway release. To deploy another one, add `--version`, such as `--version 0.1.0`.
 
-It works against your AWS account only, and then prints the gateway's admin token ("The gateway's admin token (API_TOKEN), shown once; metis gateway token needs it:") and the server entry to add under **Dashboard**, **System**, **Amazon SES**. Keep the admin token: you need it to create mailbox tokens.
+It works against your AWS account only. It prints the gateway's admin token ("The gateway's admin token (API_TOKEN), shown once; metis gateway token needs it:"). Keep the admin token: you need it to create mailbox tokens.
+
+Then it prints "Add this server under Dashboard → System, or store it with `metis config set --env-file`:", followed by the server entry and the same entry as a line such as:
+
+```bash
+METIS_GATEWAY_SERVERS=[{"domain":"example.com","endpoint":"https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.eu-west-1.on.aws","id":"metis-gateway-example-com","logo":"ses","name":"example.com"}]
+```
 
 ### Remove it
 
 ```bash
 sudo AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=your-secret-access-key \
-  metis remove gateway-ses --domain example.com
+  metis remove gateway ses --domain example.com
 ```
 
-It deletes only the gateway's receipt rule (never the rule set), the function URL and the function, the queue and the role ("Deleted the queue and the role"), and removes the server entry. The bucket and its mail stay. With `--purge`, it also empties and deletes the bucket.
+If the server has no Amazon SES gateway for that domain, the command stops at once with an error (see [If something goes wrong](#if-something-goes-wrong)). It shows no warning, asks nothing and changes nothing, even with `--yes`. Otherwise, it warns "! Mailboxes connected through this gateway are quarantined when the app restarts." and asks "Go ahead?". Answer **Yes**, or pass `--yes`. Then it deletes only the gateway's receipt rule (never the rule set), the function URL and the function, the queue and the role ("Deleted the queue and the role"), and removes the server entry. The bucket and its mail stay. With `--purge`, it also empties and deletes the bucket.
 
-From your computer, run `metis remove gateway-ses --remote --domain example.com --region eu-west-1`.
+From your computer, run `metis remove gateway ses --remote --domain example.com --region eu-west-1`. It ends with "Remove the server metis-gateway-example-com from Dashboard → System, or drop it from METIS_GATEWAY_SERVERS."
 
 ### If something goes wrong
 
-| Message                                                                                                                | What to do                                                              |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| "Loading AWS credentials:" or "Checking the AWS credentials (AWS_PROFILE, AWS_ACCESS_KEY_ID, …):" followed by a reason | Check the access key. On the server, pass it on the line after `sudo`.  |
-| "Pass `--region`, one of" followed by the regions                                                                      | Add `--region`.                                                         |
-| "eu-west-9 is not an SES receiving region; use one of" followed by the regions                                         | Pick one of the listed regions.                                         |
-| "Pass `--database-url` and `--database-token`: a libSQL database Lambda can reach over the internet, such as Turso."   | Add the database flags.                                                 |
-| "Run the same command again once DNS has spread."                                                                      | DNS changes take time to spread. Wait, then run the same command again. |
-| "The request failed (…); ask from the SES console's Account dashboard"                                                 | Ask AWS for production access in the Amazon SES console.                |
-| "No SES gateway serves example.org; pass `--domain`."                                                                  | No gateway on this server serves that domain. Check the domain.         |
+| Message                                                                                                                                 | What to do                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| "Loading AWS credentials:" or "Checking the AWS credentials (AWS_PROFILE, AWS_ACCESS_KEY_ID, …):" followed by a reason                  | Check the access key. On the server, pass it on the line after `sudo`.                                      |
+| "Pass `--region`, one of" followed by the regions                                                                                       | Add `--region`.                                                                                             |
+| "eu-west-9 is not an SES receiving region; use one of" followed by the regions                                                          | Pick one of the listed regions.                                                                             |
+| "Pass `--database-url` and `--database-token`: a libSQL database Lambda can reach over the internet, such as Turso."                    | Add the database flags.                                                                                     |
+| "Run the same command again once DNS has spread."                                                                                       | DNS changes take time to spread. Wait, then run the same command again.                                     |
+| "The request failed (…); ask from the SES console's Account dashboard"                                                                  | Ask AWS for production access in the Amazon SES console.                                                    |
+| "Pass `--domain example.com`."                                                                                                          | Add `--domain`.                                                                                             |
+| "No Amazon SES gateway on this server serves example.org."                                                                              | No Amazon SES gateway on this server serves that domain. Check the domain.                                  |
+| "Gateway is not on."                                                                                                                    | There is no mail gateway on this server.                                                                    |
+| "Pass `--region`, the gateway's region."                                                                                                | With `--remote`, add the region the gateway runs in, such as `--region eu-west-1`.                          |
+| "example.com already has the Cloudflare Email gateway; remove it first with sudo metis remove gateway cloudflare --domain example.com." | The domain already has another gateway. A domain has one gateway. Remove that one first, then add this one. |
 
 ## Set it up by hand
 
@@ -468,7 +478,7 @@ You can also build the package yourself from the source code. Step 6 shows both 
     It looks like
     `https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.us-east-1.on.aws`.
 
-    Open **Dashboard**, **System**, **Amazon SES** under **Providers**.
+    Open **Dashboard**, **System**, **Mail gateways** under **Providers**.
     Click **Add server** and fill in:
 
     - **Name**: what users see in the connect dialog.
@@ -476,13 +486,15 @@ You can also build the package yourself from the source code. Step 6 shows both 
     - **Gateway endpoint**: the function URL. Any address that does not
       start with `https://` is refused with "The gateway endpoint must be an
       https:// URL".
+    - **Logo**: `ses`, so users see the AWS mark next to the server and its
+      mailboxes.
 
     Click **Save changes** and [confirm it's you](/guide/account/two-factor-authentication#switch-between-them), then click **Save**.
 
     You can also set the starting list before the first start:
 
     ```bash
-    METIS_SES_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.us-east-1.on.aws"}]
+    METIS_GATEWAY_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.us-east-1.on.aws","logo":"ses"}]
     ```
 
   </Step>

@@ -23,7 +23,7 @@ import { refreshQueries } from "@/lib/query-client";
 import { AccountIdentity } from "./account-identity";
 import { useConnectServers } from "./connect-servers-context";
 import { CredentialConnectForm } from "./credential-connect-form";
-import { resourceProviderMeta, serversForResource } from "./provider-meta";
+import { resourceProviderMeta, serverMeta, serversForResource } from "./provider-meta";
 
 const RESOURCE_QUERIES: Record<ConnectionResource, () => QueryKey[]> = {
   mailbox: () => [rpc.workspaceMailboxes.key(), rpc.mailboxes.key()],
@@ -70,12 +70,18 @@ function ProviderList<R extends ConnectionResource>({
   connectHref: (provider: ProvidersFor<R>) => string;
   onCredential: (provider: CredentialProvider, server: string) => void;
 }) {
-  const servers = serversForResource(useConnectServers(), resource);
+  const all = useConnectServers();
+  const servers = serversForResource(all, resource);
 
   return (
     <div className="flex flex-col gap-2">
       {servers.map((server) => {
-        const meta = resourceProviderMeta(resource, server.provider);
+        const meta = serverMeta(
+          resourceProviderMeta(resource, server.provider),
+          server.provider,
+          server.name,
+          all,
+        );
         const credential = isCredentialProvider(server.provider);
         return (
           <Button
@@ -110,6 +116,7 @@ export function ConnectResourceDialog<R extends ConnectionResource>({
   onAttach,
 }: ConnectResourceDialogProps<R>) {
   const canPick = attachable !== undefined && onAttach !== undefined;
+  const servers = useConnectServers();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"pick" | "connect" | "credentials">(
@@ -265,7 +272,12 @@ export function ConnectResourceDialog<R extends ConnectionResource>({
                   </p>
                 ) : (
                   attachable.map((item) => {
-                    const meta = resourceProviderMeta(resource, item.provider);
+                    const meta = serverMeta(
+                      resourceProviderMeta(resource, item.provider),
+                      item.provider,
+                      item.server,
+                      servers,
+                    );
                     return (
                       <button
                         key={item.id}

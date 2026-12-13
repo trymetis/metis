@@ -9,6 +9,7 @@ import (
 
 	"github.com/trymetis/metis/apps/cli/internal/components"
 	"github.com/trymetis/metis/apps/cli/internal/secrets"
+	"github.com/trymetis/metis/apps/cli/internal/state"
 	"github.com/trymetis/metis/apps/cli/internal/ui"
 )
 
@@ -26,18 +27,18 @@ type addGatewayResendFlags struct {
 func newAddGatewayResendCommand() *cobra.Command {
 	flags := addGatewayResendFlags{}
 	cmd := &cobra.Command{
-		Use:   "gateway-resend",
+		Use:   "resend",
 		Short: "Set up the Resend gateway for a domain",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts := components.Options{
-				Domain: flags.domain, Host: flags.host, Database: flags.database,
+				Backend: state.BackendResend, Domain: flags.domain, Host: flags.host, Database: flags.database,
 				Blobs: flags.blobs, Region: flags.region, Version: flags.version,
 			}
 			if flags.endpoint != "" {
 				return addGatewayResendRemote(cmd.Context(), flags.endpoint, opts)
 			}
-			return addComponent(cmd.Context(), "gateway-resend", flags.yes, opts)
+			return addComponent(cmd.Context(), components.GatewayComponent, flags.yes, opts)
 		},
 	}
 	cmd.Flags().StringVar(&flags.domain, "domain", "", "the mail domain")
@@ -73,6 +74,6 @@ func addGatewayResendRemote(ctx context.Context, rawEndpoint string, opts compon
 	ui.Info("  API_TOKEN=%s", apiToken)
 	ui.Info("  RESEND_API_KEY=%s", setUp.Key)
 	ui.Info("  RESEND_WEBHOOK_SECRET=%s", webhook.SigningSecret)
-	components.PrintEntry(components.ServerKey("gateway-resend"), components.GatewayEntry("gateway-resend", opts.Domain, endpoint))
+	components.PrintEntry(components.GatewayServersKey, components.GatewayEntry(state.BackendResend, opts.Domain, endpoint))
 	return nil
 }

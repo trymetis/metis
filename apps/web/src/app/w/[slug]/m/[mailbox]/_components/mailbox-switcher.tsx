@@ -16,14 +16,15 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { AccountIdentity } from "@/components/account-identity";
-import { RESOURCE_PROVIDER_META } from "@/components/provider-meta";
+import { useConnectServers } from "@/components/connect-servers-context";
+import { RESOURCE_PROVIDER_META, serverMeta } from "@/components/provider-meta";
 import { useWorkspacePath, useWorkspaceSlug } from "@/hooks/use-workspace-path";
 import { rpc } from "@/lib/orpc";
 import { mailboxMarkColor } from "@/mail/mailbox-color";
 import type { WorkspaceMailbox } from "@/server/schema";
 import { ALL_MAILBOXES_SLUG, mailPath, workspaceSettingsPath } from "@/workspace/path";
 
-type MailboxAvatarProps = Pick<WorkspaceMailbox, "provider" | "email" | "image">;
+type MailboxAvatarProps = Pick<WorkspaceMailbox, "provider" | "email" | "image" | "server">;
 
 function MailboxAvatar({
   mailbox,
@@ -34,7 +35,12 @@ function MailboxAvatar({
   className: string;
   iconClassName: string;
 }) {
-  const { Mark, label } = RESOURCE_PROVIDER_META.mailbox[mailbox.provider];
+  const { Mark, label } = serverMeta(
+    RESOURCE_PROVIDER_META.mailbox[mailbox.provider],
+    mailbox.provider,
+    mailbox.server,
+    useConnectServers(),
+  );
   const [broken, setBroken] = useState(false);
   if (mailbox.image && !broken) {
     return (

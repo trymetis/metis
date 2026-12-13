@@ -87,7 +87,7 @@ func Sites(st *state.State) []Site {
 	}
 	domain := st.Components.Caddy.Domain
 	sites := []Site{{Host: domain, Upstream: AppUpstream}}
-	if resend := st.Components.GatewayResend; resend != nil && resend.Host != "" {
+	if _, resend := st.Components.ResendGateway(); resend != nil && resend.Host != "" {
 		sites = append(sites, Site{Host: resend.Host, Upstream: "gateway-resend:8787"})
 	}
 	if objstore := st.Components.Objstore; objstore != nil && objstore.Direct {

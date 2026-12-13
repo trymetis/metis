@@ -40,12 +40,36 @@ func TestCreateUpdateLoad(t *testing.T) {
 
 func TestNewerSchemaIsRefused(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":2,"writtenBy":"0.4.0"}`), 0o600); err != nil {
+	if err := os.WriteFile(Path(dir), []byte(`{"schemaVersion":3,"writtenBy":"0.4.0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := Load(dir)
 	if err == nil || err.Error() != "metis.json was written by Metis CLI 0.4.0; run sudo metis self-update" {
 		t.Fatalf("load: %v", err)
+	}
+}
+
+func TestSchemaOneGatewaysBecomeOneMap(t *testing.T) {
+	dir := t.TempDir()
+	raw := `{"schemaVersion":1,"components":{"worker":{"replicas":1},` +
+		`"gateway-resend":{"domain":"r.example.com","host":"resend.mail.example.com","database":"own","blobs":"dir","version":"1.0.0"},` +
+		`"gateway-cloudflare":{"c.example.com":{"accountId":"a","zoneId":"z","d1Id":"d","endpoint":"https://c","version":"1.1.0"}},` +
+		`"gateway-ses":{"s.example.com":{"region":"eu-west-1","account":"1","endpoint":"https://s","ruleSet":"metis","version":"1.2.0"}}}}`
+	if err := os.WriteFile(Path(dir), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateways := st.Components.Gateways
+	if len(gateways) != 3 || gateways["r.example.com"].Resend.Host != "resend.mail.example.com" ||
+		gateways["c.example.com"].Cloudflare.D1ID != "d" || gateways["s.example.com"].SES.Region != "eu-west-1" ||
+		st.Components.Worker == nil {
+		t.Fatalf("components %+v", st.Components)
+	}
+	if domain, resend := st.Components.ResendGateway(); domain != "r.example.com" || resend.Version != "1.0.0" {
+		t.Fatalf("resend %s %+v", domain, resend)
 	}
 }
 

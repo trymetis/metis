@@ -59,14 +59,14 @@ function FieldInput({
         <Switch id={id} checked={value === true} onCheckedChange={(checked) => onChange(checked)} />
       );
     case "select": {
-      const items = (field.options ?? []).map((option) => ({
-        value: option,
-        label: option,
-      }));
+      const items: { value: string | null; label: string }[] = [
+        ...(field.optional ? [{ value: null, label: "None" }] : []),
+        ...(field.options ?? []).map((option) => ({ value: option, label: option })),
+      ];
       return (
         <Select
           items={items}
-          value={typeof value === "string" ? value : null}
+          value={typeof value === "string" && value !== "" ? value : null}
           onValueChange={(next) => onChange(next ?? null)}
         >
           <SelectTrigger id={id} className="w-full">
@@ -75,7 +75,7 @@ function FieldInput({
           <SelectContent>
             <SelectGroup>
               {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
+                <SelectItem key={item.value ?? ""} value={item.value}>
                   {item.label}
                 </SelectItem>
               ))}

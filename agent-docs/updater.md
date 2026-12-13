@@ -120,7 +120,7 @@ See also [AGENTS.md](../AGENTS.md), [deployment.md](deployment.md), [configurati
 ## Deliberate limits
 
 - **Service definitions move with the CLI, never with an upgrade.** The updater moves only the app's three images; new container definitions, image pins and the updater itself arrive with `sudo metis self-update`, which restarts the updater and applies the new catalog ([cli.md](cli.md)).
-- **Snapshots cover the `metis-sqld` volume only.** `sqld-resend` and the Resend gateway's volume are outside them; with `gateway-resend --database stack`, an undo rolls back the gateway's rows too.
+- **Snapshots cover the `metis-sqld` volume only.** `sqld-resend` and the Resend gateway's volume are outside them; with the Resend gateway on `--database stack`, an undo rolls back the gateway's rows too.
 - **One snapshot, one undo.** The snapshot costs a full copy of the sqld volume on the host and a short maintenance window on every upgrade; older states need the operator's own backups.
 - **An app release older than maintenance mode ignores `METIS_MAINTENANCE`**, so the first upgrade away from one keeps serving while its database is copied, and answers errors while sqld is stopped.
 - **An undo is audited only once an instance role holder opens Updates on the restored release**, since nothing else runs `updatesStatus`.

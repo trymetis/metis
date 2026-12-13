@@ -1,11 +1,9 @@
 import { caldavDriver } from "./drivers/caldav";
 import { carddavDriver } from "./drivers/carddav";
-import { cloudflareDriver } from "./drivers/cloudflare";
 import { ftpDriver } from "./drivers/ftp";
+import { gatewayDriver } from "./drivers/gateway";
 import { imapDriver } from "./drivers/imap";
-import { resendDriver } from "./drivers/resend";
 import { s3Driver } from "./drivers/s3";
-import { sesDriver } from "./drivers/ses";
 import { sftpDriver } from "./drivers/sftp";
 import { webdavDriver } from "./drivers/webdav";
 import { OAUTH_DRIVERS } from "./oauth-drivers";
@@ -22,9 +20,7 @@ const DRIVERS: Record<ConnectionProvider, ProviderDriver> = {
   imap: imapDriver,
   caldav: caldavDriver,
   carddav: carddavDriver,
-  cloudflare: cloudflareDriver,
-  resend: resendDriver,
-  ses: sesDriver,
+  gateway: gatewayDriver,
   s3: s3Driver,
   webdav: webdavDriver,
   ftp: ftpDriver,

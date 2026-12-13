@@ -40,13 +40,13 @@ var Order = []string{
 
 var components = map[string]string{
 	"sqld":           "sqld",
-	"sqld-resend":    "gateway-resend",
+	"sqld-resend":    "gateway",
 	"preflight":      "app",
 	"app":            "app",
 	"worker":         "worker",
 	"redis":          "redis",
 	"objstore":       "objstore",
-	"gateway-resend": "gateway-resend",
+	"gateway-resend": "gateway",
 	"caddy":          "caddy",
 	"updater":        "updater",
 }
@@ -87,8 +87,8 @@ func Environment(st *state.State, installDir string, dotenv map[string]string) m
 		objstore = st.Components.Objstore.DataDir
 	}
 	resendVersion := "latest"
-	if st.Components.GatewayResend != nil && st.Components.GatewayResend.Version != "" {
-		resendVersion = st.Components.GatewayResend.Version
+	if _, resend := st.Components.ResendGateway(); resend != nil && resend.Version != "" {
+		resendVersion = resend.Version
 	}
 	for key, value := range map[string]string{
 		"APP_IMAGE":              st.App.Images.App,
@@ -123,7 +123,8 @@ func enabled(st *state.State, name string) bool {
 	case "sqld":
 		return components.Sqld != nil
 	case "sqld-resend":
-		return components.GatewayResend != nil && components.GatewayResend.Database == "own"
+		_, resend := components.ResendGateway()
+		return resend != nil && resend.Database == "own"
 	case "preflight", "app":
 		return true
 	case "worker":
@@ -133,7 +134,8 @@ func enabled(st *state.State, name string) bool {
 	case "objstore":
 		return components.Objstore != nil
 	case "gateway-resend":
-		return components.GatewayResend != nil
+		_, resend := components.ResendGateway()
+		return resend != nil
 	case "caddy":
 		return components.Caddy != nil
 	case "updater":

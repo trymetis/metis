@@ -9,6 +9,7 @@ import (
 	"github.com/trymetis/metis/apps/cli/internal/components"
 	"github.com/trymetis/metis/apps/cli/internal/gateways"
 	"github.com/trymetis/metis/apps/cli/internal/secrets"
+	"github.com/trymetis/metis/apps/cli/internal/state"
 )
 
 type addGatewaySESFlags struct {
@@ -24,18 +25,18 @@ type addGatewaySESFlags struct {
 func newAddGatewaySESCommand() *cobra.Command {
 	flags := addGatewaySESFlags{}
 	cmd := &cobra.Command{
-		Use:   "gateway-ses",
+		Use:   "ses",
 		Short: "Set up the Amazon SES gateway for a domain",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts := components.Options{
-				Domain: flags.domain, Region: flags.region, DatabaseURL: flags.databaseURL,
+				Backend: state.BackendSES, Domain: flags.domain, Region: flags.region, DatabaseURL: flags.databaseURL,
 				DatabaseToken: flags.databaseToken, Version: flags.version,
 			}
 			if flags.remote {
 				return addGatewaySESRemote(cmd.Context(), opts)
 			}
-			return addComponent(cmd.Context(), "gateway-ses", flags.yes, opts)
+			return addComponent(cmd.Context(), components.GatewayComponent, flags.yes, opts)
 		},
 	}
 	cmd.Flags().StringVar(&flags.domain, "domain", "", "the mail domain")
@@ -68,6 +69,6 @@ func addGatewaySESRemote(ctx context.Context, opts components.Options) error {
 	if err != nil {
 		return err
 	}
-	printRemoteGateway("gateway-ses", opts.Domain, deployed.Endpoint, apiToken)
+	printRemoteGateway(state.BackendSES, opts.Domain, deployed.Endpoint, apiToken)
 	return nil
 }

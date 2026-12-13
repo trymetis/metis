@@ -13,9 +13,7 @@ Metis Suite works with the providers below. You see only the ones your instance 
 | Microsoft               | Outlook   | Outlook Calendar | OneDrive     | Outlook Contacts | Sign in at Microsoft                                                              |
 | Zoho                    | Zoho Mail | Zoho Calendar    | No           | Zoho Contacts    | Sign in at Zoho                                                                   |
 | IMAP mail server        | Yes       | No               | No           | No               | Email address, username and password, with an optional separate login for sending |
-| Cloudflare Email        | Yes       | No               | No           | No               | Email address and a mailbox token from your server operator                       |
-| Resend                  | Yes       | No               | No           | No               | Email address and a mailbox token from your server operator                       |
-| Amazon SES              | Yes       | No               | No           | No               | Email address and a mailbox token from your server operator                       |
+| Mail gateway            | Yes       | No               | No           | No               | Email address and a mailbox token from your server operator                       |
 | CalDAV calendar server  | No        | Yes              | No           | No               | Email address, username and password                                              |
 | CardDAV contacts server | No        | No               | No           | Yes              | Email address, username and password                                              |
 | S3 storage              | No        | No               | Yes          | No               | Email address, bucket and an optional folder prefix                               |
@@ -26,15 +24,16 @@ Metis Suite works with the providers below. You see only the ones your instance 
 Some things to know:
 
 - **One sign-in covers several uses.** A Google or Microsoft account can give you mail, calendar, drive and contacts, and a Zoho account mail, calendar and contacts. They all share one connection. See [Manage your connected accounts](/guide/workspaces/manage-connected-accounts).
-- **Servers are chosen by your instance owner.** For IMAP, CalDAV, CardDAV, S3, WebDAV, FTP and SFTP, you pick a server from a list and bring only your own login. You cannot type in a server address. The instance owner also decides how each server is secured, for example whether an FTP server uses encryption.
+- **Servers are chosen by your instance owner.** For IMAP, mail gateways, CalDAV, CardDAV, S3, WebDAV, FTP and SFTP, you pick a server from a list and bring only your own login. You cannot type in a server address. The instance owner also decides how each server is secured, for example whether an FTP server uses encryption.
+- **Mail gateway mailboxes** are addresses on a domain your server operator runs a mail gateway for, such as `example.com`. Metis Suite shows each one as **Mail gateway** followed by the server's name, for example "Mail gateway · Example Mail". Its icon is the Cloudflare, Resend or AWS logo if your instance owner chose one. Otherwise it is a plain mailbox icon.
 - **An optional folder limits the connection.** For S3, WebDAV, FTP and SFTP, filling in a folder limits this connection to that one folder.
 
 ## Mail
 
-| Feature                             | Gmail                          | Outlook                          | Zoho Mail                          | IMAP, Cloudflare Email, Resend, Amazon SES |
-| ----------------------------------- | ------------------------------ | -------------------------------- | ---------------------------------- | ------------------------------------------ |
-| When Trash is emptied               | After 30 days (Gmail's policy) | After 30 days (Outlook's policy) | After 30 days (Zoho Mail's policy) | Your mail server decides                   |
-| Gmail categories turned into labels | Yes                            | No                               | No                                 | No                                         |
+| Feature                             | Gmail                          | Outlook                          | Zoho Mail                          | IMAP, mail gateways      |
+| ----------------------------------- | ------------------------------ | -------------------------------- | ---------------------------------- | ------------------------ |
+| When Trash is emptied               | After 30 days (Gmail's policy) | After 30 days (Outlook's policy) | After 30 days (Zoho Mail's policy) | Your mail server decides |
+| Gmail categories turned into labels | Yes                            | No                               | No                                 | No                       |
 
 - **Trash.** When you open a message in Trash, a banner tells you when messages there are deleted for good, as in the table above.
 - **Gmail categories.** Messages in Gmail's Promotions, Updates, Social and Forums categories get the Metis Suite labels Promotional, Updates, Social and Newsletter.

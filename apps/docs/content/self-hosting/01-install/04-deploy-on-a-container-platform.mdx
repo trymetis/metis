@@ -333,10 +333,10 @@ For `metis config set`, `metis config unset` and `metis connect google`, pass `-
 - **Set up a mail gateway.** For the Resend gateway, run the image `ghcr.io/trymetis/metis-gateway-resend:0.1.0` (a gateway release) or `ghcr.io/trymetis/metis-gateway-resend:latest` on your platform first, then set up the Resend side and print the gateway's values:
 
   ```bash
-  metis add gateway-resend --endpoint https://resend-gateway.example.com --domain example.com
+  metis add gateway resend --endpoint https://resend-gateway.example.com --domain example.com
   ```
 
-  The Cloudflare Email and Amazon SES gateways run on Cloudflare and AWS, so you set them up with `--remote`, for example `metis add gateway-cloudflare --remote --domain example.com`. See [Mail gateways](/self-hosting/mail-gateways).
+  The Cloudflare Email and Amazon SES gateways run on Cloudflare and AWS, so you set them up with `--remote`, for example `metis add gateway cloudflare --remote --domain example.com`. See [Mail gateways](/self-hosting/mail-gateways).
 
 - **Create mailbox tokens** on a gateway:
 

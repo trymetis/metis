@@ -21,9 +21,7 @@ interface StoredServers {
   imap: InstanceConfig["imapServers"];
   caldav: InstanceConfig["caldavServers"];
   carddav: InstanceConfig["carddavServers"];
-  cloudflare: InstanceConfig["cloudflareServers"];
-  resend: InstanceConfig["resendServers"];
-  ses: InstanceConfig["sesServers"];
+  gateway: InstanceConfig["gatewayServers"];
   s3: InstanceConfig["s3Servers"];
   webdav: InstanceConfig["webdavServers"];
   ftp: InstanceConfig["ftpServers"];
@@ -44,9 +42,7 @@ export function instanceConfigToRow(rt: InstanceConfig): InstanceConfigSettings 
     imap: rt.imapServers,
     caldav: rt.caldavServers,
     carddav: rt.carddavServers,
-    cloudflare: rt.cloudflareServers,
-    resend: rt.resendServers,
-    ses: rt.sesServers,
+    gateway: rt.gatewayServers,
     s3: rt.s3Servers,
     webdav: rt.webdavServers,
     ftp: rt.ftpServers,
@@ -231,9 +227,7 @@ export function rowToInstanceConfig(row: InstanceConfigSettings): InstanceConfig
     imapServers: servers.imap ?? [],
     caldavServers: servers.caldav ?? [],
     carddavServers: servers.carddav ?? [],
-    cloudflareServers: servers.cloudflare ?? [],
-    resendServers: servers.resend ?? [],
-    sesServers: servers.ses ?? [],
+    gatewayServers: servers.gateway ?? [],
     s3Servers: servers.s3 ?? [],
     webdavServers: servers.webdav ?? [],
     ftpServers: servers.ftp ?? [],

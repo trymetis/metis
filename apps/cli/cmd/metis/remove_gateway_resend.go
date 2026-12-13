@@ -8,6 +8,7 @@ import (
 
 	"github.com/trymetis/metis/apps/cli/internal/components"
 	"github.com/trymetis/metis/apps/cli/internal/resend"
+	"github.com/trymetis/metis/apps/cli/internal/state"
 	"github.com/trymetis/metis/apps/cli/internal/ui"
 )
 
@@ -21,14 +22,14 @@ type removeGatewayResendFlags struct {
 func newRemoveGatewayResendCommand() *cobra.Command {
 	flags := removeGatewayResendFlags{}
 	cmd := &cobra.Command{
-		Use:   "gateway-resend",
+		Use:   "resend",
 		Short: "Remove the Resend gateway",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if flags.endpoint != "" {
 				return removeGatewayResendRemote(cmd.Context(), flags.domain, flags.endpoint)
 			}
-			return removeComponent(cmd.Context(), "gateway-resend", flags.yes, components.Options{Domain: flags.domain, Purge: flags.purge})
+			return removeComponent(cmd.Context(), components.GatewayComponent, flags.yes, components.Options{Backend: state.BackendResend, Domain: flags.domain, Purge: flags.purge})
 		},
 	}
 	cmd.Flags().StringVar(&flags.domain, "domain", "", "the mail domain")
@@ -54,6 +55,6 @@ func removeGatewayResendRemote(ctx context.Context, rawDomain, endpoint string) 
 		return err
 	}
 	ui.Done("Deleted %d Resend webhook(s) to %s", deleted, endpoint)
-	printRemoteGatewayRemoved("gateway-resend", domain)
+	printRemoteGatewayRemoved(domain)
 	return nil
 }

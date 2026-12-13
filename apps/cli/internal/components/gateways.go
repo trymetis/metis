@@ -26,31 +26,162 @@ import (
 )
 
 const (
-	cloudflareServersKey = "METIS_CLOUDFLARE_SERVERS"
-	resendServersKey     = "METIS_RESEND_SERVERS"
-	sesServersKey        = "METIS_SES_SERVERS"
-	resendEnvFile        = "gateway-resend.env"
-	sqldResendEnvFile    = "sqld-resend.env"
-	verifyEvery          = 15 * time.Second
-	verifyFor            = 10 * time.Minute
+	GatewayServersKey = "METIS_GATEWAY_SERVERS"
+	resendEnvFile     = "gateway-resend.env"
+	sqldResendEnvFile = "sqld-resend.env"
+	verifyEvery       = 15 * time.Second
+	verifyFor         = 10 * time.Minute
 )
 
-func init() {
-	Register(cloudflareGateway{})
-	Register(resendGateway{})
-	Register(sesGateway{})
+const GatewayComponent = "gateway"
+
+var gatewayLabels = map[string]string{
+	state.BackendCloudflare: "Cloudflare Email",
+	state.BackendResend:     "Resend",
+	state.BackendSES:        "Amazon SES",
 }
 
-func IsGateway(name string) bool {
-	return strings.HasPrefix(name, "gateway-")
+func init() {
+	Register(gatewayComponent{})
+}
+
+func GatewayLabel(backend string) string {
+	return gatewayLabels[backend]
 }
 
 func progress(line string) {
 	ui.Done("%s", line)
 }
 
-func gatewayEntry(id, domain, endpoint string) map[string]any {
-	return map[string]any{"id": id, "name": domain, "domain": domain, "endpoint": endpoint}
+func ServerID(domain string) string {
+	return "metis-gateway-" + gateways.Slug(domain)
+}
+
+func GatewayEntry(backend, domain, endpoint string) map[string]any {
+	return map[string]any{"id": ServerID(domain), "name": domain, "domain": domain, "endpoint": endpoint, "logo": backend}
+}
+
+type gatewayComponent struct{}
+
+func (gatewayComponent) Name() string                { return GatewayComponent }
+func (gatewayComponent) Requires() []string          { return nil }
+func (gatewayComponent) Validate(*state.State) error { return nil }
+
+func (gatewayComponent) Describe(opts Options) string {
+	if domain := gateways.NormalizeDomain(opts.Domain); domain != "" {
+		return fmt.Sprintf("the %s gateway for %s", GatewayLabel(opts.Backend), domain)
+	}
+	return fmt.Sprintf("the %s gateway", GatewayLabel(opts.Backend))
+}
+
+func (gatewayComponent) Warning(_ *Install, adding bool) string {
+	if adding {
+		return ""
+	}
+	return "Mailboxes connected through this gateway are quarantined when the app restarts."
+}
+
+func (gatewayComponent) Status(ctx context.Context, st *state.State) (string, bool) {
+	if len(st.Components.Gateways) == 0 {
+		return "", false
+	}
+	var parts []string
+	for domain, gateway := range st.Components.Gateways {
+		switch {
+		case gateway.Cloudflare != nil:
+			parts = append(parts, fmt.Sprintf("%s on Cloudflare Email %s", domain, versionNote(ctx, gateways.Cloudflare, gateway.Cloudflare.Version)))
+		case gateway.Resend != nil:
+			parts = append(parts, fmt.Sprintf("%s on Resend at https://%s, %s", domain, gateway.Resend.Host, versionNote(ctx, gateways.Resend, gateway.Resend.Version)))
+		case gateway.SES != nil:
+			part := fmt.Sprintf("%s on Amazon SES in %s %s", domain, gateway.SES.Region, versionNote(ctx, gateways.SES, gateway.SES.Version))
+			if client, err := ses.New(ctx, gateway.SES.Region); err == nil {
+				if failed, err := client.FailedReceipts(ctx, domain); err == nil && failed > 0 {
+					part += fmt.Sprintf(", %d failed receipt(s) in %s-failed", failed, ses.ResourceName(domain))
+				}
+			}
+			parts = append(parts, part)
+		}
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "; "), true
+}
+
+func (gatewayComponent) Add(ctx context.Context, in *Install, opts Options) error {
+	domain := gateways.NormalizeDomain(opts.Domain)
+	if domain == "" {
+		return errors.New("pass --domain example.com")
+	}
+	if current, ok := in.State.Components.Gateways[domain]; ok && current.Backend() != opts.Backend {
+		return fmt.Errorf("%s already has the %s gateway; remove it first with sudo metis remove gateway %s --domain %s", domain, GatewayLabel(current.Backend()), current.Backend(), domain)
+	}
+	opts.Domain = domain
+	var gateway state.Gateway
+	var endpoint string
+	var err error
+	switch opts.Backend {
+	case state.BackendCloudflare:
+		gateway, endpoint, err = addCloudflare(ctx, in, opts)
+	case state.BackendResend:
+		gateway, endpoint, err = addResend(ctx, in, opts)
+	case state.BackendSES:
+		gateway, endpoint, err = addSES(ctx, in, opts)
+	default:
+		err = fmt.Errorf("%s is not a gateway backend", opts.Backend)
+	}
+	if err != nil {
+		return err
+	}
+	if in.State.Components.Gateways == nil {
+		in.State.Components.Gateways = map[string]state.Gateway{}
+	}
+	in.State.Components.Gateways[domain] = gateway
+	return SetServerEntry(in, GatewayServersKey, ServerID(domain), GatewayEntry(opts.Backend, domain, endpoint))
+}
+
+func removalTarget(st *state.State, opts Options) (string, state.Gateway, error) {
+	if len(st.Components.Gateways) == 0 {
+		return "", state.Gateway{}, errors.New("gateway is not on")
+	}
+	domain := gateways.NormalizeDomain(opts.Domain)
+	if domain == "" && opts.Backend == state.BackendResend {
+		domain, _ = st.Components.ResendGateway()
+	}
+	if domain == "" {
+		return "", state.Gateway{}, errors.New("pass --domain example.com")
+	}
+	gateway, ok := st.Components.Gateways[domain]
+	if !ok || gateway.Backend() != opts.Backend {
+		return "", state.Gateway{}, fmt.Errorf("no %s gateway on this server serves %s", GatewayLabel(opts.Backend), domain)
+	}
+	return domain, gateway, nil
+}
+
+func (gatewayComponent) CheckRemove(st *state.State, opts Options) error {
+	_, _, err := removalTarget(st, opts)
+	return err
+}
+
+func (gatewayComponent) Remove(ctx context.Context, in *Install, opts Options) error {
+	domain, gateway, err := removalTarget(in.State, opts)
+	if err != nil {
+		return err
+	}
+	switch opts.Backend {
+	case state.BackendCloudflare:
+		err = removeCloudflare(ctx, in, domain, opts.Purge)
+	case state.BackendResend:
+		err = removeResend(ctx, in, gateway.Resend, opts.Purge)
+	case state.BackendSES:
+		err = removeSES(ctx, in, domain, gateway.SES, opts.Purge)
+	}
+	if err != nil {
+		return err
+	}
+	delete(in.State.Components.Gateways, domain)
+	if len(in.State.Components.Gateways) == 0 {
+		in.State.Components.Gateways = nil
+	}
+	return SetServerEntry(in, GatewayServersKey, ServerID(domain), nil)
 }
 
 func PrintEntry(key string, entry map[string]any) {
@@ -118,25 +249,6 @@ func PublishRecords(ctx context.Context, domain string, records []cloudflare.Rec
 	return nil
 }
 
-type cloudflareGateway struct{}
-
-func (cloudflareGateway) Name() string                  { return "gateway-cloudflare" }
-func (cloudflareGateway) Requires() []string            { return nil }
-func (cloudflareGateway) Validate(*state.State) error   { return nil }
-func (cloudflareGateway) Warning(*Install, bool) string { return "" }
-
-func (cloudflareGateway) Status(ctx context.Context, st *state.State) (string, bool) {
-	if len(st.Components.GatewayCloudflare) == 0 {
-		return "", false
-	}
-	var parts []string
-	for domain, gateway := range st.Components.GatewayCloudflare {
-		parts = append(parts, domain+" "+versionNote(ctx, gateways.Cloudflare, gateway.Version))
-	}
-	slices.Sort(parts)
-	return strings.Join(parts, "; "), true
-}
-
 const cloudflareRequirements = "Needs: the domain's zone on this Cloudflare account, Workers Paid (Email Sending to any recipient), and Email Sending, which is in beta."
 
 func CloudflareEnvFile(domain string) string {
@@ -154,35 +266,26 @@ func DeployCloudflare(ctx context.Context, opts Options, release, cacheDir, apiT
 	}, progress)
 }
 
-func (cloudflareGateway) Add(ctx context.Context, in *Install, opts Options) error {
-	domain := gateways.NormalizeDomain(opts.Domain)
-	if domain == "" {
-		return errors.New("pass --domain example.com")
-	}
-	env, err := in.EnvFile(CloudflareEnvFile(domain))
+func addCloudflare(ctx context.Context, in *Install, opts Options) (state.Gateway, string, error) {
+	env, err := in.EnvFile(CloudflareEnvFile(opts.Domain))
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
 	if env.Value("API_TOKEN") == "" {
 		env.Set("API_TOKEN", secrets.Hex(32))
 	}
-	opts.Domain = domain
 	release, err := gateways.Resolve(ctx, gateways.Cloudflare, opts.Version)
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
 	deployed, err := DeployCloudflare(ctx, opts, release, filepath.Join(in.Dir, "cache"), env.Value("API_TOKEN"))
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
-	if in.State.Components.GatewayCloudflare == nil {
-		in.State.Components.GatewayCloudflare = map[string]state.GatewayCloudflare{}
-	}
-	in.State.Components.GatewayCloudflare[domain] = state.GatewayCloudflare{
+	return state.Gateway{Cloudflare: &state.GatewayCloudflare{
 		AccountID: deployed.AccountID, ZoneID: deployed.ZoneID, D1ID: deployed.D1ID,
 		Endpoint: deployed.Endpoint, Addresses: opts.Addresses, Version: release,
-	}
-	return SetServerEntry(in, cloudflareServersKey, "metis-cloudflare-"+gateways.Slug(domain), gatewayEntry("metis-cloudflare-"+gateways.Slug(domain), domain, deployed.Endpoint))
+	}}, deployed.Endpoint, nil
 }
 
 func RemoveCloudflare(ctx context.Context, domain string, purge bool) error {
@@ -193,47 +296,12 @@ func RemoveCloudflare(ctx context.Context, domain string, purge bool) error {
 	return client.RemoveGateway(ctx, domain, purge, progress)
 }
 
-func (cloudflareGateway) Remove(ctx context.Context, in *Install, opts Options) error {
-	domain := gateways.NormalizeDomain(opts.Domain)
-	if _, ok := in.State.Components.GatewayCloudflare[domain]; !ok {
-		return fmt.Errorf("no Cloudflare gateway serves %s; pass --domain", opts.Domain)
-	}
-	if err := RemoveCloudflare(ctx, domain, opts.Purge); err != nil {
+func removeCloudflare(ctx context.Context, in *Install, domain string, purge bool) error {
+	if err := RemoveCloudflare(ctx, domain, purge); err != nil {
 		return err
 	}
-	delete(in.State.Components.GatewayCloudflare, domain)
-	if len(in.State.Components.GatewayCloudflare) == 0 {
-		in.State.Components.GatewayCloudflare = nil
-	}
 	in.RemoveEnvFile(CloudflareEnvFile(domain))
-	return SetServerEntry(in, cloudflareServersKey, "metis-cloudflare-"+gateways.Slug(domain), nil)
-}
-
-type resendGateway struct{}
-
-func (resendGateway) Name() string       { return "gateway-resend" }
-func (resendGateway) Requires() []string { return nil }
-
-func (resendGateway) Validate(st *state.State) error {
-	if st.Components.Caddy == nil {
-		return errors.New("the Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first")
-	}
 	return nil
-}
-
-func (resendGateway) Warning(in *Install, adding bool) string {
-	if adding || in.State.Components.GatewayResend == nil {
-		return ""
-	}
-	return "Mailboxes connected through this gateway are quarantined when the app restarts."
-}
-
-func (resendGateway) Status(ctx context.Context, st *state.State) (string, bool) {
-	gateway := st.Components.GatewayResend
-	if gateway == nil {
-		return "", false
-	}
-	return fmt.Sprintf("%s on https://%s, %s", gateway.Domain, gateway.Host, versionNote(ctx, gateways.Resend, gateway.Version)), true
 }
 
 func resendKey(ctx context.Context, stored string) (string, error) {
@@ -318,10 +386,13 @@ func createBucket(ctx context.Context, in *Install, keyID, secret, bucket string
 	return nil
 }
 
-func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
-	domain := gateways.NormalizeDomain(opts.Domain)
-	if domain == "" {
-		return errors.New("pass --domain example.com")
+func addResend(ctx context.Context, in *Install, opts Options) (state.Gateway, string, error) {
+	if in.State.Components.Caddy == nil {
+		return state.Gateway{}, "", errors.New("the Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first")
+	}
+	domain := opts.Domain
+	if served, _ := in.State.Components.ResendGateway(); served != "" && served != domain {
+		return state.Gateway{}, "", fmt.Errorf("the Resend gateway already serves %s; remove it first with sudo metis remove gateway resend", served)
 	}
 	host := strings.ToLower(opts.Host)
 	if host == "" {
@@ -336,20 +407,20 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 		blobs = "dir"
 	}
 	if database != "own" && database != "stack" {
-		return errors.New("--database takes own or stack")
+		return state.Gateway{}, "", errors.New("--database takes own or stack")
 	}
 	if database == "stack" && in.State.Components.Sqld == nil {
-		return errors.New("--database stack needs the server's sqld")
+		return state.Gateway{}, "", errors.New("--database stack needs the server's sqld")
 	}
 	if blobs != "dir" && blobs != "objstore" {
-		return errors.New("--blobs takes dir or objstore")
+		return state.Gateway{}, "", errors.New("--blobs takes dir or objstore")
 	}
 	if blobs == "objstore" && in.State.Components.Objstore == nil {
-		return errors.New("--blobs objstore needs metis add objstore first")
+		return state.Gateway{}, "", errors.New("--blobs objstore needs metis add objstore first")
 	}
 	env, err := in.EnvFile(resendEnvFile)
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
 	var extra []cloudflare.Record
 	if ip, err := cloudflare.PublicIPv4(ctx); err == nil {
@@ -358,7 +429,7 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 	opts.Domain = domain
 	setUp, err := SetUpResendDomain(ctx, opts, env.Value("RESEND_API_KEY"), extra)
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
 	if env.Value("API_TOKEN") == "" {
 		env.Set("API_TOKEN", secrets.Hex(32))
@@ -369,12 +440,12 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 	if database == "own" {
 		sqldEnv, err := in.EnvFile(sqldResendEnvFile)
 		if err != nil {
-			return err
+			return state.Gateway{}, "", err
 		}
 		if sqldEnv.Value("SQLD_AUTH_JWT_KEY") == "" || !strings.HasPrefix(env.Value("DATABASE_URL"), "http://sqld-resend") {
 			auth, err := secrets.NewSqldAuth()
 			if err != nil {
-				return err
+				return state.Gateway{}, "", err
 			}
 			sqldEnv.Set("SQLD_AUTH_JWT_KEY", auth.JWTKey)
 			env.Set("DATABASE_AUTH_TOKEN", auth.Token)
@@ -392,7 +463,7 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 	if blobs == "objstore" {
 		objstoreEnv, err := in.EnvFile(objstoreEnvFile)
 		if err != nil {
-			return err
+			return state.Gateway{}, "", err
 		}
 		keyID, secret := objstoreEnv.Value("RUSTFS_ACCESS_KEY"), objstoreEnv.Value("RUSTFS_SECRET_KEY")
 		env.Set("BLOB_ENDPOINT", "http://objstore:9000")
@@ -405,7 +476,7 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 	} else {
 		env.Set("BLOB_DIR", "/data/blobs")
 	}
-	previous := in.State.Components.GatewayResend
+	_, previous := in.State.Components.ResendGateway()
 	webhookID := ""
 	if previous != nil && previous.Host == host && env.Value("RESEND_WEBHOOK_SECRET") != "" {
 		webhookID = previous.WebhookID
@@ -415,7 +486,7 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 		}
 		webhook, err := setUp.Client.CreateWebhook(ctx, "https://"+host+"/webhooks/resend")
 		if err != nil {
-			return fmt.Errorf("creating the Resend webhook: %w", err)
+			return state.Gateway{}, "", fmt.Errorf("creating the Resend webhook: %w", err)
 		}
 		webhookID = webhook.ID
 		env.Set("RESEND_WEBHOOK_SECRET", webhook.SigningSecret)
@@ -423,26 +494,20 @@ func (resendGateway) Add(ctx context.Context, in *Install, opts Options) error {
 	}
 	release, err := gateways.Resolve(ctx, gateways.Resend, opts.Version)
 	if err != nil {
-		return err
-	}
-	in.State.Components.GatewayResend = &state.GatewayResend{
-		Domain: domain, Host: host, Database: database, Blobs: blobs, Version: release,
-		ResendDomainID: setUp.Domain.ID, WebhookID: webhookID,
+		return state.Gateway{}, "", err
 	}
 	apiToken := env.Value("API_TOKEN")
 	in.After = append(in.After, func(ctx context.Context) error {
 		ui.Info("Waiting for https://%s to answer (Caddy may first need a certificate)…", host)
 		return gateways.WaitHealthy(ctx, "https://"+host, apiToken, 3*time.Minute)
 	})
-	id := "metis-resend-" + gateways.Slug(domain)
-	return SetServerEntry(in, resendServersKey, id, gatewayEntry(id, domain, "https://"+host))
+	return state.Gateway{Resend: &state.GatewayResend{
+		Host: host, Database: database, Blobs: blobs, Version: release,
+		ResendDomainID: setUp.Domain.ID, WebhookID: webhookID,
+	}}, "https://" + host, nil
 }
 
-func (resendGateway) Remove(ctx context.Context, in *Install, opts Options) error {
-	gateway := in.State.Components.GatewayResend
-	if gateway == nil {
-		return errors.New("the Resend gateway is not on")
-	}
+func removeResend(ctx context.Context, in *Install, gateway *state.GatewayResend, purge bool) error {
 	env, err := in.EnvFile(resendEnvFile)
 	if err != nil {
 		return err
@@ -453,9 +518,8 @@ func (resendGateway) Remove(ctx context.Context, in *Install, opts Options) erro
 		}
 		progress("Deleted the Resend webhook")
 	}
-	in.State.Components.GatewayResend = nil
 	in.RemoveEnvFile(resendEnvFile)
-	if opts.Purge {
+	if purge {
 		in.Purge = append(in.Purge, "metis-gateway-resend")
 		if gateway.Database == "own" {
 			in.Purge = append(in.Purge, "metis-sqld-resend")
@@ -473,32 +537,7 @@ func (resendGateway) Remove(ctx context.Context, in *Install, opts Options) erro
 	if gateway.Database == "own" {
 		in.RemoveEnvFile(sqldResendEnvFile)
 	}
-	return SetServerEntry(in, resendServersKey, "metis-resend-"+gateways.Slug(gateway.Domain), nil)
-}
-
-type sesGateway struct{}
-
-func (sesGateway) Name() string                  { return "gateway-ses" }
-func (sesGateway) Requires() []string            { return nil }
-func (sesGateway) Validate(*state.State) error   { return nil }
-func (sesGateway) Warning(*Install, bool) string { return "" }
-
-func (sesGateway) Status(ctx context.Context, st *state.State) (string, bool) {
-	if len(st.Components.GatewaySES) == 0 {
-		return "", false
-	}
-	var parts []string
-	for domain, gateway := range st.Components.GatewaySES {
-		part := fmt.Sprintf("%s in %s %s", domain, gateway.Region, versionNote(ctx, gateways.SES, gateway.Version))
-		if client, err := ses.New(ctx, gateway.Region); err == nil {
-			if failed, err := client.FailedReceipts(ctx, domain); err == nil && failed > 0 {
-				part += fmt.Sprintf(", %d failed receipt(s) in %s-failed", failed, ses.ResourceName(domain))
-			}
-		}
-		parts = append(parts, part)
-	}
-	slices.Sort(parts)
-	return strings.Join(parts, "; "), true
+	return nil
 }
 
 func SESEnvFile(domain string) string {
@@ -561,15 +600,11 @@ func DeploySES(ctx context.Context, opts Options, release, cacheDir, apiToken, w
 	return client, deployed, err
 }
 
-func (sesGateway) Add(ctx context.Context, in *Install, opts Options) error {
-	domain := gateways.NormalizeDomain(opts.Domain)
-	if domain == "" {
-		return errors.New("pass --domain example.org")
-	}
-	opts.Domain = domain
+func addSES(ctx context.Context, in *Install, opts Options) (state.Gateway, string, error) {
+	domain := opts.Domain
 	env, err := in.EnvFile(SESEnvFile(domain))
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
 	if env.Value("API_TOKEN") == "" {
 		env.Set("API_TOKEN", secrets.Hex(32))
@@ -580,20 +615,15 @@ func (sesGateway) Add(ctx context.Context, in *Install, opts Options) error {
 	}
 	release, err := gateways.Resolve(ctx, gateways.SES, opts.Version)
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
 	client, deployed, err := DeploySES(ctx, opts, release, filepath.Join(in.Dir, "cache"), env.Value("API_TOKEN"), website, in.Env.Value("METIS_OWNER_EMAIL"))
 	if err != nil {
-		return err
+		return state.Gateway{}, "", err
 	}
-	if in.State.Components.GatewaySES == nil {
-		in.State.Components.GatewaySES = map[string]state.GatewaySES{}
-	}
-	in.State.Components.GatewaySES[domain] = state.GatewaySES{
+	return state.Gateway{SES: &state.GatewaySES{
 		Region: client.Region, Account: client.Account, Endpoint: deployed.Endpoint, RuleSet: deployed.RuleSet, Version: release,
-	}
-	id := ses.ResourceName(domain)
-	return SetServerEntry(in, sesServersKey, id, gatewayEntry(id, domain, deployed.Endpoint))
+	}}, deployed.Endpoint, nil
 }
 
 func RemoveSES(ctx context.Context, domain, region string, purge bool) error {
@@ -604,49 +634,12 @@ func RemoveSES(ctx context.Context, domain, region string, purge bool) error {
 	return client.Remove(ctx, domain, purge, progress)
 }
 
-func (sesGateway) Remove(ctx context.Context, in *Install, opts Options) error {
-	domain := gateways.NormalizeDomain(opts.Domain)
-	gateway, ok := in.State.Components.GatewaySES[domain]
-	if !ok {
-		return fmt.Errorf("no SES gateway serves %s; pass --domain", opts.Domain)
-	}
-	if err := RemoveSES(ctx, domain, gateway.Region, opts.Purge); err != nil {
+func removeSES(ctx context.Context, in *Install, domain string, gateway *state.GatewaySES, purge bool) error {
+	if err := RemoveSES(ctx, domain, gateway.Region, purge); err != nil {
 		return err
 	}
-	delete(in.State.Components.GatewaySES, domain)
-	if len(in.State.Components.GatewaySES) == 0 {
-		in.State.Components.GatewaySES = nil
-	}
 	in.RemoveEnvFile(SESEnvFile(domain))
-	return SetServerEntry(in, sesServersKey, ses.ResourceName(domain), nil)
-}
-
-func ServerKey(component string) string {
-	switch component {
-	case "gateway-cloudflare":
-		return cloudflareServersKey
-	case "gateway-resend":
-		return resendServersKey
-	case "gateway-ses":
-		return sesServersKey
-	}
-	return ""
-}
-
-func ServerID(component, domain string) string {
-	switch component {
-	case "gateway-cloudflare":
-		return "metis-cloudflare-" + gateways.Slug(domain)
-	case "gateway-resend":
-		return "metis-resend-" + gateways.Slug(domain)
-	case "gateway-ses":
-		return ses.ResourceName(domain)
-	}
-	return ""
-}
-
-func GatewayEntry(component, domain, endpoint string) map[string]any {
-	return gatewayEntry(ServerID(component, domain), domain, endpoint)
+	return nil
 }
 
 type GatewayAccess struct {
@@ -656,16 +649,17 @@ type GatewayAccess struct {
 
 func FindGateway(in *Install, domain string) (GatewayAccess, error) {
 	domain = gateways.NormalizeDomain(domain)
-	st := in.State.Components
+	gateway := in.State.Components.Gateways[domain]
 	file := ""
 	endpoint := ""
-	if gateway, ok := st.GatewayCloudflare[domain]; ok {
-		file, endpoint = CloudflareEnvFile(domain), gateway.Endpoint
-	} else if gateway, ok := st.GatewaySES[domain]; ok {
-		file, endpoint = SESEnvFile(domain), gateway.Endpoint
-	} else if st.GatewayResend != nil && st.GatewayResend.Domain == domain {
-		file, endpoint = resendEnvFile, "https://"+st.GatewayResend.Host
-	} else {
+	switch {
+	case gateway.Cloudflare != nil:
+		file, endpoint = CloudflareEnvFile(domain), gateway.Cloudflare.Endpoint
+	case gateway.SES != nil:
+		file, endpoint = SESEnvFile(domain), gateway.SES.Endpoint
+	case gateway.Resend != nil:
+		file, endpoint = resendEnvFile, "https://"+gateway.Resend.Host
+	default:
 		return GatewayAccess{}, fmt.Errorf("no gateway on this server serves %s", domain)
 	}
 	env, err := in.EnvFile(file)

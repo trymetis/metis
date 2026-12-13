@@ -5,9 +5,7 @@ export const CONNECTION_PROVIDERS = [
   "imap",
   "caldav",
   "carddav",
-  "cloudflare",
-  "resend",
-  "ses",
+  "gateway",
   "s3",
   "webdav",
   "ftp",
@@ -19,9 +17,7 @@ const CREDENTIAL_PROVIDERS = [
   "imap",
   "caldav",
   "carddav",
-  "cloudflare",
-  "resend",
-  "ses",
+  "gateway",
   "s3",
   "webdav",
   "ftp",
@@ -29,12 +25,8 @@ const CREDENTIAL_PROVIDERS = [
 ] as const;
 export type CredentialProvider = (typeof CREDENTIAL_PROVIDERS)[number];
 
-export const GATEWAY_PROVIDERS = ["cloudflare", "resend", "ses"] as const;
-export type GatewayProvider = (typeof GATEWAY_PROVIDERS)[number];
-
-export function isGatewayProvider(provider: ConnectionProvider): provider is GatewayProvider {
-  return (GATEWAY_PROVIDERS as readonly string[]).includes(provider);
-}
+export const GATEWAY_LOGOS = ["cloudflare", "resend", "ses"] as const;
+export type GatewayLogo = (typeof GATEWAY_LOGOS)[number];
 
 export function isCredentialProvider(provider: ConnectionProvider): provider is CredentialProvider {
   return (CREDENTIAL_PROVIDERS as readonly string[]).includes(provider);
@@ -54,9 +46,7 @@ export const PROVIDER_RESOURCES = {
   imap: ["mailbox"],
   caldav: ["calendar"],
   carddav: ["addressbook"],
-  cloudflare: ["mailbox"],
-  resend: ["mailbox"],
-  ses: ["mailbox"],
+  gateway: ["mailbox"],
   s3: ["drive"],
   webdav: ["drive"],
   ftp: ["drive"],
@@ -198,9 +188,7 @@ export type StoredConnectionCredentials =
   | ({ provider: "imap" } & StoredImapCredentials)
   | ({ provider: "caldav" } & StoredCaldavCredentials)
   | ({ provider: "carddav" } & StoredCaldavCredentials)
-  | ({ provider: "cloudflare" } & StoredGatewayCredentials)
-  | ({ provider: "resend" } & StoredGatewayCredentials)
-  | ({ provider: "ses" } & StoredGatewayCredentials)
+  | ({ provider: "gateway" } & StoredGatewayCredentials)
   | ({ provider: "s3" } & StoredS3Credentials)
   | ({ provider: "webdav" } & StoredFileServerCredentials)
   | ({ provider: "ftp" } & StoredFileServerCredentials)
@@ -244,6 +232,7 @@ export interface GatewayCredentials {
 export interface ConnectServer {
   provider: ConnectionProvider;
   name: string;
+  logo: GatewayLogo | null;
 }
 
 export function smtpLogin(credentials: ImapCredentials): {
@@ -304,18 +293,13 @@ export type ConnectionCredentials =
   | ({ provider: "imap" } & ImapCredentials)
   | ({ provider: "caldav" } & CaldavCredentials)
   | ({ provider: "carddav" } & CaldavCredentials)
-  | ({ provider: "cloudflare" } & GatewayCredentials)
-  | ({ provider: "resend" } & GatewayCredentials)
-  | ({ provider: "ses" } & GatewayCredentials)
+  | ({ provider: "gateway" } & GatewayCredentials)
   | ({ provider: "s3" } & S3Credentials)
   | ({ provider: "webdav" } & WebdavCredentials)
   | ({ provider: "ftp" } & FtpCredentials)
   | ({ provider: "sftp" } & SftpCredentials);
 
-export type GatewayConnectionCredentials = Extract<
-  ConnectionCredentials,
-  { provider: GatewayProvider }
->;
+export type GatewayConnectionCredentials = Extract<ConnectionCredentials, { provider: "gateway" }>;
 
 export type ConnectionAuth =
   | { kind: "oauth"; accessToken: string; email: string }
@@ -382,16 +366,10 @@ export function sftpCredentials(auth: ConnectionAuth): SftpCredentials {
 }
 
 export function gatewayCredentials(auth: ConnectionAuth): GatewayConnectionCredentials {
-  if (auth.kind !== "credentials" || !isGatewayCredentials(auth.credentials)) {
+  if (auth.kind !== "credentials" || auth.credentials.provider !== "gateway") {
     throw new Error("This account has no mail gateway credentials");
   }
   return auth.credentials;
-}
-
-function isGatewayCredentials(
-  credentials: ConnectionCredentials,
-): credentials is GatewayConnectionCredentials {
-  return isGatewayProvider(credentials.provider);
 }
 
 export interface RevokableToken {

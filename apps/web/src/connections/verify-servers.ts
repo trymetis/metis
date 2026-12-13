@@ -405,27 +405,12 @@ export function serverChecks(cfg: InstanceConfig = getInstanceConfig()): ServerC
     });
   }
 
-  const gateways = [
-    ...cfg.cloudflareServers.map((server) => ({
-      kind: "cloudflare" as const,
-      server,
-    })),
-    ...cfg.resendServers.map((server) => ({
-      kind: "resend" as const,
-      server,
-    })),
-    ...cfg.sesServers.map((server) => ({
-      kind: "ses" as const,
-      server,
-    })),
-  ];
-
-  for (const { kind, server } of gateways) {
+  for (const server of cfg.gatewayServers) {
     checks.push({
-      provider: kind,
+      provider: "gateway",
       server: server.name,
       part: "Gateway health",
-      label: `${kind} "${server.name}" (${server.endpoint})`,
+      label: `gateway "${server.name}" (${server.endpoint})`,
       probe: { endpoint: server.endpoint },
       run: async () => {
         const res = await probeHttp(`${server.endpoint}/v1/health`, false);

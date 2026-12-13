@@ -13,9 +13,7 @@ func newAddCommand() *cobra.Command {
 		newAddWorkerCommand(),
 		newAddObjstoreCommand(),
 		newAddUpdaterCommand(),
-		newAddGatewayCloudflareCommand(),
-		newAddGatewayResendCommand(),
-		newAddGatewaySESCommand(),
+		newAddGatewayCommand(),
 	)
 	return modes(cmd, modeServer, modeRemote)
 }

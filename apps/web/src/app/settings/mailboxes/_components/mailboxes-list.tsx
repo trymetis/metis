@@ -18,10 +18,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { AccountIdentity } from "@/components/account-identity";
+import { useConnectServers } from "@/components/connect-servers-context";
 import { MailboxDialog } from "@/components/mailbox-dialog";
 import { PageHeader } from "@/components/page-header";
 import { usePlatformPolicy } from "@/components/platform-policy-context";
-import { RESOURCE_PROVIDER_META } from "@/components/provider-meta";
+import { RESOURCE_PROVIDER_META, serverMeta } from "@/components/provider-meta";
 import {
   type ResourceWorkspaceRow,
   ResourceWorkspacesDialog,
@@ -44,6 +45,7 @@ function refresh() {
 
 export function MailboxesList() {
   const platform = usePlatformPolicy();
+  const servers = useConnectServers();
   const query = useQuery(rpc.mailboxes.list.queryOptions());
   const mailboxes = query.data?.mailboxes ?? null;
   const loadError = query.error ? query.error.message || "Could not load your mailboxes" : null;
@@ -138,7 +140,12 @@ export function MailboxesList() {
           </div>
         ) : (
           mailboxes.map((m) => {
-            const meta = RESOURCE_PROVIDER_META.mailbox[m.provider];
+            const meta = serverMeta(
+              RESOURCE_PROVIDER_META.mailbox[m.provider],
+              m.provider,
+              m.server,
+              servers,
+            );
             const count = m.workspaces.length;
             return (
               <div

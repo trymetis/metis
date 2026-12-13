@@ -16,6 +16,7 @@ import twoFactorMethods from "./0012_two_factor_methods";
 import gatewayPushSecret from "./0013_gateway_push_secret";
 import workflowSpool from "./0014_workflow_spool";
 import workflowRecords from "./0015_workflow_records";
+import gatewayServers from "./0016_gateway_servers";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -34,4 +35,5 @@ export const MIGRATIONS: readonly Migration[] = [
   gatewayPushSecret,
   workflowSpool,
   workflowRecords,
+  gatewayServers,
 ];

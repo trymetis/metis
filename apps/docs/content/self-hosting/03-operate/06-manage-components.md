@@ -9,8 +9,8 @@ On a server the `metis` CLI runs, the app always runs. Everything around it is a
 
 | Command                     | What it does                                                                                                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `sudo metis add worker`     | Adds a component, or changes one that is already on. Ends with "worker is on".                                         |
-| `sudo metis remove worker`  | Removes a component. Ends with "worker is off".                                                                        |
+| `sudo metis add worker`     | Adds a component, or changes one that is already on. Ends with "✓ worker is on".                                       |
+| `sudo metis remove worker`  | Removes a component. Ends with "✓ worker is off".                                                                      |
 | `sudo metis status`         | Shows each component, marked "ok" or "NOT HEALTHY".                                                                    |
 | `sudo metis logs worker`    | Shows a component's log. See [Health checks](/self-hosting/operate/health-checks#check-the-server-with-the-metis-cli). |
 | `sudo metis restart worker` | Restarts a component's containers.                                                                                     |
@@ -30,7 +30,7 @@ Each component takes only its own flags. Both `add` and `remove` take `--yes` fo
 
 A flag that belongs to another component is refused. For example, `sudo metis remove worker --purge` stops with "Unknown flag: --purge." and then "Try --help for usage."
 
-An unknown name is refused. For example, `sudo metis add redis2` stops with "Unknown command "redis2" for "metis add"." (or "for "metis remove"." with `remove`). Run `metis add` or `metis remove` alone to see the list of components. `metis logs` and `metis restart` refuse an unknown name with, for example, "redis2 is not a component; the components are sqld, caddy, updater, redis, worker, objstore, gateway-cloudflare, gateway-resend, gateway-ses." Removing a component that is not on is refused with, for example, "Worker is not on."
+An unknown name is refused. For example, `sudo metis add redis2` stops with "Unknown command "redis2" for "metis add"." (or "for "metis remove"." with `remove`). Run `metis add` or `metis remove` alone to see the list of components. `metis logs` and `metis restart` refuse an unknown name with, for example, "redis2 is not a component; the components are sqld, caddy, updater, redis, worker, objstore, gateway." Removing a component that is not on is refused with, for example, "Worker is not on."
 
 ## Run add again to change a component
 
@@ -38,7 +38,7 @@ An unknown name is refused. For example, `sudo metis add redis2` stops with "Unk
 
 - `worker` without `--replicas` goes back to one worker.
 - `objstore` without `--data-dir` moves back to the Docker volume, and without `--direct` back to relayed transfers.
-- `gateway-resend` without `--database` and `--blobs` goes back to `own` and `dir`.
+- `gateway resend` without `--database` and `--blobs` goes back to `own` and `dir`.
 - A mail gateway without `--version` moves to its newest release.
 
 Nothing copies data when a component moves, for example from a folder to a volume.
@@ -49,7 +49,9 @@ Some changes warn you and ask "Go ahead?" first. Answer **Yes**, or pass `--yes`
 
 - Adding or removing `worker`: the workflow runner settings go back to their `.env` values or defaults.
 - Adding `sqld` on an install that uses another database: the app moves to an empty database.
-- Removing `objstore` or `gateway-resend`: drives or mailboxes connected through it are quarantined (hidden from every workspace).
+- Removing `objstore` or any mail gateway: drives or mailboxes connected through it are quarantined (hidden from every workspace) when the app restarts. Removing a mail gateway that is not there stops with an error instead, with no warning and no question. See [Mail gateways](#mail-gateways).
+
+If you answer **No**, the command stops with "Nothing changed."
 
 Some components need another one. Adding `worker` adds `redis` too, with the notice "Added redis, which worker needs". The Resend gateway and `objstore --direct` need a domain: set one first with `sudo metis domain set mail.example.com`. See [Domain and HTTPS](/self-hosting/install/domain-and-https).
 
@@ -99,13 +101,25 @@ S3-compatible object storage on the server, listed as **Server storage** for dri
 
 ## Mail gateways
 
-`gateway-cloudflare`, `gateway-resend` and `gateway-ses` set up a mail gateway for a domain, and add it to the matching server list. Each has its own flags. On `remove`, every gateway takes `--domain`, `--purge` and `--yes`, plus:
+`gateway` sets up a mail gateway for a domain, and adds it to the **Mail gateways** server list, with the matching **Logo**. The word after `gateway` names the gateway: `cloudflare` (Cloudflare Email), `resend` (Resend) or `ses` (Amazon SES). For example:
+
+```bash
+sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway cloudflare --domain example.com
+```
+
+Run `metis add gateway` or `metis remove gateway` alone to see the three. Each one has its own flags. `--domain` is required, except on `sudo metis remove gateway resend`, which finds the server's one Resend gateway. If the server has other gateways but no Resend gateway, that command stops with "Pass `--domain example.com`." instead. Without `--domain`, the other commands stop with the same message, also when you run them from your computer with `--remote` or `--endpoint`. On `remove`, every gateway takes `--domain`, `--purge` and `--yes`, plus:
 
 | Gateway              | Other `remove` flags                                               |
 | -------------------- | ------------------------------------------------------------------ |
-| `gateway-cloudflare` | `--remote`                                                         |
-| `gateway-resend`     | `--endpoint`                                                       |
-| `gateway-ses`        | `--remote`, and `--region` (with `--remote`: the gateway's region) |
+| `gateway cloudflare` | `--remote`                                                         |
+| `gateway resend`     | `--endpoint`                                                       |
+| `gateway ses`        | `--remote`, and `--region` (with `--remote`: the gateway's region) |
+
+Adding a gateway ends with, for example, "✓ the Cloudflare Email gateway for example.com is on". Removing one ends with "✓ the Cloudflare Email gateway for example.com is off".
+
+- **One gateway per domain.** Adding a different gateway for a domain that already has one is refused, for example: "example.com already has the Cloudflare Email gateway; remove it first with sudo metis remove gateway cloudflare --domain example.com." Remove the gateway the message names, then add the new one. Running `add` again with the same gateway and domain changes that gateway instead.
+- **One Resend gateway per server.** A second Resend gateway, for another domain, is refused: "The Resend gateway already serves example.com; remove it first with sudo metis remove gateway resend."
+- **Removing a gateway that is not there** is refused. With no gateway on the server at all, the command stops with "Gateway is not on." With no gateway of that kind for the domain, it stops with, for example, "No Cloudflare Email gateway on this server serves example.org." These errors, and "Pass `--domain example.com`.", appear right away. The command shows no warning, asks nothing and changes nothing, with or without `--yes`.
 
 See:
 

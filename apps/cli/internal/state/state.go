@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	SchemaVersion = 1
+	SchemaVersion = 2
 	FileName      = "metis.json"
 	LockName      = "metis.lock"
 	DefaultPort   = 3000
@@ -58,7 +58,6 @@ type Objstore struct {
 }
 
 type GatewayResend struct {
-	Domain         string `json:"domain"`
 	Host           string `json:"host"`
 	Database       string `json:"database"`
 	Blobs          string `json:"blobs"`
@@ -84,16 +83,47 @@ type GatewaySES struct {
 	Version  string `json:"version"`
 }
 
+type Gateway struct {
+	Cloudflare *GatewayCloudflare `json:"cloudflare,omitempty"`
+	Resend     *GatewayResend     `json:"resend,omitempty"`
+	SES        *GatewaySES        `json:"ses,omitempty"`
+}
+
+const (
+	BackendCloudflare = "cloudflare"
+	BackendResend     = "resend"
+	BackendSES        = "ses"
+)
+
+func (gateway Gateway) Backend() string {
+	switch {
+	case gateway.Cloudflare != nil:
+		return BackendCloudflare
+	case gateway.Resend != nil:
+		return BackendResend
+	case gateway.SES != nil:
+		return BackendSES
+	}
+	return ""
+}
+
+func (components Components) ResendGateway() (string, *GatewayResend) {
+	for domain, gateway := range components.Gateways {
+		if gateway.Resend != nil {
+			return domain, gateway.Resend
+		}
+	}
+	return "", nil
+}
+
 type Components struct {
-	Sqld              *Sqld                        `json:"sqld,omitempty"`
-	Caddy             *Caddy                       `json:"caddy,omitempty"`
-	Updater           *UpdaterComponent            `json:"updater,omitempty"`
-	Worker            *Worker                      `json:"worker,omitempty"`
-	Redis             *Redis                       `json:"redis,omitempty"`
-	Objstore          *Objstore                    `json:"objstore,omitempty"`
-	GatewayResend     *GatewayResend               `json:"gateway-resend,omitempty"`
-	GatewayCloudflare map[string]GatewayCloudflare `json:"gateway-cloudflare,omitempty"`
-	GatewaySES        map[string]GatewaySES        `json:"gateway-ses,omitempty"`
+	Sqld     *Sqld              `json:"sqld,omitempty"`
+	Caddy    *Caddy             `json:"caddy,omitempty"`
+	Updater  *UpdaterComponent  `json:"updater,omitempty"`
+	Worker   *Worker            `json:"worker,omitempty"`
+	Redis    *Redis             `json:"redis,omitempty"`
+	Objstore *Objstore          `json:"objstore,omitempty"`
+	Gateways map[string]Gateway `json:"gateways,omitempty"`
 }
 
 type UpdaterRecord struct {
@@ -176,6 +206,13 @@ func decode(raw []byte) (*State, error) {
 	if head.SchemaVersion > SchemaVersion {
 		return nil, fmt.Errorf("metis.json was written by Metis CLI %s; run sudo metis self-update", head.WrittenBy)
 	}
+	if head.SchemaVersion < 2 {
+		upgraded, err := mergeGateways(raw)
+		if err != nil {
+			return nil, fmt.Errorf("metis.json: %w", err)
+		}
+		raw = upgraded
+	}
 	st := New()
 	if err := json.Unmarshal(raw, st); err != nil {
 		return nil, fmt.Errorf("metis.json: %w", err)
@@ -187,6 +224,66 @@ func decode(raw []byte) (*State, error) {
 		st.AppPort = DefaultPort
 	}
 	return st, nil
+}
+
+func mergeGateways(raw []byte) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	var components map[string]json.RawMessage
+	if len(doc["components"]) > 0 {
+		if err := json.Unmarshal(doc["components"], &components); err != nil {
+			return nil, err
+		}
+	}
+	gateways := map[string]Gateway{}
+	if old := components["gateway-cloudflare"]; len(old) > 0 {
+		var byDomain map[string]GatewayCloudflare
+		if err := json.Unmarshal(old, &byDomain); err != nil {
+			return nil, err
+		}
+		for domain, gateway := range byDomain {
+			gateways[domain] = Gateway{Cloudflare: &gateway}
+		}
+	}
+	if old := components["gateway-resend"]; len(old) > 0 && string(old) != "null" {
+		var gateway struct {
+			Domain string `json:"domain"`
+			GatewayResend
+		}
+		if err := json.Unmarshal(old, &gateway); err != nil {
+			return nil, err
+		}
+		gateways[gateway.Domain] = Gateway{Resend: &gateway.GatewayResend}
+	}
+	if old := components["gateway-ses"]; len(old) > 0 {
+		var byDomain map[string]GatewaySES
+		if err := json.Unmarshal(old, &byDomain); err != nil {
+			return nil, err
+		}
+		for domain, gateway := range byDomain {
+			gateways[domain] = Gateway{SES: &gateway}
+		}
+	}
+	delete(components, "gateway-cloudflare")
+	delete(components, "gateway-resend")
+	delete(components, "gateway-ses")
+	if len(gateways) > 0 {
+		merged, err := json.Marshal(gateways)
+		if err != nil {
+			return nil, err
+		}
+		components["gateways"] = merged
+	}
+	if components != nil {
+		merged, err := json.Marshal(components)
+		if err != nil {
+			return nil, err
+		}
+		doc["components"] = merged
+	}
+	return json.Marshal(doc)
 }
 
 func write(dir string, st *State) error {

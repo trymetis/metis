@@ -20,7 +20,7 @@ You can set it up in one command with the `metis` CLI, or by hand.
 On a server the `metis` CLI runs, pass the token on the same line:
 
 ```bash
-sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway-cloudflare --domain example.com
+sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway cloudflare --domain example.com
 ```
 
 Without `CLOUDFLARE_API_TOKEN`, the command asks for the **Cloudflare API token**. It never stores the token.
@@ -28,7 +28,7 @@ Without `CLOUDFLARE_API_TOKEN`, the command asks for the **Cloudflare API token*
 By default, every address on the domain goes to the gateway (a catch-all). Aliases then work with no setup, but the domain accepts more spam. Mail for an address with no token is kept, and it appears once you create a token for that address. To route only some addresses instead, list them:
 
 ```bash
-sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway-cloudflare --domain example.com --addresses alice@example.com,bob@example.com
+sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway cloudflare --domain example.com --addresses alice@example.com,bob@example.com
 ```
 
 The command first prints "Needs: the domain's zone on this Cloudflare account, Workers Paid (Email Sending to any recipient), and Email Sending, which is in beta." Then it deploys the newest release of the Cloudflare Email gateway, or the release you name with `--version`, such as `--version 0.1.0`. Each resource is named after the domain, such as `metis-mail-example-com` for `example.com`:
@@ -40,18 +40,18 @@ The command first prints "Needs: the domain's zone on this Cloudflare account, W
 5. "Email Routing to the Worker": Email Routing is turned on, with a catch-all or one rule for each address
 6. The DNS records Email Sending needs, then "Email Sending for example.com"
 
-The admin token is kept on the server, in `/opt/metis-suite/env/`. The command adds the gateway to the **Cloudflare Email** server list, named after the domain, and stores it at once. Then create a mailbox token for each address with `sudo metis gateway token create alice@example.com`. Add `--name "Alice Doe"` to give the address a sender name. See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens).
+The admin token is kept on the server, in `/opt/metis-suite/env/`. The command adds the gateway to the **Mail gateways** server list, named after the domain, with **Logo** set to `cloudflare`, and stores it at once. Then create a mailbox token for each address with `sudo metis gateway token create alice@example.com`. Add `--name "Alice Doe"` to give the address a sender name. See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens).
 
 Mail gateways have their own releases, separate from Metis Suite releases. Any gateway release works with any Metis Suite release. Upgrading your instance never changes the gateway. To move the gateway to its newest release, run the same `metis add` command again. To stay on one release, pass `--version`, such as `--version 0.1.0`.
 
-`sudo metis status` shows the release each gateway runs. When a newer one is out, it says so, for example "example.com 0.1.0, 0.2.0 is out: run metis add again to move it".
+`sudo metis status` shows the release each gateway runs. When a newer one is out, it says so, on its `gateway` line, for example "example.com on Cloudflare Email 0.1.0, 0.2.0 is out: run metis add again to move it".
 
 ### From your computer
 
 To set up the gateway for an instance on a container platform or Vercel, run the command on your computer with `--remote`:
 
 ```bash
-CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway-cloudflare --remote --domain example.com
+CLOUDFLARE_API_TOKEN=your-cloudflare-token metis add gateway cloudflare --remote --domain example.com
 ```
 
 It deploys the newest gateway release. To deploy another one, add `--version`, such as `--version 0.1.0`.
@@ -59,30 +59,32 @@ It deploys the newest gateway release. To deploy another one, add `--version`, s
 It works against your Cloudflare account only, and then prints:
 
 - "The gateway's admin token (API_TOKEN), shown once; metis gateway token needs it:", followed by the token. Keep it: you need it to create mailbox tokens. Each run sets a new admin token, so keep the one from your last run.
-- "Add this server under Dashboard → System, or store it with `metis config set --env-file`:", followed by the server entry, and the same entry as a line such as `METIS_CLOUDFLARE_SERVERS=[{"domain":"example.com","endpoint":"https://metis-mail-example-com.example-account.workers.dev","id":"metis-cloudflare-example-com","name":"example.com"}]`.
+- "Add this server under Dashboard → System, or store it with `metis config set --env-file`:", followed by the server entry, and the same entry as a line such as `METIS_GATEWAY_SERVERS=[{"domain":"example.com","endpoint":"https://metis-mail-example-com.example-account.workers.dev","id":"metis-gateway-example-com","logo":"cloudflare","name":"example.com"}]`.
 
-Add the server under **Dashboard**, **System**, **Cloudflare Email**, or store it with `metis config set --env-file`. See [Change settings away from the server](/self-hosting/configure/how-configuration-works#change-settings-away-from-the-server).
+Add the server under **Dashboard**, **System**, **Mail gateways** under **Providers**, or store it with `metis config set --env-file`. See [Change settings away from the server](/self-hosting/configure/how-configuration-works#change-settings-away-from-the-server).
 
 ### Remove it
 
 ```bash
-sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis remove gateway-cloudflare --domain example.com
+sudo CLOUDFLARE_API_TOKEN=your-cloudflare-token metis remove gateway cloudflare --domain example.com
 ```
 
-It deletes the routing rules that point at the Worker, turns off a catch-all that points at it, deletes the Worker and removes the server entry. Mail stays in D1 and R2. With `--purge`, it also deletes the D1 database and the R2 bucket. R2 deletes only an empty bucket, so empty it in the Cloudflare dashboard first.
+If the server has no Cloudflare Email gateway for that domain, the command stops at once with an error (see [If something goes wrong](#if-something-goes-wrong)). It shows no warning, asks nothing and changes nothing, even with `--yes`. Otherwise, it warns "! Mailboxes connected through this gateway are quarantined when the app restarts." and asks "Go ahead?". Answer **Yes**, or pass `--yes`. Then it deletes the routing rules that point at the Worker, turns off a catch-all that points at it, deletes the Worker and removes the server entry. Mail stays in D1 and R2. With `--purge`, it also deletes the D1 database and the R2 bucket. R2 deletes only an empty bucket, so empty it in the Cloudflare dashboard first.
 
-From your computer, use `CLOUDFLARE_API_TOKEN=your-cloudflare-token metis remove gateway-cloudflare --remote --domain example.com`. It ends with "Remove the server metis-cloudflare-example-com from Dashboard → System, or drop it from METIS_CLOUDFLARE_SERVERS."
+From your computer, use `CLOUDFLARE_API_TOKEN=your-cloudflare-token metis remove gateway cloudflare --remote --domain example.com`. It ends with "Remove the server metis-gateway-example-com from Dashboard → System, or drop it from METIS_GATEWAY_SERVERS."
 
 ### If something goes wrong
 
-| Message                                                                                           | What to do                                                                                      |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| "No zone for example.com is on this Cloudflare account."                                          | Add the domain to the Cloudflare account the token belongs to, or use a token for that account. |
-| "Email Routing works on a zone apex; mail.example.com is inside the zone example.com."            | Use the zone itself, such as `example.com`.                                                     |
-| "Checking the Cloudflare API token:" or "The Cloudflare API token is" followed by a reason        | Check the token in the Cloudflare dashboard, or create a new one.                               |
-| "Pass `--domain example.com`."                                                                    | Add `--domain`.                                                                                 |
-| "No Cloudflare gateway serves example.org; pass `--domain`."                                      | No gateway on this server serves that domain. Check the domain.                                 |
-| "Deleting the R2 bucket metis-mail-example-com-raw (empty it in the Cloudflare dashboard first):" | Empty the bucket in the Cloudflare dashboard, then run the command again.                       |
+| Message                                                                                                                   | What to do                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| "No zone for example.com is on this Cloudflare account."                                                                  | Add the domain to the Cloudflare account the token belongs to, or use a token for that account.             |
+| "Email Routing works on a zone apex; mail.example.com is inside the zone example.com."                                    | Use the zone itself, such as `example.com`.                                                                 |
+| "Checking the Cloudflare API token:" or "The Cloudflare API token is" followed by a reason                                | Check the token in the Cloudflare dashboard, or create a new one.                                           |
+| "Pass `--domain example.com`."                                                                                            | Add `--domain`.                                                                                             |
+| "No Cloudflare Email gateway on this server serves example.org."                                                          | No Cloudflare Email gateway on this server serves that domain. Check the domain.                            |
+| "Gateway is not on."                                                                                                      | There is no mail gateway on this server.                                                                    |
+| "example.com already has the Resend gateway; remove it first with sudo metis remove gateway resend --domain example.com." | The domain already has another gateway. A domain has one gateway. Remove that one first, then add this one. |
+| "Deleting the R2 bucket metis-mail-example-com-raw (empty it in the Cloudflare dashboard first):"                         | Empty the bucket in the Cloudflare dashboard, then run the command again.                                   |
 
 ## Set it up by hand
 
@@ -168,19 +170,21 @@ Each release of the Cloudflare Email gateway also publishes the built Worker, wi
   </Step>
 
   <Step title="Register it in Metis Suite">
-    Open **Dashboard**, **System**, **Cloudflare Email** under **Providers**.
+    Open **Dashboard**, **System**, **Mail gateways** under **Providers**.
     Click **Add server** and fill in:
 
     - **Name**: what users see in the connect dialog.
     - **Domain**: your domain, such as `example.com`, without `https://`.
-    - **Worker endpoint**: the Worker's `https://` address.
+    - **Gateway endpoint**: the Worker's `https://` address.
+    - **Logo**: `cloudflare`, so users see the Cloudflare mark next to the
+      server and its mailboxes.
 
     Click **Save changes** and [confirm it's you](/guide/account/two-factor-authentication#switch-between-them), then click **Save**.
 
     You can also set the starting list before the first start:
 
     ```bash
-    METIS_CLOUDFLARE_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://metis-cf-mail.you.workers.dev"}]
+    METIS_GATEWAY_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://metis-cf-mail.you.workers.dev","logo":"cloudflare"}]
     ```
 
   </Step>
@@ -204,7 +208,7 @@ bun run db:apply
 bun run deploy
 ```
 
-`bun run db:apply` is safe to run at any time and keeps your data. A gateway you set up with the `metis` CLI does this for you when you run `metis add gateway-cloudflare` again.
+`bun run db:apply` is safe to run at any time and keeps your data. A gateway you set up with the `metis` CLI does this for you when you run `metis add gateway cloudflare` again.
 
 ## Cloudflare limits
 

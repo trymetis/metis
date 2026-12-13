@@ -345,7 +345,7 @@ export default function workflowSpecs() {
       await setPublicUrl(rpc, env.publicUrl.replace("https://", "http://"));
       const connected = await rpc<{ slug: string | null }>("connections.createCredential", {
         email: address,
-        credentials: { provider: "cloudflare", server: GATEWAY_SERVER, token },
+        credentials: { provider: "gateway", server: GATEWAY_SERVER, token },
         attachToWorkspaceSlug: account.workspaceSlug,
       });
       const { directory } = await rpc<{

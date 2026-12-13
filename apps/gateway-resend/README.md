@@ -61,7 +61,7 @@ waits for verification, creates the webhook, runs this image with its own
 database and registers the gateway in Metis:
 
 ```sh
-sudo RESEND_API_KEY=... metis add gateway-resend --domain example.com
+sudo RESEND_API_KEY=... metis add gateway resend --domain example.com
 ```
 
 The gateway is served at `resend.` plus your Metis domain (`--host` changes

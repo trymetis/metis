@@ -107,7 +107,7 @@ func addComponent(ctx context.Context, name string, yes bool, opts components.Op
 	if err != nil {
 		return err
 	}
-	ui.Done("%s is on", component.Name())
+	ui.Done("%s is on", components.Describe(component, opts))
 	return nil
 }
 
@@ -122,6 +122,15 @@ func removeComponent(ctx context.Context, name string, yes bool, opts components
 	if os.Geteuid() != 0 {
 		return errors.New("metis remove changes the server; run it with sudo")
 	}
+	if checker, ok := component.(components.Checker); ok {
+		st, err := state.Load(detected.InstallDir)
+		if err != nil {
+			return err
+		}
+		if err := checker.CheckRemove(st, opts); err != nil {
+			return err
+		}
+	}
 	err = change(ctx, yes,
 		func(in *components.Install) string { return component.Warning(in, false) },
 		func(in *components.Install) error {
@@ -133,6 +142,6 @@ func removeComponent(ctx context.Context, name string, yes bool, opts components
 	if err != nil {
 		return err
 	}
-	ui.Done("%s is off", component.Name())
+	ui.Done("%s is off", components.Describe(component, opts))
 	return nil
 }

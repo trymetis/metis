@@ -10,6 +10,7 @@ import {
   SERVER_ENTRY_SCHEMAS,
   ZOHO_REGIONS,
 } from "@/config/schema";
+import { GATEWAY_LOGOS } from "@/connections/types";
 import { isRecord } from "@/lib/guards";
 import type { DashboardConfigField, DashboardConfigValue, DashboardSecret } from "@/server/schema";
 import type { ConfigFieldKind } from "@/types/instance-config";
@@ -282,28 +283,15 @@ const LIST_FIELDS: Partial<Record<ListSection, DashboardConfigField[]>> = {
     field("url", "CardDAV URL", "url"),
     ALLOW_INSECURE_TLS,
   ],
-  cloudflareServers: [
-    field("name", "Name", "text"),
-    field("domain", "Domain", "text"),
-    field("endpoint", "Worker endpoint", "url"),
-    field("pushReregisterSec", "Repeat push registration (seconds)", "number", {
-      optional: true,
-      description: PUSH_REREGISTER_DESCRIPTION,
-    }),
-  ],
-  resendServers: [
+  gatewayServers: [
     field("name", "Name", "text"),
     field("domain", "Domain", "text"),
     field("endpoint", "Gateway endpoint", "url"),
-    field("pushReregisterSec", "Repeat push registration (seconds)", "number", {
+    field("logo", "Logo", "select", {
+      options: [...GATEWAY_LOGOS],
       optional: true,
-      description: PUSH_REREGISTER_DESCRIPTION,
+      description: "The mark shown next to this server's mailboxes. Without one, a generic mark.",
     }),
-  ],
-  sesServers: [
-    field("name", "Name", "text"),
-    field("domain", "Domain", "text"),
-    field("endpoint", "Gateway endpoint", "url"),
     field("pushReregisterSec", "Repeat push registration (seconds)", "number", {
       optional: true,
       description: PUSH_REREGISTER_DESCRIPTION,

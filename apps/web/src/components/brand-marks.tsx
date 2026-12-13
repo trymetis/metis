@@ -7,6 +7,7 @@ import {
   FolderSync,
   FolderUp,
   Inbox,
+  Mailbox,
 } from "lucide-react";
 
 import { AwsDark } from "./ui/svgs/awsDark";
@@ -46,6 +47,10 @@ export const ZohoMail: BrandMark = ({ className }) => (
 
 export const ImapServer: BrandMark = ({ className }) => (
   <Inbox aria-hidden className={className} strokeWidth={1.5} />
+);
+
+export const MailGateway: BrandMark = ({ className }) => (
+  <Mailbox aria-hidden className={className} strokeWidth={1.5} />
 );
 
 export const CaldavServer: BrandMark = ({ className }) => (

@@ -39,9 +39,7 @@ const CONFIGURED_PROVIDERS: Record<string, number> = {
   imap: 1,
   caldav: 1,
   carddav: 1,
-  cloudflare: 1,
-  resend: 1,
-  ses: 1,
+  gateway: 3,
   s3: 2,
   webdav: 1,
   ftp: 3,
@@ -2517,7 +2515,7 @@ const ACCOUNT: Case[] = [
       });
       expect(database.results.length).toBeGreaterThan(0);
       for (const result of database.results) expect(result.status).toBe("ok");
-      for (const provider of ["imap", "cloudflare"]) {
+      for (const provider of ["imap", "gateway"]) {
         const checked = await s.ok<{
           results: { status: string; message: string | null }[];
         }>("runSystemCheck", { provider });

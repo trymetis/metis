@@ -25,11 +25,17 @@ import { useState } from "react";
 
 import { AccountIdentity } from "@/components/account-identity";
 import type { BrandMark } from "@/components/brand-marks";
+import { useConnectServers } from "@/components/connect-servers-context";
 import { PageHeader } from "@/components/page-header";
-import { ACCOUNT_PROVIDER_META, resourceProviderMeta } from "@/components/provider-meta";
+import {
+  ACCOUNT_PROVIDER_META,
+  resourceProviderMeta,
+  serverMeta,
+} from "@/components/provider-meta";
 import {
   type ConnectionProvider,
   type ConnectionResource,
+  type ConnectServer,
   providerSupportsResource,
 } from "@/connections/types";
 import { orpc, rpc } from "@/lib/orpc";
@@ -46,9 +52,18 @@ const RESOURCES: { resource: ConnectionResource; label: string }[] = [
   { resource: "addressbook", label: "Contacts" },
 ];
 
-function markFor(resource: ConnectionResource, provider: ConnectionProvider): BrandMark | null {
-  return providerSupportsResource(provider, resource)
-    ? resourceProviderMeta(resource, provider).Mark
+function markFor(
+  resource: ConnectionResource,
+  account: UserConnection,
+  servers: readonly ConnectServer[],
+): BrandMark | null {
+  return providerSupportsResource(account.provider, resource)
+    ? serverMeta(
+        resourceProviderMeta(resource, account.provider),
+        account.provider,
+        account.server,
+        servers,
+      ).Mark
     : null;
 }
 
@@ -61,10 +76,11 @@ function addHref(provider: ConnectionProvider, resource: ConnectionResource, con
 }
 
 function ResourceIcons({ account }: { account: UserConnection }) {
+  const servers = useConnectServers();
   return (
     <div className="flex items-center gap-1">
       {RESOURCES.map(({ resource, label }) => {
-        const Mark = markFor(resource, account.provider);
+        const Mark = markFor(resource, account, servers);
         if (!Mark) return null;
         const linked = account.linked.includes(resource);
         const granted = account.granted.includes(resource);
@@ -119,6 +135,7 @@ function refresh() {
 }
 
 export function ConnectionsList() {
+  const servers = useConnectServers();
   const router = useRouter();
   const searchParams = useSearchParams();
   const query = useQuery(rpc.connections.list.queryOptions());
@@ -180,7 +197,12 @@ export function ConnectionsList() {
             </div>
           ) : (
             connections.map((account) => {
-              const meta = ACCOUNT_PROVIDER_META[account.provider];
+              const meta = serverMeta(
+                ACCOUNT_PROVIDER_META[account.provider],
+                account.provider,
+                account.server,
+                servers,
+              );
               return (
                 <div
                   key={account.connectionId}

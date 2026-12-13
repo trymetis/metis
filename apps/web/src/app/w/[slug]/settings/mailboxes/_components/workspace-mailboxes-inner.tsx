@@ -29,6 +29,7 @@ import { AiMark, AiToggle, PhishingMark, PhishingToggle } from "@/components/pol
 import {
   providerNames,
   RESOURCE_PROVIDER_META,
+  serverMeta,
   serverProviders,
   serversForResource,
 } from "@/components/provider-meta";
@@ -42,7 +43,8 @@ import { workspaceSettingsPath } from "@/workspace/path";
 
 export function WorkspaceMailboxesInner() {
   const platform = usePlatformPolicy();
-  const configuredProviders = serverProviders(serversForResource(useConnectServers(), "mailbox"));
+  const servers = useConnectServers();
+  const configuredProviders = serverProviders(serversForResource(servers, "mailbox"));
   const router = useRouter();
   const searchParams = useSearchParams();
   const scope = useWorkspaceScope();
@@ -206,7 +208,12 @@ export function WorkspaceMailboxesInner() {
       ) : (
         <div className="flex flex-col gap-2">
           {data.mailboxes.map((acc) => {
-            const meta = RESOURCE_PROVIDER_META.mailbox[acc.provider];
+            const meta = serverMeta(
+              RESOURCE_PROVIDER_META.mailbox[acc.provider],
+              acc.provider,
+              acc.server,
+              servers,
+            );
             const aiOverride = overrideLabel(acc.aiEnabled, acc.policy.ai);
             const phishingOverride = overrideLabel(
               acc.phishingDetectionEnabled,

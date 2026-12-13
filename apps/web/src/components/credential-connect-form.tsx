@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { type CredentialProvider, isGatewayProvider } from "@/connections/types";
+import type { CredentialProvider } from "@/connections/types";
 import { orpc } from "@/lib/orpc";
 
 interface CredentialConnectFormProps {
@@ -33,9 +33,7 @@ const emptyForm = {
 
 const CONNECTED_LABEL: Record<CredentialProvider, string> = {
   imap: "Mailbox connected",
-  cloudflare: "Mailbox connected",
-  resend: "Mailbox connected",
-  ses: "Mailbox connected",
+  gateway: "Mailbox connected",
   caldav: "Calendar connected",
   carddav: "Address book connected",
   s3: "Drive connected",
@@ -46,9 +44,7 @@ const CONNECTED_LABEL: Record<CredentialProvider, string> = {
 
 const SUBMIT_LABEL: Record<CredentialProvider, string> = {
   imap: "Connect mailbox",
-  cloudflare: "Connect mailbox",
-  resend: "Connect mailbox",
-  ses: "Connect mailbox",
+  gateway: "Connect mailbox",
   caldav: "Connect calendar",
   carddav: "Connect address book",
   s3: "Connect drive",
@@ -142,7 +138,7 @@ export function CredentialConnectForm({
         />
       </Field>
 
-      {isGatewayProvider(provider) ? (
+      {provider === "gateway" ? (
         <Field>
           <FieldLabel htmlFor="credential-token">Mailbox token</FieldLabel>
           <Input

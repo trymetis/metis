@@ -1,6 +1,6 @@
 # Mail gateways — the `/v1` contract, Cloudflare Email, Resend and Amazon SES
 
-The three mail backends that are separate services speaking one HTTP contract, and the one client Metis uses for all of them. Paths are from the repository root. See also [AGENTS.md](../AGENTS.md), [servers.md](servers.md), [mail.md](mail.md), [search.md](search.md), `apps/gateway-cloudflare/README.md`, `apps/gateway-resend/README.md`, `apps/gateway-ses/README.md`.
+The mail backends that are separate services speaking one HTTP contract, and the one client Metis uses for all of them. Paths are from the repository root. See also [AGENTS.md](../AGENTS.md), [servers.md](servers.md), [mail.md](mail.md), [search.md](search.md), `apps/gateway-cloudflare/README.md`, `apps/gateway-resend/README.md`, `apps/gateway-ses/README.md`.
 
 ## Code map
 
@@ -18,18 +18,18 @@ The three mail backends that are separate services speaking one HTTP contract, a
 | SES gateway: ingest and storage    | `apps/gateway-ses/src/ingest.ts` → `ingestReceipt` · `store.ts` → `store`, `deleteUnreferencedRaw` · `schema.sql` · `scripts/apply-schema.ts` · deployment list in `apps/gateway-ses/README.md`                                                                                                  |
 | Metis's one client                 | `apps/web/src/mail/providers/gateway-client.ts` → `gatewayMail`, `GatewayTarget`, `registerPush`, `unregisterPush`                                                                                                                                                                               |
 | Metis's adapter entry              | `apps/web/src/mail/adapter.ts` → `MAIL_ADAPTERS` (`cloudflare`, `resend` and `ses` all map to `gatewayMail`)                                                                                                                                                                                     |
-| Metis-side verify                  | `apps/web/src/connections/drivers/gateway.ts` → `createGatewayDriver` · per gateway `apps/web/src/connections/drivers/{cloudflare,resend,ses}.ts` · `apps/web/src/mail/providers/{cloudflare,resend,ses}.ts` → `cloudflareVerify`, `resendVerify`, `sesVerify`                                   |
-| Provider list                      | `apps/web/src/connections/types.ts` → `GATEWAY_PROVIDERS`, `isGatewayProvider`                                                                                                                                                                                                                   |
+| Metis-side verify                  | `apps/web/src/connections/drivers/gateway.ts` → `gatewayDriver`                                                                                                                                                                                                                                  |
+| Server entries and logos           | `apps/web/src/config/schema.ts` → `gatewayServersSchema` (`METIS_GATEWAY_SERVERS`) · `apps/web/src/connections/types.ts` → `GATEWAY_LOGOS` · `apps/web/src/components/provider-meta.tsx` → `serverMeta`                                                                                          |
 
 ## Rules
 
 ### The contract
 
-- **A gateway is a separate service that speaks `/v1` and owns the provider's secrets.** `cloudflare`, `resend` and `ses` are the three (`GATEWAY_PROVIDERS`); Metis stores only a per-address gateway token.
-- **The contract is provider-neutral (it is `MailAdapter` over HTTP), so Metis has one client for every gateway.**
-  - `gatewayMail` over a `GatewayTarget`, one `MAIL_ADAPTERS` entry shape, one driver factory (`createGatewayDriver`) and one config entry shape.
-  - `mail/providers/{cloudflare,resend,ses}.ts` hold only `verify`.
-- **Another backend is a new gateway**: a `GATEWAY_PROVIDERS` entry, a `MAIL_ADAPTERS` entry and a driver, all reusing the gateway pieces above.
+- **A gateway is a separate service that speaks `/v1` and owns the provider's secrets.** This repository ships three (Cloudflare Email, Resend, Amazon SES); Metis stores only a per-address gateway token.
+- **The contract is provider-neutral (it is `MailAdapter` over HTTP), so Metis has one provider for every gateway: `gateway`.**
+  - One server list (`gatewayServers`, seeded from `METIS_GATEWAY_SERVERS`), one connection provider, one `MAIL_ADAPTERS` entry (`gatewayMail` over a `GatewayTarget`) and one driver (`gatewayDriver`).
+  - Nothing in Metis depends on which backend serves an entry; the entry's optional `logo` only picks the mark the UI shows ([servers.md](servers.md)).
+- **Another backend is a new gateway service, with no change in Metis**: an operator adds its entry to the gateway server list.
 - **The contract is written once, in `packages/gateway-contract`, using only APIs both the Workers runtime and Bun have.** A gateway supplies its storage behind `GatewayStore` (D1 + R2, libSQL + a directory or S3, or libSQL + S3), its sending through `Gateway.send`, its ingest, and any extra routes of its own (Resend's webhook). Nothing below `/v1` is shared between gateways: each runs in its own environment (a Worker, a container, a Lambda function).
 - **The gateway owns its storage**; Metis's schema and migrations never include it.
 - **Each gateway is its own release track, apart from the server's** (`gateway-resend-v*`, `gateway-ses-v*`, `gateway-cloudflare-v*`, each with a `CHANGELOG.md` in its folder), because each runs and is deployed on its own.
@@ -37,7 +37,7 @@ The three mail backends that are separate services speaking one HTTP contract, a
   - The tag is the version; no file holds it.
   - `.github/workflows/gateways.yml` publishes one release: the Resend image `ghcr.io/trymetis/metis-gateway-resend:VERSION` (its own GHCR package, public like the `metis` image's) with `gateway-resend/vVERSION/image.txt` naming it, `gateway-ses.zip` under `gateway-ses/vVERSION/`, or `gateway-cloudflare.zip` under `gateway-cloudflare/vVERSION/` ([self-host.md](self-host.md)).
   - Each folder's `version.txt` names the newest release that is not a pre-release.
-- **The `metis` CLI sets each gateway up from those artifacts** ([cli.md](cli.md)): `metis add gateway-cloudflare`, `gateway-resend` and `gateway-ses` deploy the gateway's newest release (or the one `--version` names), create the provider's resources, write the admin `API_TOKEN` to `env/` and store a `metis-` server entry; `metis gateway token` mints, names and revokes mailbox tokens. Each README keeps the manual steps.
+- **The `metis` CLI sets each gateway up from those artifacts** ([cli.md](cli.md)): `metis add gateway cloudflare`, `resend` and `ses` deploy the gateway's newest release (or the one `--version` names), create the provider's resources, write the admin `API_TOKEN` to `env/` and store a `metis-` server entry; `metis gateway token` mints, names and revokes mailbox tokens. Each README keeps the manual steps.
 - **`snippetOf` builds every gateway snippet from the HTML's visible text, and from the plain text only when that is empty.**
   - It reads at most 64 KB from `<body>`, drops `head`, `title`, `style`, `script`, `noscript`, `template`, `xml`, `svg` and comments, decodes entities, and strips the invisible filler characters newsletters pad their preview text with.
   - It runs once at ingest and at send with a bounded cost, so it fits the Workers CPU limit; the list serves the stored snippet as is.
@@ -73,7 +73,7 @@ The three mail backends that are separate services speaking one HTTP contract, a
   - A name is trimmed, one line with no control characters, and at most `SENDER_NAME_MAX_CHARS` long; an empty name clears it.
 - **Sender names live in a `sender_names` table keyed by address, not a `tokens` column**, because every deploy re-applies `schema.sql` and only `CREATE … IF NOT EXISTS` is idempotent there.
 - **Each gateway puts the name in `From` its provider's way.** Cloudflare passes `{ name, email }` to the `send_email` binding; Resend gets `Name <address>`, quoted when the name holds characters outside RFC 5322 `atext`; SES builds `From` with `MailComposer` and keeps `FromEmailAddress` the bare address its IAM `ses:FromAddress` condition matches.
-- **Metis refuses an admin token or a mismatched one at connect time** ([servers.md](servers.md)): `createGatewayDriver`'s `verify` requires the email on the entry's domain, the health echo's domain to match the entry, and the token's address to equal the email.
+- **Metis refuses an admin token or a mismatched one at connect time** ([servers.md](servers.md)): `gatewayDriver`'s `verify` requires the email on the entry's domain, the health echo's domain to match the entry, and the token's address to equal the email.
 
 ### Cloudflare
 

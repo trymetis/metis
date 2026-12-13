@@ -5,16 +5,16 @@ description: Offer your own IMAP, CalDAV, CardDAV, S3, WebDAV, FTP, FTPS and SFT
 
 Besides Google, Microsoft and Zoho, users can connect to servers that you list. You decide the servers. Users pick one by its name in the connect dialog and bring only their own login. Metis Suite never connects to a server address that a user types in.
 
-| Provider                             | What users connect                                                | Page under **System**, **Providers**             |
-| ------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------ |
-| IMAP                                 | A mailbox over IMAP, sending over SMTP                            | **IMAP**                                         |
-| CalDAV                               | A calendar account                                                | **CalDAV**                                       |
-| CardDAV                              | An address book account                                           | **CardDAV**                                      |
-| S3                                   | A bucket, on keys you hold. Users pick only a bucket and a prefix | **S3**                                           |
-| WebDAV                               | A drive, relayed through your server                              | **WebDAV**                                       |
-| FTP and FTPS                         | A drive, relayed through your server                              | **FTP**                                          |
-| SFTP                                 | A drive, relayed through your server, with a pinned host key      | **SFTP**                                         |
-| Cloudflare Email, Resend, Amazon SES | A mailbox on your own domain                                      | See [Mail gateways](/self-hosting/mail-gateways) |
+| Provider                                             | What users connect                                                | Page under **System**, **Providers** |
+| ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------ |
+| IMAP                                                 | A mailbox over IMAP, sending over SMTP                            | **IMAP**                             |
+| CalDAV                                               | A calendar account                                                | **CalDAV**                           |
+| CardDAV                                              | An address book account                                           | **CardDAV**                          |
+| Mail gateways (Cloudflare Email, Resend, Amazon SES) | A mailbox on your own domain                                      | **Mail gateways**                    |
+| S3                                                   | A bucket, on keys you hold. Users pick only a bucket and a prefix | **S3**                               |
+| WebDAV                                               | A drive, relayed through your server                              | **WebDAV**                           |
+| FTP and FTPS                                         | A drive, relayed through your server                              | **FTP**                              |
+| SFTP                                                 | A drive, relayed through your server, with a pinned host key      | **SFTP**                             |
 
 ## Add a server in the dashboard
 
@@ -37,9 +37,7 @@ These fields are the connection settings for each provider:
 | CalDAV                 | **CalDAV URL**, **Accept invalid TLS certificates**  |
 | CardDAV                | **CardDAV URL**, **Accept invalid TLS certificates** |
 | WebDAV                 | **WebDAV URL**, **Accept invalid TLS certificates**  |
-| Cloudflare Email       | **Worker endpoint**                                  |
-| Resend                 | **Gateway endpoint**                                 |
-| Amazon SES             | **Gateway endpoint**                                 |
+| Mail gateways          | **Gateway endpoint**                                 |
 | S3, FTP and FTPS, SFTP | Every field                                          |
 
 An IMAP entry has two checks, one for IMAP and one for SMTP. Each one runs again only when its own side changes:
@@ -55,7 +53,7 @@ If the check of an entry fails, nothing is saved. You can fix the entry and save
 
 Rules for every entry:
 
-- Each entry needs a **Name** of 1 to 64 characters, different from the other entries. Users see this name. For a CalDAV server, it is the name users see for their calendar account, and for a CardDAV server, the name they see for their address book account. After you save a rename, accounts already connected through the entry show the new name.
+- Each entry needs a **Name** of 1 to 64 characters, different from the other entries in its list. A name used twice is refused, and the error includes "Each server needs a distinct name". Users see this name. For a CalDAV server, it is the name users see for their calendar account, and for a CardDAV server, the name they see for their address book account. After you save a rename, accounts already connected through the entry show the new name.
 - Host fields take a hostname such as `imap.example.com`, never a URL.
 - Renaming an entry keeps its connections.
 
@@ -99,7 +97,7 @@ For IMAP entries, the check on save and **Run check** do not tell you when a ser
 | **CardDAV URL**                     | The full URL, including `https://`. |
 | **Accept invalid TLS certificates** | Off by default.                     |
 
-A URL without `http://` or `https://` is refused with "Enter the full CardDAV URL, including https://", and a URL that cannot be read with "That is not a valid URL". The check on save and **Run check** test the URL as the "CardDAV endpoint".
+A URL without `http://` or `https://` is refused, and the error includes "Enter the full CardDAV URL, including https://". For a URL that cannot be read, it includes "That is not a valid URL". The check on save and **Run check** test the URL as the "CardDAV endpoint".
 
 CalDAV and CardDAV are separate lists. If one server offers both calendars and contacts, add it to each list. A user who wants both then connects twice, once for the calendar and once for the address book, with the same login.
 
@@ -174,13 +172,25 @@ ssh-keyscan -p 22 sftp.example.com | ssh-keygen -lf -
 
 Enter it as `ssh-keygen` prints it, starting with `SHA256:`.
 
-### Cloudflare Email, Resend and Amazon SES
+### Mail gateways
 
-Each entry has a **Name**, a **Domain** and the gateway's address (**Worker endpoint** for Cloudflare Email, **Gateway endpoint** for Resend and Amazon SES). How to set up each gateway is under [Mail gateways](/self-hosting/mail-gateways). Each entry also has one optional field:
+Cloudflare Email, Resend and Amazon SES gateways share one list, on the **Mail gateways** page. Every entry has the same fields, whichever gateway it points to. How to set up each gateway is under [Mail gateways](/self-hosting/mail-gateways).
 
-| Field                                  | Default and notes                                                                                                                                                                                    |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Repeat push registration (seconds)** | Empty. "How often to repeat each mailbox's push registration. A repeat restores a registration the gateway lost and picks up the mail that arrived meanwhile. Leave empty or 0 for no timed repeat." |
+| Field                                  | Default and notes                                                                                                                                                                                                                                                                         |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Name**                               | Required. Users see it on the connect button and next to their mailbox.                                                                                                                                                                                                                   |
+| **Domain**                             | Required. A bare domain such as `example.com`. It is saved in lower case. A value with a space, `/`, `\` or `@` is refused, and the error includes "Enter a bare domain such as example.com".                                                                                             |
+| **Gateway endpoint**                   | Required. The gateway's `https://` address. Any other address is refused, and the error includes "The gateway endpoint must be an https:// URL". For an address that cannot be read, it includes "That is not a valid URL". A slash at the end is removed.                                |
+| **Logo**                               | Empty (**None**, the default), `cloudflare`, `resend` or `ses`. "The mark shown next to this server's mailboxes. Without one, a generic mark." Users see the Cloudflare, Resend or AWS mark next to the server and its mailboxes. Changing only the logo does not check the server again. |
+| **Repeat push registration (seconds)** | Empty. "How often to repeat each mailbox's push registration. A repeat restores a registration the gateway lost and picks up the mail that arrived meanwhile. Leave empty or 0 for no timed repeat."                                                                                      |
+
+Users see every gateway mailbox as **Mail gateway**, followed by the entry's name, for example "Mail gateway · Example Mail". Only the logo tells them which gateway it uses, so set **Logo** if that matters to them.
+
+The check on save and **Run check** name an entry as "gateway "Example Mail" (https://metis-cf-mail.you.workers.dev)".
+
+If the list is empty, the connect dialog shows no mail gateway, so users cannot connect a gateway mailbox.
+
+#### Repeat push registration
 
 Enter a whole number from 0 to 31536000 (one year). Any other value is refused, and nothing is saved. The error includes one of these:
 
@@ -197,7 +207,7 @@ On an entry the `metis` CLI added, this field follows the rules in [Entries the 
 For an entry you add yourself, you can also add `pushReregisterSec` in the environment before the first start, for example:
 
 ```bash
-METIS_CLOUDFLARE_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://metis-cf-mail.you.workers.dev","pushReregisterSec":3600}]
+METIS_GATEWAY_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://metis-cf-mail.you.workers.dev","logo":"cloudflare","pushReregisterSec":3600}]
 ```
 
 ## Set the starting list in the environment
@@ -212,9 +222,12 @@ METIS_S3_SERVERS=[{"name":"Team Storage","endpoint":"https://s3.eu-central-1.ama
 METIS_WEBDAV_SERVERS=[{"name":"Nextcloud","url":"https://cloud.example.com/remote.php/dav/files/"}]
 METIS_FTP_SERVERS=[{"name":"Office FTP","host":"ftp.example.com","port":21,"secure":"explicit","poolSize":2}]
 METIS_SFTP_SERVERS=[{"name":"Office SFTP","host":"sftp.example.com","port":22,"hostKeySha256":"SHA256:..."}]
+METIS_GATEWAY_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://metis-cf-mail.you.workers.dev","logo":"cloudflare"}]
 ```
 
-The JSON keys are listed in [Environment variables](/self-hosting/reference/environment-variables#server-lists). In the [config file](/self-hosting/configure/how-configuration-works#the-optional-config-file), the lists sit under `connections`, with the names `imapServers`, `caldavServers`, `carddavServers`, `cloudflareServers`, `resendServers`, `sesServers`, `s3Servers`, `webdavServers`, `ftpServers` and `sftpServers`.
+`METIS_GATEWAY_SERVERS` holds the entries of every gateway kind in one array, so each name must differ from the others in it.
+
+The JSON keys are listed in [Environment variables](/self-hosting/reference/environment-variables#server-lists). In the [config file](/self-hosting/configure/how-configuration-works#the-optional-config-file), the lists sit under `connections`, with the names `imapServers`, `caldavServers`, `carddavServers`, `gatewayServers`, `s3Servers`, `webdavServers`, `ftpServers` and `sftpServers`.
 
 :::note
 WebDAV, FTP, SFTP and relayed S3 servers need `METIS_DRIVE_RELAY_SECRET` set to a value of at least 32 characters. `metis setup` generates it for you.
@@ -225,9 +238,9 @@ WebDAV, FTP, SFTP and relayed S3 servers need `METIS_DRIVE_RELAY_SECRET` set to 
 On a server the `metis` CLI runs, some commands add an entry to a server list for you:
 
 - `metis add objstore` adds **Server storage** to the S3 list. See [Storage on your server](/self-hosting/configure/drive-transfers#storage-on-your-server).
-- Each mail gateway command adds one entry to the **Cloudflare Email**, **Resend** or **Amazon SES** list, named after its domain, such as `example.com`. See [Mail gateways](/self-hosting/mail-gateways).
+- Each `metis add gateway` command adds one entry to the **Mail gateways** list, named after its domain, such as `example.com`, with **Logo** set to `cloudflare`, `resend` or `ses`. See [Mail gateways](/self-hosting/mail-gateways).
 
-These entries have an id that starts with `metis-`, such as `metis-objstore` or `metis-cloudflare-example-com`.
+These entries have an id that starts with `metis-`, such as `metis-objstore`. A mail gateway's entry is `metis-gateway-` followed by its domain with dashes for dots, such as `metis-gateway-example-com` for `example.com`.
 
 - **Your own entries are kept.** When the CLI changes a list, it replaces only its own `metis-` entries. Entries you added in the dashboard stay as they are.
 - **The CLI's entries follow the CLI.** If you edit or remove one of them in the dashboard, the CLI puts it back the next time it changes that list. To remove one for good, remove its component, for example with `sudo metis remove objstore`.

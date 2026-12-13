@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 
 import { z } from "zod";
 
+import { GATEWAY_LOGOS } from "@/connections/types";
 import { isRecord, keysOf } from "@/lib/guards";
 import { parseSize } from "@/lib/size";
 import { AUTH_RATE_LIMITS, RATE_LIMITS } from "@/services/rate-limits";
@@ -150,9 +151,7 @@ export const SERVER_LIST_PROVIDERS = [
   "imap",
   "caldav",
   "carddav",
-  "cloudflare",
-  "resend",
-  "ses",
+  "gateway",
   "s3",
   "webdav",
   "ftp",
@@ -240,6 +239,7 @@ const gatewayServerSchema = z.object({
     .refine((value) => /^https:\/\//i.test(value), "The gateway endpoint must be an https:// URL")
     .refine((value) => URL.canParse(value), "That is not a valid URL")
     .transform((value) => value.replace(/\/+$/, "")),
+  logo: z.enum(GATEWAY_LOGOS).optional(),
   pushReregisterSec: z.coerce.number().int().min(0).max(31_536_000).optional(),
 });
 
@@ -362,9 +362,7 @@ export const SERVER_ENTRY_SCHEMAS = {
   imapServers: imapServerSchema,
   caldavServers: caldavServerSchema,
   carddavServers: carddavServerSchema,
-  cloudflareServers: gatewayServerSchema,
-  resendServers: gatewayServerSchema,
-  sesServers: gatewayServerSchema,
+  gatewayServers: gatewayServerSchema,
   s3Servers: s3ServerSchema,
   webdavServers: webdavServerSchema,
   ftpServers: ftpServerSchema,
@@ -374,9 +372,7 @@ export const SERVER_ENTRY_SCHEMAS = {
 export const imapServersSchema = serverListSchema("imap", imapServerSchema);
 export const caldavServersSchema = serverListSchema("caldav", caldavServerSchema);
 export const carddavServersSchema = serverListSchema("carddav", carddavServerSchema);
-export const cloudflareServersSchema = serverListSchema("cloudflare", gatewayServerSchema);
-export const resendServersSchema = serverListSchema("resend", gatewayServerSchema);
-export const sesServersSchema = serverListSchema("ses", gatewayServerSchema);
+export const gatewayServersSchema = serverListSchema("gateway", gatewayServerSchema);
 export const s3ServersSchema = serverListSchema("s3", s3ServerSchema);
 export const webdavServersSchema = serverListSchema("webdav", webdavServerSchema);
 export const ftpServersSchema = serverListSchema("ftp", ftpServerSchema);
@@ -749,9 +745,7 @@ export const instanceConfigSchema = z.object({
   imapServers: imapServersSchema,
   caldavServers: caldavServersSchema,
   carddavServers: carddavServersSchema,
-  cloudflareServers: cloudflareServersSchema,
-  resendServers: resendServersSchema,
-  sesServers: sesServersSchema,
+  gatewayServers: gatewayServersSchema,
   s3Servers: s3ServersSchema,
   webdavServers: webdavServersSchema,
   ftpServers: ftpServersSchema,
@@ -774,8 +768,6 @@ export type WebdavServerConfig = z.infer<typeof webdavServerSchema>;
 export type FtpServerConfig = z.infer<typeof ftpServerSchema>;
 export type SftpServerConfig = z.infer<typeof sftpServerSchema>;
 export type DriveConfig = z.infer<typeof driveConfigSchema>;
-export type CloudflareServerConfig = GatewayServerConfig;
-export type ResendServerConfig = GatewayServerConfig;
 
 export type MailerConfig = z.infer<typeof mailerConfigSchema>;
 export type ResendMailerConfig = Extract<MailerConfig, { driver: "resend" }>;

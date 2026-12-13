@@ -13,9 +13,7 @@ func newRemoveCommand() *cobra.Command {
 		newRemoveWorkerCommand(),
 		newRemoveObjstoreCommand(),
 		newRemoveUpdaterCommand(),
-		newRemoveGatewayCloudflareCommand(),
-		newRemoveGatewayResendCommand(),
-		newRemoveGatewaySESCommand(),
+		newRemoveGatewayCommand(),
 	)
 	return modes(cmd, modeServer, modeRemote)
 }

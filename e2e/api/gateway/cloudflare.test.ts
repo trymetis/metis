@@ -301,7 +301,7 @@ describe("the app on top of the gateway", () => {
 
     const connected = await rpc<{ slug: string | null }>("connections.createCredential", {
       email: address,
-      credentials: { provider: "cloudflare", server: SERVER, token },
+      credentials: { provider: "gateway", server: SERVER, token },
       attachToWorkspaceSlug: account.workspaceSlug,
     });
     expect(connected.slug).toBeTruthy();

@@ -148,7 +148,7 @@ The same time zone applies to **Create an event**, to **Find free time** when it
 
 Some fields hold more than one value:
 
-- **Mail:** `to`, `cc` and `bcc` are lists of addresses. `toRecipients`, `ccRecipients` and `replyTo` are lists of people, each with `email` and `name`. `body` is the message as plain text, cut at 20,000 characters. There is no field for the message's HTML.
+- **Mail:** `to`, `cc` and `bcc` are lists of addresses. `toRecipients`, `ccRecipients` and `replyTo` are lists of people, each with `email` and `name`. `body` is the message as plain text, cut at 20,000 characters. There is no field for the message's HTML. `provider` is the mailbox's provider: `google`, `microsoft`, `zoho`, `imap` or `gateway` (every mailbox shown as **Mail gateway**).
 - **Event:** `organizer` is an attendee, so the organizer's address is `item.organizer.email` and the name is `item.organizer.name`. `conference` holds the meeting details: `name`, `meetingId`, `passcode` and `phones` (each with `number`, `label` and `pin`).
 - **Attendee:** `optional`, `organizer` and `self` are yes / no. `self` is yes for the attendee that is the calendar account itself.
 - **File:** `native` is yes when the file is a document of the provider, such as a Google Doc.

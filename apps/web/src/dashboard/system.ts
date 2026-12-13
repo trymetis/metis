@@ -41,9 +41,7 @@ const PROVIDER_SECTION: Record<ConnectionProvider, InstanceSection> = {
   imap: "imapServers",
   caldav: "caldavServers",
   carddav: "carddavServers",
-  cloudflare: "cloudflareServers",
-  resend: "resendServers",
-  ses: "sesServers",
+  gateway: "gatewayServers",
   s3: "s3Servers",
   webdav: "webdavServers",
   ftp: "ftpServers",
@@ -60,9 +58,7 @@ const SERVER_LIST_ENV: Record<Exclude<ConnectionProvider, OAuthProviderId>, stri
   imap: "METIS_IMAP_SERVERS",
   caldav: "METIS_CALDAV_SERVERS",
   carddav: "METIS_CARDDAV_SERVERS",
-  cloudflare: "METIS_CLOUDFLARE_SERVERS",
-  resend: "METIS_RESEND_SERVERS",
-  ses: "METIS_SES_SERVERS",
+  gateway: "METIS_GATEWAY_SERVERS",
   s3: "METIS_S3_SERVERS",
   webdav: "METIS_WEBDAV_SERVERS",
   ftp: "METIS_FTP_SERVERS",
@@ -428,14 +424,8 @@ function providerEntries(
         url: publicUrl(server.url),
         allowInsecureTls: server.allowInsecureTls,
       }));
-    case "cloudflare":
-    case "resend":
-    case "ses":
-      return {
-        cloudflare: servers.cloudflareServers,
-        resend: servers.resendServers,
-        ses: servers.sesServers,
-      }[provider].map((server) => ({
+    case "gateway":
+      return servers.gatewayServers.map((server) => ({
         kind: "gateway",
         ...base(server),
         domain: server.domain,

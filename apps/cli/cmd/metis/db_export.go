@@ -296,7 +296,7 @@ func runServerExport(ctx context.Context, recipientFiles []string, keepDown bool
 	}()
 
 	var extra []archive.Source
-	if st.Components.GatewayResend != nil {
+	if _, resend := st.Components.ResendGateway(); resend != nil {
 		if gatewayStopped, err = stopContainer(ctx, stk, gatewayResendService); err != nil {
 			return err
 		}

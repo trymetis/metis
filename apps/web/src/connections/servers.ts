@@ -7,6 +7,7 @@ import type {
   ConnectionCredentials,
   ConnectionProvider,
   ConnectServer,
+  GatewayLogo,
   StoredConnectionCredentials,
 } from "./types";
 
@@ -16,21 +17,23 @@ const OAUTH_NAMES = {
   zoho: "Zoho",
 } as const;
 
-const listed = <P extends ConnectionProvider>(provider: P, entries: { name: string }[]) =>
-  entries.map((server) => ({ provider, name: server.name }));
+const listed = (
+  provider: ConnectionProvider,
+  entries: { name: string; logo?: GatewayLogo }[],
+): ConnectServer[] =>
+  entries.map((server) => ({ provider, name: server.name, logo: server.logo ?? null }));
 
 export function connectServers(c: InstanceConfig = getInstanceConfig()): ConnectServer[] {
   return [
     ...configuredOAuthProviders(c).map((provider) => ({
       provider,
       name: OAUTH_NAMES[provider],
+      logo: null,
     })),
     ...listed("imap", c.imapServers),
     ...listed("caldav", c.caldavServers),
     ...listed("carddav", c.carddavServers),
-    ...listed("cloudflare", c.cloudflareServers),
-    ...listed("resend", c.resendServers),
-    ...listed("ses", c.sesServers),
+    ...listed("gateway", c.gatewayServers),
     ...listed("s3", c.s3Servers),
     ...listed("webdav", c.webdavServers),
     ...listed("ftp", c.ftpServers),
@@ -170,16 +173,10 @@ export function resolveServerCredentials(
     };
   }
 
-  const gatewayEntries = {
-    cloudflare: c.cloudflareServers,
-    resend: c.resendServers,
-    ses: c.sesServers,
-  };
-  const entries = gatewayEntries[stored.provider];
-  const entry = findEntry(entries, stored);
+  const entry = findEntry(c.gatewayServers, stored);
   if (!entry) return null;
   return {
-    provider: stored.provider,
+    provider: "gateway",
     serverId: entry.id,
     server: entry.name,
     endpoint: entry.endpoint,

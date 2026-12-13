@@ -14,7 +14,7 @@ func fronted() *state.State {
 	st := state.New()
 	st.App.Version = "1.4.0"
 	st.Components.Caddy = &state.Caddy{Domain: "mail.example.com"}
-	st.Components.GatewayResend = &state.GatewayResend{Host: "resend.mail.example.com"}
+	st.Components.Gateways = map[string]state.Gateway{"example.com": {Resend: &state.GatewayResend{Host: "resend.mail.example.com"}}}
 	st.Components.Objstore = &state.Objstore{Direct: true}
 	return st
 }

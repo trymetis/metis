@@ -12,6 +12,7 @@ const CLOUDFLARE_DOMAIN = "cf.demo.trymetis.email";
 const CLOUDFLARE_WORKER = "metis-mail-cf-demo-trymetis-email";
 const SES_DOMAIN = "aws.demo.trymetis.email";
 const SES_NAME = "metis-ses-aws-demo-trymetis-email";
+const SES_SERVER = "metis-gateway-aws-demo-trymetis-email";
 const AWS = {
   AWS_ACCESS_KEY_ID: "e2e-access-key",
   AWS_SECRET_ACCESS_KEY: "e2e-secret-key-0001",
@@ -35,12 +36,12 @@ async function containers(): Promise<string[]> {
 }
 
 export default function gatewayTests() {
-  test("add gateway-resend sets up the Resend domain and webhook and runs the gateway behind Caddy", async () => {
+  test("add gateway resend sets up the Resend domain and webhook and runs the gateway behind Caddy", async () => {
     await clearCalls("resend");
     await setDomain("cli.localhost");
     await trustCaddy(["cli.localhost", RESEND_HOST]);
 
-    await ok(["add", "gateway-resend", "--domain", RESEND_DOMAIN], {
+    await ok(["add", "gateway", "resend", "--domain", RESEND_DOMAIN], {
       RESEND_API_KEY: env.resend.apiKey,
     });
     expect(actions(await calls("resend"))).toEqual(
@@ -53,7 +54,7 @@ export default function gatewayTests() {
     expect(await containers()).toEqual(
       expect.arrayContaining(["metis-gateway-resend", "metis-sqld-resend"]),
     );
-    expect(await envValue("cli-host", "METIS_RESEND_SERVERS")).toContain(
+    expect(await envValue("cli-host", "METIS_GATEWAY_SERVERS")).toContain(
       `"endpoint":"https://${RESEND_HOST}"`,
     );
   });
@@ -74,20 +75,20 @@ export default function gatewayTests() {
     expect(await token(["list", RESEND_DOMAIN])).not.toContain(address);
   });
 
-  test("remove gateway-resend --purge deletes the webhook and the gateway's data", async () => {
+  test("remove gateway resend --purge deletes the webhook and the gateway's data", async () => {
     await clearCalls("resend");
-    await ok(["remove", "gateway-resend", "--purge"]);
+    await ok(["remove", "gateway", "resend", "--purge"]);
     expect(actions(await calls("resend"))).toContain(
       `resend delete-webhook https://${RESEND_HOST}/webhooks/resend`,
     );
     expect(await containers()).not.toContain("metis-gateway-resend");
-    expect((await envValue("cli-host", "METIS_RESEND_SERVERS")) ?? "").not.toContain(RESEND_HOST);
+    expect((await envValue("cli-host", "METIS_GATEWAY_SERVERS")) ?? "").not.toContain(RESEND_HOST);
     await removeDomain();
   });
 
-  test("add gateway-cloudflare deploys the Worker with its D1, R2, routing and sending, and remove --purge takes them away", async () => {
+  test("add gateway cloudflare deploys the Worker with its D1, R2, routing and sending, and remove --purge takes them away", async () => {
     await clearCalls("cloudflare");
-    await ok(["add", "gateway-cloudflare", "--domain", CLOUDFLARE_DOMAIN], {
+    await ok(["add", "gateway", "cloudflare", "--domain", CLOUDFLARE_DOMAIN], {
       CLOUDFLARE_API_TOKEN: "e2e-cloudflare-token",
     });
     const added = await calls("cloudflare");
@@ -113,12 +114,12 @@ export default function gatewayTests() {
       enabled: "true",
       workers: CLOUDFLARE_WORKER,
     });
-    expect(await envValue("cli-host", "METIS_CLOUDFLARE_SERVERS")).toContain(
+    expect(await envValue("cli-host", "METIS_GATEWAY_SERVERS")).toContain(
       `"endpoint":"https://${CLOUDFLARE_WORKER}.metis-e2e.workers.dev"`,
     );
 
     await clearCalls("cloudflare");
-    await ok(["remove", "gateway-cloudflare", "--domain", CLOUDFLARE_DOMAIN, "--purge"], {
+    await ok(["remove", "gateway", "cloudflare", "--domain", CLOUDFLARE_DOMAIN, "--purge"], {
       CLOUDFLARE_API_TOKEN: "e2e-cloudflare-token",
     });
     const removed = await calls("cloudflare");
@@ -133,17 +134,18 @@ export default function gatewayTests() {
     expect(removed.find((call) => call.action === "catch-all")?.detail).toMatchObject({
       enabled: "false",
     });
-    expect((await envValue("cli-host", "METIS_CLOUDFLARE_SERVERS")) ?? "").not.toContain(
+    expect((await envValue("cli-host", "METIS_GATEWAY_SERVERS")) ?? "").not.toContain(
       CLOUDFLARE_WORKER,
     );
   });
 
-  test("add gateway-ses deploys the bucket, queue, role, function, URL and receipt rule, and remove --purge takes them away", async () => {
+  test("add gateway ses deploys the bucket, queue, role, function, URL and receipt rule, and remove --purge takes them away", async () => {
     await clearCalls("ses");
     await ok(
       [
         "add",
-        "gateway-ses",
+        "gateway",
+        "ses",
         "--domain",
         SES_DOMAIN,
         "--region",
@@ -180,10 +182,10 @@ export default function gatewayTests() {
       recipient: SES_DOMAIN,
       bucket: SES_NAME,
     });
-    expect(await envValue("cli-host", "METIS_SES_SERVERS")).toContain(`"id":"${SES_NAME}"`);
+    expect(await envValue("cli-host", "METIS_GATEWAY_SERVERS")).toContain(`"id":"${SES_SERVER}"`);
 
     await clearCalls("ses");
-    await ok(["remove", "gateway-ses", "--domain", SES_DOMAIN, "--purge"], AWS);
+    await ok(["remove", "gateway", "ses", "--domain", SES_DOMAIN, "--purge"], AWS);
     expect(actions(await calls("ses"))).toEqual(
       expect.arrayContaining([
         `ses DeleteReceiptRule ${SES_NAME}`,
@@ -194,6 +196,6 @@ export default function gatewayTests() {
         `s3 DeleteBucket ${SES_NAME}`,
       ]),
     );
-    expect((await envValue("cli-host", "METIS_SES_SERVERS")) ?? "").not.toContain(SES_NAME);
+    expect((await envValue("cli-host", "METIS_GATEWAY_SERVERS")) ?? "").not.toContain(SES_SERVER);
   });
 }

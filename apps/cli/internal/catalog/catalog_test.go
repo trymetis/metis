@@ -16,13 +16,13 @@ func fullState() *state.State {
 		Worker:    "ghcr.io/trymetis/metis:1.4.0-worker",
 	}}
 	st.Components = state.Components{
-		Sqld:          &state.Sqld{},
-		Caddy:         &state.Caddy{Domain: "mail.example.com"},
-		Updater:       &state.UpdaterComponent{Mode: state.UpdaterDocker},
-		Worker:        &state.Worker{Replicas: 2},
-		Redis:         &state.Redis{},
-		Objstore:      &state.Objstore{DataDir: "/srv/metis-objstore"},
-		GatewayResend: &state.GatewayResend{Domain: "example.com", Database: "own", Version: "1.3.0"},
+		Sqld:     &state.Sqld{},
+		Caddy:    &state.Caddy{Domain: "mail.example.com"},
+		Updater:  &state.UpdaterComponent{Mode: state.UpdaterDocker},
+		Worker:   &state.Worker{Replicas: 2},
+		Redis:    &state.Redis{},
+		Objstore: &state.Objstore{DataDir: "/srv/metis-objstore"},
+		Gateways: map[string]state.Gateway{"example.com": {Resend: &state.GatewayResend{Database: "own", Version: "1.3.0"}}},
 	}
 	return st
 }

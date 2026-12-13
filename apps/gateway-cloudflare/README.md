@@ -35,14 +35,14 @@ workers.dev route, Email Routing and Email Sending with their DNS records) and
 registers the gateway in Metis:
 
 ```sh
-sudo CLOUDFLARE_API_TOKEN=... metis add gateway-cloudflare --domain example.com
+sudo CLOUDFLARE_API_TOKEN=... metis add gateway cloudflare --domain example.com
 ```
 
 `--addresses alice@example.com,bob@example.com` routes only those addresses
 instead of the whole domain. From any other machine, `metis add
 gateway-cloudflare --remote --domain example.com` does the same and prints the
 admin token and the server entry; `--version 0.2.0` deploys that release instead
-of the newest. `metis remove gateway-cloudflare --domain example.com` undoes it, and
+of the newest. `metis remove gateway cloudflare --domain example.com` undoes it, and
 `--purge` also deletes the D1 database and the R2 bucket. Mint mailbox tokens
 with `metis gateway token create alice@example.com`.
 
@@ -116,11 +116,12 @@ becomes visible the moment a token for it is minted.
 
 ## Connecting in Metis Suite
 
-Register the deployment on the Metis server — one entry per domain, and the
-provider only exists while at least one is set:
+Register the deployment on the Metis server — one entry per domain in the
+mail gateway list, and mail gateways only exist while at least one is set.
+`logo` is optional and picks the mark shown next to its mailboxes:
 
 ```
-METIS_CLOUDFLARE_SERVERS=[{"name":"CF Mail Server 1","domain":"yourdomain.com","endpoint":"https://metis-cf-mail.you.workers.dev"}]
+METIS_GATEWAY_SERVERS=[{"name":"CF Mail Server 1","domain":"yourdomain.com","endpoint":"https://metis-cf-mail.you.workers.dev","logo":"cloudflare"}]
 ```
 
 Each entry appears as its own choice in the add-mailbox dialog, labeled by its

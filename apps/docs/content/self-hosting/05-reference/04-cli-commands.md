@@ -86,7 +86,7 @@ On the server, a command that changes the server stops without `sudo`, for examp
 
 In this table, `COMPONENT` stands for the name of a component, `ADDRESS` for an email address, such as `alice@example.com`, `NAME` for a sender name, such as `"Alice Doe"`, `DOMAIN` for a mail domain, such as `example.com`, or an address on it, and `FILE` for an export file, such as `metis-export-20261111T100000Z.tar`. For `export recipients add`, `FILE` is a public key file, such as `metis-export.pub`, and `FINGERPRINT` is a key's fingerprint, such as `3f2a9c0d4b1e8a7f6c5d2e1b0a9f8e7d`.
 
-The components are `sqld`, `caddy` (only through `metis domain set` and `metis domain remove`), `updater`, `redis`, `worker`, `objstore`, `gateway-cloudflare`, `gateway-resend` and `gateway-ses`. Preflight is not a component: its output is in the error of the command that ran it.
+The components are `sqld`, `caddy` (only through `metis domain set` and `metis domain remove`), `updater`, `redis`, `worker`, `objstore` and `gateway`. With `add` and `remove`, `gateway` takes the gateway as the next word: `cloudflare`, `resend` or `ses`, such as `metis add gateway ses`. Preflight is not a component: its output is in the error of the command that ran it.
 
 On Windows, `metis self-update` does not replace the file. It prints "Download the new CLI from https://sh.trymetis.email/cli/metis-windows-amd64.exe and replace metis.exe with it."
 

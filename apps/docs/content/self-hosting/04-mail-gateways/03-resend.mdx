@@ -24,7 +24,7 @@ You can set it up with the `metis` CLI, or by hand.
 On a server the `metis` CLI runs, pass the Resend key on the same line:
 
 ```bash
-sudo RESEND_API_KEY=your-resend-api-key metis add gateway-resend --domain example.com
+sudo RESEND_API_KEY=your-resend-api-key metis add gateway resend --domain example.com
 ```
 
 Without `RESEND_API_KEY`, the command asks for the **Resend API key**: "A key with full access. Set RESEND_API_KEY to skip this question." The gateway keeps the key, so a later run of the same command reuses it.
@@ -37,7 +37,7 @@ The command:
 4. Creates Resend's webhook: "Resend webhook to https://resend.mail.example.com/webhooks/resend".
 5. Starts the gateway on the server, served by Caddy on `resend.` followed by your instance's domain, such as `resend.mail.example.com`. It also checks Resend for missed mail every 5 minutes.
 6. Waits until it answers: "Waiting for https://resend.mail.example.com to answer (Caddy may first need a certificate)…", for up to 3 minutes.
-7. Adds the gateway to the **Resend** server list, named after the domain, and stores it at once.
+7. Adds the gateway to the **Mail gateways** server list, named after the domain, with **Logo** set to `resend`, and stores it at once.
 
 Then create a mailbox token for each address with `sudo metis gateway token create alice@example.com`. Add `--name "Alice Doe"` to give the address a sender name. See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens).
 
@@ -53,44 +53,48 @@ Then create a mailbox token for each address with `sudo metis gateway token crea
 
 Mail gateways have their own releases, separate from Metis Suite releases. Any gateway release works with any Metis Suite release. Upgrading your instance never changes the gateway. To move the gateway to its newest release, run the same `metis add` command again. To stay on one release, pass `--version`, such as `--version 0.1.0`. A flag you leave out then goes back to its default.
 
-`sudo metis status` shows the release the gateway runs. When a newer one is out, it says so, for example "example.com on https://resend.mail.example.com, 0.1.0, 0.2.0 is out: run metis add again to move it".
+`sudo metis status` shows the release the gateway runs. When a newer one is out, it says so, on its `gateway` line, for example "example.com on Resend at https://resend.mail.example.com, 0.1.0, 0.2.0 is out: run metis add again to move it".
 
 ### With the gateway elsewhere
 
 If your instance runs on a container platform or Vercel, run the gateway image there first (see [Run the gateway](#run-the-gateway)). Then, on your computer, let the CLI set up the Resend side:
 
 ```bash
-RESEND_API_KEY=your-resend-api-key metis add gateway-resend --endpoint https://resend-gateway.example.com --domain example.com
+RESEND_API_KEY=your-resend-api-key metis add gateway resend --endpoint https://resend-gateway.example.com --domain example.com
 ```
 
-`--endpoint` is the gateway's address. The command sets up the domain and the webhook as above, then prints "Set these on the gateway at https://resend-gateway.example.com:", followed by `MAIL_DOMAIN`, `API_TOKEN`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` with their values. Set them on the gateway and restart it. It also prints the server entry, with "Add this server under Dashboard → System, or store it with `metis config set --env-file`:". Keep the `API_TOKEN`: you need it to create mailbox tokens.
+`--endpoint` is the gateway's address. The command sets up the domain and the webhook as above, then prints "Set these on the gateway at https://resend-gateway.example.com:", followed by `MAIL_DOMAIN`, `API_TOKEN`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` with their values. Set them on the gateway and restart it. It also prints the server entry, with "Add this server under Dashboard → System, or store it with `metis config set --env-file`:", followed by the entry and the same entry as a line such as `METIS_GATEWAY_SERVERS=[{"domain":"example.com","endpoint":"https://resend-gateway.example.com","id":"metis-gateway-example-com","logo":"resend","name":"example.com"}]`. Keep the `API_TOKEN`: you need it to create mailbox tokens.
 
 ### Remove it
 
 ```bash
-sudo metis remove gateway-resend
+sudo metis remove gateway resend
 ```
 
-It warns "Mailboxes connected through this gateway are quarantined when the app restarts." and asks "Go ahead?". It then deletes Resend's webhook ("Deleted the Resend webhook"), stops the gateway and removes the server entry. The domain stays in Resend. With `--purge`, it also deletes the gateway's mail and tokens: its Docker volumes with `--database own`, or its database on the server's sqld with `--database stack`.
+A server runs one Resend gateway, so the command needs no `--domain`. If the server has no Resend gateway, or none for the `--domain` you pass, the command stops at once with an error (see [If something goes wrong](#if-something-goes-wrong)). It shows no warning, asks nothing and changes nothing, even with `--yes`. Otherwise, it warns "! Mailboxes connected through this gateway are quarantined when the app restarts." and asks "Go ahead?". Answer **Yes**, or pass `--yes`. It then deletes Resend's webhook ("Deleted the Resend webhook"), stops the gateway and removes the server entry. The domain stays in Resend. With `--purge`, it also deletes the gateway's mail and tokens: its Docker volumes with `--database own`, or its database on the server's sqld with `--database stack`. It ends with "✓ the Resend gateway is off".
 
 For a gateway that runs elsewhere, run this on your computer:
 
 ```bash
-RESEND_API_KEY=your-resend-api-key metis remove gateway-resend --domain example.com --endpoint https://resend-gateway.example.com
+RESEND_API_KEY=your-resend-api-key metis remove gateway resend --domain example.com --endpoint https://resend-gateway.example.com
 ```
 
-It deletes the webhooks to that address and prints, for example, "Deleted 1 Resend webhook(s) to https://resend-gateway.example.com". It ends with "Remove the server metis-resend-example-com from Dashboard → System, or drop it from METIS_RESEND_SERVERS." Stop the gateway yourself.
+It deletes the webhooks to that address and prints, for example, "Deleted 1 Resend webhook(s) to https://resend-gateway.example.com". It ends with "Remove the server metis-gateway-example-com from Dashboard → System, or drop it from METIS_GATEWAY_SERVERS." Stop the gateway yourself.
 
 ### If something goes wrong
 
-| Message                                                                                                         | What to do                                                                                        |
-| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| "The Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first." | Give the instance a domain first. See [Domain and HTTPS](/self-hosting/install/domain-and-https). |
-| "`--database stack` needs the server's sqld."                                                                   | Your instance's databases are elsewhere. Use `--database own`.                                    |
-| "`--blobs objstore` needs `metis add objstore` first."                                                          | Run `sudo metis add objstore` first, or use `--blobs dir`.                                        |
-| "`--region` takes us-east-1, eu-west-1, sa-east-1, ap-northeast-1."                                             | Pick one of these regions.                                                                        |
-| "Run the same command again once DNS has spread."                                                               | DNS changes take time to spread. Wait, then run the same command again.                           |
-| "gateway-resend is not on."                                                                                     | There is no Resend gateway on this server.                                                        |
+| Message                                                                                                                                 | What to do                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| "The Resend gateway needs a public HTTPS address for its webhook; run metis domain set mail.example.com first."                         | Give the instance a domain first. See [Domain and HTTPS](/self-hosting/install/domain-and-https).                                 |
+| "`--database stack` needs the server's sqld."                                                                                           | Your instance's databases are elsewhere. Use `--database own`.                                                                    |
+| "`--blobs objstore` needs `metis add objstore` first."                                                                                  | Run `sudo metis add objstore` first, or use `--blobs dir`.                                                                        |
+| "`--region` takes us-east-1, eu-west-1, sa-east-1, ap-northeast-1."                                                                     | Pick one of these regions.                                                                                                        |
+| "Run the same command again once DNS has spread."                                                                                       | DNS changes take time to spread. Wait, then run the same command again.                                                           |
+| "Gateway is not on."                                                                                                                    | There is no mail gateway on this server.                                                                                          |
+| "Pass `--domain example.com`."                                                                                                          | Add `--domain`. From `sudo metis remove gateway resend`, it means this server has other gateways but no Resend gateway to remove. |
+| "No Resend gateway on this server serves example.org."                                                                                  | No Resend gateway on this server serves that domain. Check the domain, or leave out `--domain`.                                   |
+| "The Resend gateway already serves example.com; remove it first with sudo metis remove gateway resend."                                 | A server runs one Resend gateway. Remove it first, then add the gateway for the new domain.                                       |
+| "example.com already has the Cloudflare Email gateway; remove it first with sudo metis remove gateway cloudflare --domain example.com." | The domain already has another gateway. A domain has one gateway. Remove that one first, then add this one.                       |
 
 ## Set it up by hand
 
@@ -198,7 +202,7 @@ Write the tag without the leading `v`: `0.1.0`, not `v0.1.0`.
 </Step>
 
   <Step title="Register it in Metis Suite">
-    Open **Dashboard**, **System**, **Resend** under **Providers**. Click
+    Open **Dashboard**, **System**, **Mail gateways** under **Providers**. Click
     **Add server** and fill in:
 
     - **Name**: what users see in the connect dialog.
@@ -206,13 +210,15 @@ Write the tag without the leading `v`: `0.1.0`, not `v0.1.0`.
     - **Gateway endpoint**: the gateway's `https://` address. Any other
       address is refused with "The gateway endpoint must be an https://
       URL".
+    - **Logo**: `resend`, so users see the Resend mark next to the server
+      and its mailboxes.
 
     Click **Save changes** and [confirm it's you](/guide/account/two-factor-authentication#switch-between-them), then click **Save**.
 
     You can also set the starting list before the first start:
 
     ```bash
-    METIS_RESEND_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://resend-gateway.example.com"}]
+    METIS_GATEWAY_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://resend-gateway.example.com","logo":"resend"}]
     ```
 
   </Step>

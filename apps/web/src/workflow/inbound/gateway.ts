@@ -9,12 +9,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 
 import { gatewayPushSecret, getInstanceConfig } from "@/config/runtime";
-import {
-  gatewayCredentials,
-  type GatewayConnectionCredentials,
-  type GatewayProvider,
-  isGatewayProvider,
-} from "@/connections/types";
+import { gatewayCredentials, type GatewayConnectionCredentials } from "@/connections/types";
 import { db } from "@/db";
 import { connection, mailbox } from "@/db/schema";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
@@ -95,32 +90,24 @@ export async function gatewayRenewalDue(
   if (endpoint.externalId === null) return expiresAt === null || expiresAt <= now.getTime();
   if (!gatewayLive(endpoint, mailboxId)) return true;
   const server = await mailboxServer(mailboxId);
-  const interval = server ? reregisterMs(server.provider, server.serverId) : 0;
+  const interval = server ? reregisterMs(server) : 0;
   if (interval <= 0) return expiresAt !== null && expiresAt <= now.getTime();
   return expiresAt === null || expiresAt <= now.getTime() || expiresAt - now.getTime() > interval;
 }
 
-async function mailboxServer(
-  mailboxId: string,
-): Promise<{ provider: GatewayProvider; serverId: string } | null> {
+async function mailboxServer(mailboxId: string): Promise<string | null> {
   const [row] = await db
     .select({ provider: connection.provider, serverId: connection.server })
     .from(mailbox)
     .innerJoin(connection, eq(connection.id, mailbox.connectionId))
     .where(eq(mailbox.id, mailboxId))
     .limit(1);
-  if (!row?.serverId || !isGatewayProvider(row.provider)) return null;
-  return { provider: row.provider, serverId: row.serverId };
+  if (!row?.serverId || row.provider !== "gateway") return null;
+  return row.serverId;
 }
 
-function reregisterMs(provider: GatewayProvider, serverId: string): number {
-  const config = getInstanceConfig();
-  const entries = {
-    cloudflare: config.cloudflareServers,
-    resend: config.resendServers,
-    ses: config.sesServers,
-  }[provider];
-  const entry = entries.find((server) => server.id === serverId);
+function reregisterMs(serverId: string): number {
+  const entry = getInstanceConfig().gatewayServers.find((server) => server.id === serverId);
   return (entry?.pushReregisterSec ?? 0) * 1000;
 }
 
@@ -188,7 +175,7 @@ export async function renewGateway(opts: {
       return true;
     }
     const { changed } = result;
-    const interval = reregisterMs(credentials.provider, credentials.serverId);
+    const interval = reregisterMs(credentials.serverId);
     await upsertEndpoint({
       ...row,
       externalId: url,
@@ -225,7 +212,7 @@ async function credentialsFor(
     kind: "mailbox",
     id: mailboxId,
   });
-  if (!access.ok || !isGatewayProvider(access.value.provider)) return null;
+  if (!access.ok || access.value.provider !== "gateway") return null;
   return gatewayCredentials(access.value.auth);
 }
 
@@ -260,33 +247,23 @@ async function readBody(request: Request): Promise<string | null> {
   return Buffer.byteLength(text) > MAX_PUSH_BODY_BYTES ? null : text;
 }
 
-async function gatewayMailbox(
-  mailboxId: string,
-): Promise<{ email: string; provider: GatewayProvider } | null> {
+async function gatewayMailbox(mailboxId: string): Promise<string | null> {
   const [row] = await db
     .select({ email: connection.email, provider: connection.provider })
     .from(mailbox)
     .innerJoin(connection, eq(connection.id, mailbox.connectionId))
     .where(eq(mailbox.id, mailboxId))
     .limit(1);
-  if (!row || !isGatewayProvider(row.provider)) return null;
-  return { email: row.email.toLowerCase(), provider: row.provider };
+  if (!row || row.provider !== "gateway") return null;
+  return row.email.toLowerCase();
 }
 
-async function sameAddressMailboxes(found: {
-  email: string;
-  provider: GatewayProvider;
-}): Promise<string[]> {
+async function sameAddressMailboxes(email: string): Promise<string[]> {
   const rows = await db
     .select({ id: mailbox.id })
     .from(mailbox)
     .innerJoin(connection, eq(connection.id, mailbox.connectionId))
-    .where(
-      and(
-        eq(connection.provider, found.provider),
-        eq(sql`lower(${connection.email})`, found.email),
-      ),
-    );
+    .where(and(eq(connection.provider, "gateway"), eq(sql`lower(${connection.email})`, email)));
   return rows.map((row) => row.id);
 }
 
@@ -329,7 +306,7 @@ export async function handleGatewayPush(request: Request, mailboxId: string): Pr
       });
     }
     const push = envelope.data;
-    if (push.address.trim().toLowerCase() !== found.email) {
+    if (push.address.trim().toLowerCase() !== found) {
       return reject(403, "The address does not match this mailbox");
     }
     const rows = await gatewayEndpoints(await sameAddressMailboxes(found));

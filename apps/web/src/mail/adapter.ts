@@ -64,17 +64,12 @@ function credentialEmail(auth: ConnectionAuth): string {
   return auth.kind === "credentials" ? auth.email : "";
 }
 
-const gateway = (auth: ConnectionAuth) =>
-  gatewayMail(gatewayTarget(gatewayCredentials(auth)), credentialEmail(auth));
-
 const MAIL_ADAPTERS: Record<MailProvider, (auth: ConnectionAuth) => MailAdapter> = {
   google: (auth) => gmailMail(oauthToken(auth)),
   microsoft: (auth) => microsoftMail(oauthToken(auth)),
   zoho: (auth) => zohoMail({ accessToken: oauthToken(auth), email: auth.email }),
   imap: (auth) => imapMail(imapCredentials(auth), credentialEmail(auth)),
-  cloudflare: gateway,
-  resend: gateway,
-  ses: gateway,
+  gateway: (auth) => gatewayMail(gatewayTarget(gatewayCredentials(auth)), credentialEmail(auth)),
 };
 
 export function getMailAdapter(

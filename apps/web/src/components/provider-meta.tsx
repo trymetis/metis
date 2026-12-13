@@ -5,6 +5,7 @@ import {
   CarddavServer,
   FtpServer,
   ImapServer,
+  MailGateway,
   ObjectStorage,
   OutlookCalendar,
   ResendMail,
@@ -25,6 +26,7 @@ import {
   type ConnectionProvider,
   type ConnectionResource,
   type ConnectServer,
+  type GatewayLogo,
   type ProvidersFor,
   providerSupportsResource,
 } from "@/connections/types";
@@ -44,9 +46,7 @@ export const ACCOUNT_PROVIDER_META: Record<ConnectionProvider, ProviderMeta> = {
   imap: { label: "IMAP", Mark: ImapServer },
   caldav: { label: "CalDAV", Mark: CaldavServer },
   carddav: { label: "CardDAV", Mark: CarddavServer },
-  cloudflare: { label: "Cloudflare", Mark: Cloudflare },
-  resend: { label: "Resend", Mark: ResendMail },
-  ses: { label: "Amazon SES", Mark: AmazonSes },
+  gateway: { label: "Mail gateway", Mark: MailGateway },
   s3: { label: "S3", Mark: ObjectStorage },
   webdav: { label: "WebDAV", Mark: WebdavServer },
   ftp: { label: "FTP", Mark: FtpServer },
@@ -61,9 +61,7 @@ export const RESOURCE_PROVIDER_META: {
     microsoft: { label: "Outlook", Mark: MicrosoftOutlook },
     zoho: { label: "Zoho Mail", Mark: ZohoMail },
     imap: { label: "IMAP", Mark: ImapServer },
-    cloudflare: { label: "Cloudflare Email", Mark: Cloudflare },
-    resend: { label: "Resend", Mark: ResendMail },
-    ses: { label: "Amazon SES", Mark: AmazonSes },
+    gateway: { label: "Mail gateway", Mark: MailGateway },
   },
   calendar: {
     google: { label: CALENDAR_PROVIDER_LABELS.google, Mark: GoogleCalendar },
@@ -100,6 +98,22 @@ export function providerLabelFor(
 ): string {
   const metas: Partial<Record<ConnectionProvider, ProviderMeta>> = RESOURCE_PROVIDER_META[resource];
   return metas[provider]?.label ?? provider;
+}
+
+const GATEWAY_LOGO_MARKS: Record<GatewayLogo, BrandMark> = {
+  cloudflare: Cloudflare,
+  resend: ResendMail,
+  ses: AmazonSes,
+};
+
+export function serverMeta(
+  meta: ProviderMeta,
+  provider: ConnectionProvider,
+  server: string | null,
+  servers: readonly ConnectServer[],
+): ProviderMeta {
+  const logo = servers.find((entry) => entry.provider === provider && entry.name === server)?.logo;
+  return logo ? { ...meta, Mark: GATEWAY_LOGO_MARKS[logo] } : meta;
 }
 
 export function providerLine(label: string, server: string | null): string {

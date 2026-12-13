@@ -67,9 +67,9 @@ func setupForm(ctx context.Context, flags *setupFlags, mastraURL, mastraToken, r
 		huh.NewOption("Updater: upgrade from Dashboard → Updates", "updater").Selected(slices.Contains(selected, "updater")),
 		huh.NewOption("Workers with Redis: run workflows outside the app", "worker").Selected(slices.Contains(selected, "worker")),
 		huh.NewOption("Object storage: a drive on this server", "objstore").Selected(slices.Contains(selected, "objstore")),
-		huh.NewOption("Cloudflare Email gateway", "gateway-cloudflare"),
-		huh.NewOption("Resend gateway (needs a domain)", "gateway-resend"),
-		huh.NewOption("Amazon SES gateway", "gateway-ses"),
+		huh.NewOption("Cloudflare Email gateway", "gateway "+state.BackendCloudflare),
+		huh.NewOption("Resend gateway (needs a domain)", "gateway "+state.BackendResend),
+		huh.NewOption("Amazon SES gateway", "gateway "+state.BackendSES),
 	}
 	googleChoice := "later"
 	err := ui.Run(ctx,
@@ -108,7 +108,7 @@ func setupForm(ctx context.Context, flags *setupFlags, mastraURL, mastraToken, r
 	flags.with = nil
 	flags.gateways = nil
 	for _, name := range selected {
-		if components.IsGateway(name) {
+		if isGatewayChoice(name) {
 			flags.gateways = append(flags.gateways, name)
 		} else {
 			flags.with = append(flags.with, name)
@@ -234,8 +234,8 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 		missing = append(missing, "--domain mail.example.com")
 	}
 	for _, name := range flags.with {
-		if components.IsGateway(name) {
-			missing = append(missing, fmt.Sprintf("a running install for %s: add it after setup with metis add %s", name, name))
+		if isGatewayChoice(name) {
+			missing = append(missing, fmt.Sprintf("a running install for %s: add it after setup with sudo metis add gateway cloudflare, resend or ses --domain example.com", name))
 		} else if !slices.Contains(setupOptions, name) {
 			missing = append(missing, fmt.Sprintf("--with takes %s, not %s", strings.Join(setupOptions, ","), name))
 		}
@@ -377,8 +377,8 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 	for _, name := range flags.gateways {
 		ui.Info("")
 		ui.Heading("Setting up %s", name)
-		if err := setupGateway(ctx, name); err != nil {
-			ui.Warn("%s was not set up: %v. Run sudo metis add %s later.", name, err, name)
+		if opts, err := setupGateway(ctx, name); err != nil {
+			ui.Warn("%s was not set up: %v. Run %s later.", name, err, gatewayAddCommand(opts))
 		}
 	}
 	if flags.googleNow {
@@ -391,14 +391,32 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 	return nil
 }
 
-func setupGateway(ctx context.Context, name string) error {
-	component, err := components.Get(name)
-	if err != nil {
-		return err
+func isGatewayChoice(name string) bool {
+	return name == components.GatewayComponent || strings.HasPrefix(name, components.GatewayComponent+" ")
+}
+
+func gatewayAddCommand(opts components.Options) string {
+	or := func(value, fallback string) string {
+		if value == "" {
+			return fallback
+		}
+		return value
 	}
-	opts := components.Options{}
+	command := fmt.Sprintf("sudo metis add gateway %s --domain %s", opts.Backend, or(opts.Domain, "example.com"))
+	if opts.Backend == state.BackendSES {
+		command += fmt.Sprintf(" --region %s --database-url %s --database-token YOUR_TOKEN", or(opts.Region, "eu-west-1"), or(opts.DatabaseURL, "libsql://your-database.turso.io"))
+	}
+	return command
+}
+
+func setupGateway(ctx context.Context, name string) (components.Options, error) {
+	opts := components.Options{Backend: strings.TrimPrefix(name, components.GatewayComponent+" ")}
+	component, err := components.Get(components.GatewayComponent)
+	if err != nil {
+		return opts, err
+	}
 	fields := []huh.Field{huh.NewInput().Title("Mail domain").Description("The domain the addresses are on, such as example.com").Value(&opts.Domain).Validate(validHost)}
-	if name == "gateway-ses" {
+	if opts.Backend == state.BackendSES {
 		fields = append(fields,
 			huh.NewInput().Title("SES region").Description("An SES receiving region, such as eu-west-1").Value(&opts.Region),
 			huh.NewInput().Title("Database URL").Description("A libSQL database Lambda can reach, such as Turso").Value(&opts.DatabaseURL),
@@ -406,9 +424,9 @@ func setupGateway(ctx context.Context, name string) error {
 		)
 	}
 	if err := ui.Run(ctx, huh.NewGroup(fields...)); err != nil {
-		return err
+		return opts, err
 	}
-	return change(ctx, false,
+	return opts, change(ctx, false,
 		func(in *components.Install) string { return component.Warning(in, true) },
 		func(in *components.Install) error { return components.AddWithRequirements(ctx, in, component, opts) })
 }

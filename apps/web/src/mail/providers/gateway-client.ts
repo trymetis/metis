@@ -13,7 +13,7 @@ import {
 } from "@metis/gateway-contract/wire";
 import { z } from "zod";
 
-import type { GatewayConnectionCredentials, GatewayProvider } from "@/connections/types";
+import type { GatewayConnectionCredentials } from "@/connections/types";
 import { bind } from "@/lib/bind";
 import { mergeHeaders } from "@/lib/headers";
 import { freeText, pickText, topLevelValues, withoutTopLevel } from "@/search/pushdown";
@@ -66,28 +66,22 @@ export function gatewayMail(target: GatewayTarget, from: string): MailAdapter {
 const DEFAULT_PAGE_SIZE = 50;
 
 export interface GatewayTarget {
-  provider: GatewayProvider;
   endpoint: string;
   token: string;
   label: string;
 }
 
-export const GATEWAY_LABELS: Record<GatewayProvider, string> = {
-  cloudflare: "Cloudflare Email Worker",
-  resend: "Resend gateway",
-  ses: "Amazon SES gateway",
-};
-
-export function gatewayTarget(credentials: GatewayConnectionCredentials): GatewayTarget {
+export function gatewayTarget(
+  credentials: Omit<GatewayConnectionCredentials, "provider">,
+): GatewayTarget {
   return {
-    provider: credentials.provider,
     endpoint: credentials.endpoint,
     token: credentials.token,
-    label: GATEWAY_LABELS[credentials.provider],
+    label: `The mail gateway ${credentials.server}`,
   };
 }
 
-function toEmail(target: GatewayTarget, wire: WireEmail): Email {
+function toEmail(wire: WireEmail): Email {
   return {
     id: wire.id,
     threadId: wire.threadId ?? wire.id,
@@ -103,7 +97,7 @@ function toEmail(target: GatewayTarget, wire: WireEmail): Email {
     date: wire.date,
     isRead: wire.isRead ?? false,
     isStarred: wire.isStarred ?? false,
-    provider: target.provider,
+    provider: "gateway",
     folder: wire.folder,
     messageIdHeader: wire.messageIdHeader,
     references: wire.references,
@@ -164,7 +158,6 @@ async function gatewayJson<S extends z.ZodType>(
 }
 
 export async function gatewayHealth(target: GatewayTarget): Promise<{
-  backend: string | null;
   domain: string | null;
   address: string | null;
   push: boolean;
@@ -174,7 +167,6 @@ export async function gatewayHealth(target: GatewayTarget): Promise<{
     throw new Error("That server did not identify itself as a Metis mailbox");
   }
   return {
-    backend: body.backend ?? null,
     domain: body.domain ?? null,
     address: body.address ?? null,
     push: body.push === true,
@@ -257,7 +249,7 @@ async function listMessages(
   if (since) params.set("since", since.toISOString());
   const body = await gatewayJson(listResponseSchema, target, `/messages?${params}`);
   return {
-    emails: body.emails.map((wire) => toEmail(target, wire)),
+    emails: body.emails.map((wire) => toEmail(wire)),
     nextPageToken: body.nextCursor,
     total: body.total,
   };
@@ -265,7 +257,7 @@ async function listMessages(
 
 async function getMessage(target: GatewayTarget, id: string): Promise<Partial<Email>> {
   const body = await gatewayJson(wireEmailSchema, target, `/messages/${encodeURIComponent(id)}`);
-  return toEmail(target, body);
+  return toEmail(body);
 }
 
 async function sendMessage(
@@ -315,7 +307,7 @@ async function search(target: GatewayTarget, query: string): Promise<MessagesRes
     target,
     `/search?q=${encodeURIComponent(query)}`,
   );
-  return { emails: body.emails.map((wire) => toEmail(target, wire)) };
+  return { emails: body.emails.map((wire) => toEmail(wire)) };
 }
 
 async function searchAst(
@@ -349,7 +341,7 @@ async function getThread(target: GatewayTarget, threadId: string): Promise<Email
     target,
     `/threads/${encodeURIComponent(threadId)}`,
   );
-  return body.emails.map((wire) => toEmail(target, wire));
+  return body.emails.map((wire) => toEmail(wire));
 }
 
 async function listAllInFolder(target: GatewayTarget, folder: MailFolder): Promise<string[]> {

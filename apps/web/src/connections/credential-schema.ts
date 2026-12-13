@@ -32,22 +32,8 @@ const carddavCredentialsSchema = caldavCredentialsSchema.extend({
 
 const gatewayTokenSchema = z.string().trim().min(16, "The mailbox token is at least 16 characters");
 
-const cloudflareCredentialsSchema = z.object({
-  provider: z.literal("cloudflare"),
-  serverId: serverIdRefSchema,
-  server: serverRefSchema,
-  token: gatewayTokenSchema,
-});
-
-const resendCredentialsSchema = z.object({
-  provider: z.literal("resend"),
-  serverId: serverIdRefSchema,
-  server: serverRefSchema,
-  token: gatewayTokenSchema,
-});
-
-const sesCredentialsSchema = z.object({
-  provider: z.literal("ses"),
+const gatewayCredentialsSchema = z.object({
+  provider: z.literal("gateway"),
   serverId: serverIdRefSchema,
   server: serverRefSchema,
   token: gatewayTokenSchema,
@@ -125,9 +111,7 @@ export const connectionCredentialsSchema = z.discriminatedUnion("provider", [
   imapCredentialsSchema,
   caldavCredentialsSchema,
   carddavCredentialsSchema,
-  cloudflareCredentialsSchema,
-  resendCredentialsSchema,
-  sesCredentialsSchema,
+  gatewayCredentialsSchema,
   s3CredentialsSchema,
   webdavCredentialsSchema,
   ftpCredentialsSchema,

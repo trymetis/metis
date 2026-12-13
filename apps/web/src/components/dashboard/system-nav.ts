@@ -143,12 +143,10 @@ const PROVIDER_COPY: Record<ConnectionProvider, { label: string; description: st
   },
   caldav: { label: "CalDAV", description: "Calendar accounts." },
   carddav: { label: "CardDAV", description: "Address books." },
-  cloudflare: {
-    label: "Cloudflare Email",
-    description: "Gateway Workers, one per domain.",
+  gateway: {
+    label: "Mail gateways",
+    description: "Cloudflare Email, Resend and Amazon SES gateways, one per domain.",
   },
-  resend: { label: "Resend", description: "Resend gateways, one per domain." },
-  ses: { label: "Amazon SES", description: "Amazon SES gateways on Lambda, one per domain." },
   s3: {
     label: "S3",
     description: "Buckets on operator-held keys. Users pick only a bucket and prefix.",

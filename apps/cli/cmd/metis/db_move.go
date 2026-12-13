@@ -110,7 +110,7 @@ func runDBMove(ctx context.Context, flags dbMoveFlags) (err error) {
 	}
 	ui.Done("Metis runs on the new databases")
 	if st.Components.Sqld != nil {
-		if resend := st.Components.GatewayResend; resend != nil && resend.Database == "stack" {
+		if _, resend := st.Components.ResendGateway(); resend != nil && resend.Database == "stack" {
 			ui.Info("sqld keeps the old copy and still serves the Resend gateway.")
 		} else {
 			ui.Info("sqld keeps the old copy. Once you are sure, remove it with sudo metis remove sqld --purge.")

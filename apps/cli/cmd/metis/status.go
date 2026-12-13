@@ -146,6 +146,9 @@ func collectStatus(ctx context.Context) (statusReport, error) {
 		if component.Name() == "updater" && st.Components.Updater.Mode == state.UpdaterSystemd {
 			ok = components.UnitState(ctx) == "active"
 		}
+		if _, resend := st.Components.ResendGateway(); component.Name() == components.GatewayComponent && resend == nil {
+			ok = true
+		}
 		report.Components = append(report.Components, componentStatus{Name: component.Name(), Detail: detail, Healthy: ok})
 	}
 	return report, nil

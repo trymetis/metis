@@ -68,7 +68,10 @@
         "waitFor": "Install Metis?"
       },
       {
-        "press": "y"
+        "press": "ArrowLeft"
+      },
+      {
+        "press": "Enter"
       },
       {
         "waitFor": "Setup code:",

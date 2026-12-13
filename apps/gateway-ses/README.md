@@ -112,7 +112,7 @@ identity to the receipt rule, applies the schema to the database and registers
 the gateway in Metis:
 
 ```sh
-sudo metis add gateway-ses --domain example.com --region eu-west-1 \
+sudo metis add gateway ses --domain example.com --region eu-west-1 \
   --database-url libsql://... --database-token ...
 ```
 
@@ -120,7 +120,7 @@ It puts its rule into the active rule set and creates a set only when none is
 active. It deploys the gateway's newest release; `--version 0.2.0` picks
 another. From any other machine, add `--remote`: it prints the admin token and
 the server entry instead.
-`metis remove gateway-ses --domain example.com` deletes only this gateway's
+`metis remove gateway ses --domain example.com` deletes only this gateway's
 rule and resources; `--purge` also deletes the bucket and its objects. Mint
 mailbox tokens with `metis gateway token create alice@example.com`.
 
@@ -344,11 +344,11 @@ To remove the gateway later, delete only its rule:
 
 The function URL (`aws lambda get-function-url-config --function-name
 "$FUNCTION" --query FunctionUrl`) is the gateway endpoint. Add it under
-Dashboard → System → Amazon SES, or set the starting list before the first
+Dashboard → System → Mail gateways, or set the starting list before the first
 start:
 
 ```sh
-METIS_SES_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.us-east-1.on.aws"}]
+METIS_GATEWAY_SERVERS=[{"name":"Example Mail","domain":"example.com","endpoint":"https://abcdefghijklmnopqrstuvwxyz012345.lambda-url.us-east-1.on.aws","logo":"ses"}]
 ```
 
 ## Minting a mailbox token

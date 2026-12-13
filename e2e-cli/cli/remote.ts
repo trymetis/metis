@@ -11,6 +11,7 @@ const CLOUDFLARE_DOMAIN = "cf.demo.trymetis.email";
 const CLOUDFLARE_WORKER = "metis-mail-cf-demo-trymetis-email";
 const SES_DOMAIN = "aws.demo.trymetis.email";
 const SES_NAME = "metis-ses-aws-demo-trymetis-email";
+const SES_SERVER = "metis-gateway-aws-demo-trymetis-email";
 const RESEND_DOMAIN = "remote.demo.trymetis.email";
 const RESEND_ENDPOINT = "https://resend-gateway.remote.example";
 const GATEWAY = "http://gateway-resend:8787";
@@ -85,15 +86,15 @@ export default function remoteTests() {
     );
   });
 
-  test("add and remove gateway-cloudflare --remote work on the Cloudflare account and print the server entry", async () => {
+  test("add and remove gateway cloudflare --remote work on the Cloudflare account and print the server entry", async () => {
     await clearCalls("cloudflare");
     const cloudflare = { CLOUDFLARE_API_TOKEN: "e2e-cloudflare-token" };
     const added = await ok(
-      ["add", "gateway-cloudflare", "--remote", "--domain", CLOUDFLARE_DOMAIN, "--yes"],
+      ["add", "gateway", "cloudflare", "--remote", "--domain", CLOUDFLARE_DOMAIN, "--yes"],
       cloudflare,
     );
     expect(added).toContain(ADMIN_TOKEN_LINE);
-    expect(added).toContain('METIS_CLOUDFLARE_SERVERS=[{"');
+    expect(added).toContain('METIS_GATEWAY_SERVERS=[{"');
     expect(added).toContain(`https://${CLOUDFLARE_WORKER}.metis-e2e.workers.dev`);
     expect(actions(await calls("cloudflare"))).toEqual(
       expect.arrayContaining([
@@ -107,7 +108,8 @@ export default function remoteTests() {
     const removed = await ok(
       [
         "remove",
-        "gateway-cloudflare",
+        "gateway",
+        "cloudflare",
         "--remote",
         "--domain",
         CLOUDFLARE_DOMAIN,
@@ -117,7 +119,7 @@ export default function remoteTests() {
       cloudflare,
     );
     expect(removed).toContain(
-      "Remove the server metis-cloudflare-cf-demo-trymetis-email from Dashboard → System",
+      "Remove the server metis-gateway-cf-demo-trymetis-email from Dashboard → System",
     );
     expect(actions(await calls("cloudflare"))).toEqual(
       expect.arrayContaining([
@@ -128,12 +130,13 @@ export default function remoteTests() {
     );
   });
 
-  test("add and remove gateway-ses --remote work on the AWS account and print the server entry", async () => {
+  test("add and remove gateway ses --remote work on the AWS account and print the server entry", async () => {
     await clearCalls("ses");
     const added = await ok(
       [
         "add",
-        "gateway-ses",
+        "gateway",
+        "ses",
         "--remote",
         "--domain",
         SES_DOMAIN,
@@ -148,8 +151,8 @@ export default function remoteTests() {
       AWS,
     );
     expect(added).toContain(ADMIN_TOKEN_LINE);
-    expect(added).toContain('METIS_SES_SERVERS=[{"');
-    expect(added).toContain(`"id":"${SES_NAME}"`);
+    expect(added).toContain('METIS_GATEWAY_SERVERS=[{"');
+    expect(added).toContain(`"id":"${SES_SERVER}"`);
     expect(actions(await calls("ses"))).toEqual(
       expect.arrayContaining([
         `s3 CreateBucket ${SES_NAME}`,
@@ -162,7 +165,8 @@ export default function remoteTests() {
     const removed = await ok(
       [
         "remove",
-        "gateway-ses",
+        "gateway",
+        "ses",
         "--remote",
         "--domain",
         SES_DOMAIN,
@@ -173,7 +177,7 @@ export default function remoteTests() {
       ],
       AWS,
     );
-    expect(removed).toContain(`Remove the server ${SES_NAME} from Dashboard → System`);
+    expect(removed).toContain(`Remove the server ${SES_SERVER} from Dashboard → System`);
     expect(actions(await calls("ses"))).toEqual(
       expect.arrayContaining([
         `ses DeleteReceiptRule ${SES_NAME}`,
@@ -183,17 +187,26 @@ export default function remoteTests() {
     );
   });
 
-  test("add and remove gateway-resend --endpoint do the Resend side for a gateway that runs elsewhere", async () => {
+  test("add and remove gateway resend --endpoint do the Resend side for a gateway that runs elsewhere", async () => {
     await clearCalls("resend");
     const resend = { RESEND_API_KEY: env.resend.apiKey };
     const added = await ok(
-      ["add", "gateway-resend", "--domain", RESEND_DOMAIN, "--endpoint", RESEND_ENDPOINT, "--yes"],
+      [
+        "add",
+        "gateway",
+        "resend",
+        "--domain",
+        RESEND_DOMAIN,
+        "--endpoint",
+        RESEND_ENDPOINT,
+        "--yes",
+      ],
       resend,
     );
     expect(added).toContain(`Set these on the gateway at ${RESEND_ENDPOINT}:`);
     expect(added).toContain(`MAIL_DOMAIN=${RESEND_DOMAIN}`);
     expect(added).toMatch(/RESEND_WEBHOOK_SECRET=\S+/);
-    expect(added).toContain('METIS_RESEND_SERVERS=[{"');
+    expect(added).toContain('METIS_GATEWAY_SERVERS=[{"');
     expect(added).toContain(`"endpoint":"${RESEND_ENDPOINT}"`);
     expect(actions(await calls("resend"))).toEqual(
       expect.arrayContaining([
@@ -206,7 +219,8 @@ export default function remoteTests() {
     const removed = await ok(
       [
         "remove",
-        "gateway-resend",
+        "gateway",
+        "resend",
         "--domain",
         RESEND_DOMAIN,
         "--endpoint",

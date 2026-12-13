@@ -69,8 +69,9 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
     - **Components**: tick what you want now. **Updater: upgrade from
       Dashboard → Updates** is ticked already. The others are **Workers
       with Redis: run workflows outside the app**, **Object storage: a
-      drive on this server**, and the three mail gateways. The Resend
-      gateway needs a domain.
+      drive on this server**, and the three mail gateways: **Cloudflare
+      Email gateway**, **Resend gateway (needs a domain)** and **Amazon SES
+      gateway**. Setup sets up the gateways once Metis runs.
     - **Export key**: "A public key (.pub) this server's exports are
       encrypted to. Make the pair on your own computer with metis keygen
       and copy only the .pub here, or add one later with sudo metis export
@@ -149,12 +150,12 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
 
   <Step title="Finish the gateways and Google">
     If you ticked a mail gateway, setup now sets it up ("Setting up
-    gateway-resend"). It asks for the **Mail domain**, such as
+    gateway resend"). It asks for the **Mail domain**, such as
     `example.com`. The Amazon SES gateway also asks for the **SES region**
     and a **Database URL** and **Database token**. The Amazon SES gateway
     does not ask for AWS credentials. Pass them on the install line, for
     example `sudo AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=your-secret-access-key sh bootstrap.sh`,
-    or add the gateway later with `sudo metis add gateway-ses`, its flags
+    or add the gateway later with `sudo metis add gateway ses`, its flags
     and the AWS key on the same line, as
     [Set up the Amazon SES gateway](/self-hosting/mail-gateways/amazon-ses)
     shows.
@@ -162,10 +163,32 @@ Everything is installed in `/opt/metis-suite`. Your settings go in `/opt/metis-s
     If you chose **Now, once Metis runs** for Google sign-in, setup then
     guides you through it ("Connecting Google").
 
-    If one of these fails, Metis Suite still runs. Setup prints why and
-    what to run later, for example "gateway-resend was not set up: … Run
-    sudo metis add gateway-resend later." or "Google was not connected: …
-    Run sudo metis connect google later."
+    If one of these fails, Metis Suite still runs. Setup prints a warning
+    with the reason and the full command to run later, for example "!
+    gateway resend was not set up: … Run sudo metis add gateway resend
+    --domain example.com later." or "! Google was not connected: … Run
+    sudo metis connect google later."
+
+    The gateway command carries the **Mail domain** you typed, or
+    `example.com` if you left it blank. For the Amazon SES gateway, it also
+    carries the **SES region** (or `eu-west-1`) and the **Database URL**
+    (or `libsql://your-database.turso.io`), for example "! gateway ses was
+    not set up: … Run sudo metis add gateway ses --domain example.com
+    --region eu-west-1 --database-url libsql://your-database.turso.io
+    --database-token YOUR_TOKEN later."
+
+    Before you run the command, check its values and add what it leaves
+    out:
+
+    - **Database token:** `YOUR_TOKEN` is a placeholder. Replace it with
+      your database token.
+    - **Cloudflare API token or Resend API key:** the command asks for it
+      when you run it in a terminal.
+    - **AWS key:** put it on the line after `sudo`, as
+      [Set up the Amazon SES gateway](/self-hosting/mail-gateways/amazon-ses)
+      shows.
+
+    See [Mail gateways](/self-hosting/mail-gateways).
 
   </Step>
 
@@ -218,7 +241,7 @@ If a value is missing or wrong, setup stops at once and lists what it needs, for
 | `--passphrase`     | With `--from-export`: ask for the passphrase the export was encrypted to, instead of `--identity`. It needs a terminal.                                                                                   |                    |
 | `--yes`            | Skip the questions and use the flags.                                                                                                                                                                     |                    |
 
-`--with` takes only `updater`, `worker` and `objstore`. A mail gateway there is refused. For example, the terminal shows "Setup needs a running install for gateway-resend: add it after setup with metis add gateway-resend."
+`--with` takes only `updater`, `worker` and `objstore`. A mail gateway there is refused, and setup stops before it installs anything. `--with gateway` stops with "Setup needs a running install for gateway: add it after setup with sudo metis add gateway cloudflare, resend or ses --domain example.com." With `--with "gateway ses"`, the message reads "for gateway ses:" instead. Add the gateway once Metis runs, as its page under [Mail gateways](/self-hosting/mail-gateways) shows.
 
 ## Use Turso or your own database server
 

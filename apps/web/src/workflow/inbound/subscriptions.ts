@@ -5,7 +5,7 @@ import { auth } from "@googleapis/gmail";
 import { Client } from "@microsoft/microsoft-graph-client";
 
 import { getInstanceConfig } from "@/config/runtime";
-import { gatewayCredentials, isGatewayProvider, oauthToken } from "@/connections/types";
+import { gatewayCredentials, oauthToken } from "@/connections/types";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import { errorStatus } from "@/lib/token-map";
 
@@ -143,7 +143,7 @@ async function subscribe(
   });
   if (!access.ok) return false;
   const { provider, email } = access.value;
-  if (resource.kind === "mailbox" && isGatewayProvider(provider)) {
+  if (resource.kind === "mailbox" && provider === "gateway") {
     return renewGateway({
       due,
       endpoint: gatewayRow,

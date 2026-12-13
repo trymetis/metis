@@ -14,7 +14,6 @@ const SENDER = "Raj Mehta <raj@demo.trymetis.email>";
 
 interface Gateway {
   label: string;
-  provider: "cloudflare" | "resend" | "ses";
   server: string;
   url: string;
   domain: string;
@@ -54,7 +53,6 @@ async function deliverThroughControl(control: string, to: string | string[], sub
 const GATEWAYS: Gateway[] = [
   {
     label: "Cloudflare Email",
-    provider: "cloudflare",
     server: "Fernhill Inbound",
     url: env.gateway.url,
     domain: env.gateway.domain,
@@ -63,7 +61,6 @@ const GATEWAYS: Gateway[] = [
   },
   {
     label: "Resend",
-    provider: "resend",
     server: "Fernhill Updates",
     url: env.resend.gatewayUrl,
     domain: env.resend.domain,
@@ -72,7 +69,6 @@ const GATEWAYS: Gateway[] = [
   },
   {
     label: "Amazon SES",
-    provider: "ses",
     server: "Fernhill Team",
     url: env.ses.gatewayUrl,
     domain: env.ses.domain,
@@ -233,7 +229,7 @@ describe("workflow mail triggers on gateway mailboxes start from a push", () => 
       try {
         const connected = await rpc<{ slug: string | null }>("connections.createCredential", {
           email: address,
-          credentials: { provider: gateway.provider, server: gateway.server, token },
+          credentials: { provider: "gateway", server: gateway.server, token },
           attachToWorkspaceSlug: account.workspaceSlug,
         });
         const { directory } = await rpc<{
@@ -320,7 +316,7 @@ describe("a public URL that is not https", () => {
 
       const connected = await rpc<{ slug: string | null }>("connections.createCredential", {
         email: address,
-        credentials: { provider: gateway.provider, server: gateway.server, token },
+        credentials: { provider: "gateway", server: gateway.server, token },
         attachToWorkspaceSlug: account.workspaceSlug,
       });
       const { directory } = await rpc<{

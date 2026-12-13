@@ -33,6 +33,7 @@ type Options struct {
 	DatabaseURL   string
 	DatabaseToken string
 	Version       string
+	Backend       string
 }
 
 type Component interface {
@@ -46,6 +47,21 @@ type Component interface {
 }
 
 var registry = []Component{sqldComponent{}, caddyComponent{}, updaterComponent{}, redisComponent{}, workerComponent{}, objstoreComponent{}}
+
+type Checker interface {
+	CheckRemove(st *state.State, opts Options) error
+}
+
+type described interface {
+	Describe(opts Options) string
+}
+
+func Describe(component Component, opts Options) string {
+	if d, ok := component.(described); ok {
+		return d.Describe(opts)
+	}
+	return component.Name()
+}
 
 func Register(component Component) {
 	registry = append(registry, component)
@@ -214,8 +230,8 @@ func (sqldComponent) Remove(_ context.Context, in *Install, opts Options) error 
 			users = append(users, key)
 		}
 	}
-	if resend := in.State.Components.GatewayResend; resend != nil && resend.Database == "stack" {
-		users = append(users, "gateway-resend --database stack")
+	if _, resend := in.State.Components.ResendGateway(); resend != nil && resend.Database == "stack" {
+		users = append(users, "the Resend gateway's --database stack")
 	}
 	if len(users) > 0 {
 		return fmt.Errorf("sqld is in use by %s; move the app's databases with sudo metis db move, or point them at another database first", strings.Join(users, ", "))
@@ -262,8 +278,8 @@ func (caddyComponent) Remove(_ context.Context, in *Install, opts Options) error
 	if objstore := in.State.Components.Objstore; objstore != nil && objstore.Direct {
 		return errors.New("objstore --direct serves files from a public host on the domain; run metis add objstore without --direct first")
 	}
-	if in.State.Components.GatewayResend != nil {
-		return errors.New("the Resend gateway needs a public HTTPS address; run metis remove gateway-resend first")
+	if _, resend := in.State.Components.ResendGateway(); resend != nil {
+		return errors.New("the Resend gateway needs a public HTTPS address; run metis remove gateway resend first")
 	}
 	in.State.Components.Caddy = nil
 	in.Env.Unset("METIS_DOMAIN")

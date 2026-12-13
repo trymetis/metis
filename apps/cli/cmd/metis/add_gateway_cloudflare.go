@@ -9,6 +9,7 @@ import (
 	"github.com/trymetis/metis/apps/cli/internal/components"
 	"github.com/trymetis/metis/apps/cli/internal/gateways"
 	"github.com/trymetis/metis/apps/cli/internal/secrets"
+	"github.com/trymetis/metis/apps/cli/internal/state"
 )
 
 type addGatewayCloudflareFlags struct {
@@ -22,15 +23,15 @@ type addGatewayCloudflareFlags struct {
 func newAddGatewayCloudflareCommand() *cobra.Command {
 	flags := addGatewayCloudflareFlags{}
 	cmd := &cobra.Command{
-		Use:   "gateway-cloudflare",
+		Use:   "cloudflare",
 		Short: "Set up the Cloudflare Email gateway for a domain",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			opts := components.Options{Domain: flags.domain, Addresses: flags.addresses, Version: flags.version}
+			opts := components.Options{Backend: state.BackendCloudflare, Domain: flags.domain, Addresses: flags.addresses, Version: flags.version}
 			if flags.remote {
 				return addGatewayCloudflareRemote(cmd.Context(), opts)
 			}
-			return addComponent(cmd.Context(), "gateway-cloudflare", flags.yes, opts)
+			return addComponent(cmd.Context(), components.GatewayComponent, flags.yes, opts)
 		},
 	}
 	cmd.Flags().StringVar(&flags.domain, "domain", "", "the mail domain")
@@ -61,6 +62,6 @@ func addGatewayCloudflareRemote(ctx context.Context, opts components.Options) er
 	if err != nil {
 		return err
 	}
-	printRemoteGateway("gateway-cloudflare", opts.Domain, deployed.Endpoint, apiToken)
+	printRemoteGateway(state.BackendCloudflare, opts.Domain, deployed.Endpoint, apiToken)
 	return nil
 }
