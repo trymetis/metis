@@ -2,17 +2,22 @@ import { toast } from "sonner";
 import { create } from "zustand";
 
 import { bodyAsHtml, bodyFrom } from "@/hooks/use-email-detail";
-import { orpc } from "@/lib/orpc";
+import { orpc, rpc } from "@/lib/orpc";
+import { getQueryClient } from "@/lib/query-client";
+import { rateLimitWait, tryAgainIn } from "@/lib/rate-limit-message";
 import { refreshMailListHead } from "@/mail/mail-cache";
 import type { RemoteImages } from "@/mail/render/types";
 import type { MailboxScope } from "@/server/schema";
-import type { DraftPayload, Email } from "@/types/mail";
+import type { Attachment, DraftPayload, Email } from "@/types/mail";
 
 import { useMailStore } from "./mail-store";
 
 export type ComposeKind = "new" | "reply" | "forward" | "draft";
 
 export type DraftStatus = "idle" | "saving" | "saved" | "error";
+
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 
 export interface ComposeAttachment {
   id: string;
@@ -71,6 +76,7 @@ export interface ComposeSession extends ComposeFields {
   replyMailbox?: string;
   draftId: string | null;
   loading: boolean;
+  attaching: string | null;
   loadFailed: boolean;
   status: DraftStatus;
   signature: { from: string; auto: boolean } | null;
@@ -86,6 +92,7 @@ interface ComposeState {
   env: ComposeEnv | null;
   bind: (env: ComposeEnv) => void;
   open: (kind: ComposeKind, initial?: ComposeInitial | null, replyingTo?: string) => void;
+  openForward: (scope: MailboxScope, messageId: string, initial: ComposeInitial) => void;
   openDraft: (scope: MailboxScope, email: Email) => void;
   update: (fields: Partial<ComposeFields>) => void;
   setBody: (bodyHtml: string, typed: boolean, changed: boolean) => void;
@@ -174,10 +181,130 @@ function blankSession(kind: ComposeKind): ComposeSession {
     attachments: [],
     draftId: null,
     loading: false,
+    attaching: null,
     loadFailed: false,
     status: "idle",
     signature: null,
   };
+}
+
+async function downloadAttachment(
+  scope: MailboxScope,
+  id: string,
+  attachment: Attachment,
+): Promise<ComposeAttachment> {
+  const file = await orpc.mail.attachments.download({
+    ...scope,
+    id,
+    attachmentId: attachment.id,
+    filename: attachment.filename,
+    mimeType: attachment.mimeType,
+  });
+  return {
+    id: crypto.randomUUID(),
+    filename: file.filename,
+    mimeType: file.mimeType,
+    size: file.size,
+    contentBase64: file.data,
+  };
+}
+
+function downloadAttachments(
+  scope: MailboxScope,
+  id: string,
+  listed: Attachment[],
+): Promise<ComposeAttachment[]> {
+  return Promise.all(listed.map((attachment) => downloadAttachment(scope, id, attachment)));
+}
+
+function attachmentListQuery(scope: MailboxScope, id: string) {
+  return rpc.mail.attachments.list.queryOptions({ input: { ...scope, id } });
+}
+
+function withinLimits(listed: Attachment[], used: number): Attachment[] {
+  let total = used;
+  return listed.filter((attachment) => {
+    if (attachment.size > MAX_ATTACHMENT_BYTES || total + attachment.size > MAX_TOTAL_BYTES) {
+      return false;
+    }
+    total += attachment.size;
+    return true;
+  });
+}
+
+async function fetchForwardFiles(
+  scope: MailboxScope,
+  id: string,
+  wanted: Attachment[],
+  used: number,
+) {
+  const fitting = withinLimits(wanted, used);
+  const results = await Promise.all(
+    fitting.map((attachment) =>
+      downloadAttachment(scope, id, attachment).then(
+        (file) => ({ attachment, file, error: null }),
+        (error: unknown) => ({ attachment, file: null, error }),
+      ),
+    ),
+  );
+  const attachments: ComposeAttachment[] = [];
+  const failed: Attachment[] = [];
+  let wait: number | null = null;
+  for (const result of results) {
+    if (result.file) {
+      attachments.push(result.file);
+      continue;
+    }
+    failed.push(result.attachment);
+    const retryAfter = rateLimitWait(result.error);
+    if (retryAfter !== null) wait = Math.max(wait ?? 0, retryAfter);
+  }
+  const left = wanted.filter((attachment) => !fitting.includes(attachment));
+  return {
+    attachments,
+    oversized: left.filter((attachment) => attachment.size > MAX_ATTACHMENT_BYTES),
+    overTotal: left.filter((attachment) => attachment.size <= MAX_ATTACHMENT_BYTES),
+    failed,
+    wait,
+  };
+}
+
+const NAMED_FILES = 3;
+
+function fileNames(files: Attachment[]): string {
+  const names = files.map((f) => f.filename);
+  const shown =
+    names.length > NAMED_FILES
+      ? [...names.slice(0, NAMED_FILES - 1), `${names.length - NAMED_FILES + 1} more`]
+      : names;
+  const last = shown.pop() ?? "";
+  return shown.length > 0 ? `${shown.join(", ")} and ${last}` : last;
+}
+
+function failureText(subject: string, wait: number | null): string {
+  return wait === null
+    ? `Couldn't attach ${subject}.`
+    : `Couldn't attach ${subject}: too many mail requests. ${tryAgainIn(wait)}`;
+}
+
+const forwardToasts = new Set<string | number>();
+
+function dismissForwardToasts() {
+  for (const id of forwardToasts) toast.dismiss(id);
+  forwardToasts.clear();
+}
+
+function forwardToast(message: string, retry?: () => void) {
+  const id = toast.error(message, {
+    ...(retry && {
+      duration: Number.POSITIVE_INFINITY,
+      closeButton: true,
+      action: { label: "Retry", onClick: retry },
+    }),
+    onDismiss: () => forwardToasts.delete(id),
+    onAutoClose: () => forwardToasts.delete(id),
+  });
+  forwardToasts.add(id);
 }
 
 async function loadDraft(scope: MailboxScope, id: string): Promise<Partial<ComposeSession>> {
@@ -185,24 +312,7 @@ async function loadDraft(scope: MailboxScope, id: string): Promise<Partial<Compo
     orpc.mail.messages.get({ ...scope, id, folder: "drafts" }),
     orpc.mail.attachments.list({ ...scope, id }),
   ]);
-  const attachments = await Promise.all(
-    listed.attachments.map(async (attachment) => {
-      const file = await orpc.mail.attachments.download({
-        ...scope,
-        id,
-        attachmentId: attachment.id,
-        filename: attachment.filename,
-        mimeType: attachment.mimeType,
-      });
-      return {
-        id: crypto.randomUUID(),
-        filename: file.filename,
-        mimeType: file.mimeType,
-        size: file.size,
-        contentBase64: file.data,
-      };
-    }),
-  );
+  const attachments = await downloadAttachments(scope, id, listed.attachments);
   const bodyHtml = bodyAsHtml(bodyFrom(message));
   const references = message.references;
   return {
@@ -264,11 +374,96 @@ export const useComposeStore = create<ComposeState>((set, get) => {
   }
 
   function replace(session: ComposeSession | null) {
+    dismissForwardToasts();
     const previous = get().session;
     if (previous && dirty) void flush(previous);
     else clearTimer();
     dirty = false;
     set({ session });
+  }
+
+  function attachForwarded(
+    sessionId: number,
+    scope: MailboxScope,
+    messageId: string,
+    wanted: Attachment[] | null,
+  ) {
+    const current = () => get().session?.id === sessionId;
+    const retry = (files: Attachment[] | null) => () => {
+      if (current()) attachForwarded(sessionId, scope, messageId, files);
+    };
+    if (get().session?.loading === false) {
+      patchSession(sessionId, {
+        attaching: `Attaching ${wanted ? fileNames(wanted) : "the original attachments"}…`,
+      });
+    }
+    const listing = wanted
+      ? Promise.resolve(wanted)
+      : getQueryClient()
+          .fetchQuery(attachmentListQuery(scope, messageId))
+          .then((r) => r.attachments);
+    void listing
+      .then(
+        (listed) => {
+          const used = get().session?.attachments.reduce((sum, a) => sum + a.size, 0) ?? 0;
+          return fetchForwardFiles(scope, messageId, listed, used);
+        },
+        (err: unknown) => {
+          if (!current()) return null;
+          patchSession(sessionId, { loading: false, attaching: null });
+          forwardToast(failureText("the original attachments", rateLimitWait(err)), retry(null));
+          return null;
+        },
+      )
+      .then((result) => {
+        const session = get().session;
+        if (!result || session?.id !== sessionId) return;
+        const { attachments, oversized, overTotal, failed, wait } = result;
+        const saved = savedIds.has(sessionId) || session.draftId !== null;
+        patchSession(sessionId, {
+          attachments: [...session.attachments, ...attachments],
+          loading: false,
+          attaching: null,
+        });
+        if (saved && attachments.length > 0) schedule();
+        if (failed.length > 0) forwardToast(failureText(fileNames(failed), wait), retry(failed));
+        if (oversized.length > 0) {
+          forwardToast(`Left out ${fileNames(oversized)}: a file can be at most 25 MB.`);
+        }
+        if (overTotal.length > 0) {
+          forwardToast(
+            `Left out ${fileNames(overTotal)}: attachments are limited to 25 MB in total.`,
+          );
+        }
+      });
+  }
+
+  function sessionFrom(
+    kind: ComposeKind,
+    initial?: ComposeInitial | null,
+    replyingTo?: string,
+  ): ComposeSession {
+    return {
+      ...blankSession(kind),
+      replyingTo: replyingTo ?? null,
+      from: initial?.from ?? null,
+      to: splitRecipients(initial?.to),
+      cc: splitRecipients(initial?.cc),
+      bcc: splitRecipients(initial?.bcc),
+      subject: initial?.subject ?? "",
+      bodyHtml: initial?.bodyHtml ?? "",
+      typed: hasText(initial?.bodyHtml),
+      quotedHtml: initial?.quotedHtml ?? null,
+      quoteImages: initial?.quoteImages ?? "block",
+      inReplyTo: initial?.inReplyTo,
+      references: initial?.references,
+      replyToMessageId: initial?.replyToMessageId,
+      replyMailbox: initial?.replyMailbox,
+      attachments: initial?.attachments ?? [],
+      signature: initial?.keepSignature
+        ? { from: initial.from ?? get().env?.defaultFrom ?? "", auto: false }
+        : null,
+    };
   }
 
   return {
@@ -278,29 +473,20 @@ export const useComposeStore = create<ComposeState>((set, get) => {
     bind: (env) => set({ env }),
 
     open: (kind, initial, replyingTo) => {
-      const session: ComposeSession = {
-        ...blankSession(kind),
-        replyingTo: replyingTo ?? null,
-        from: initial?.from ?? null,
-        to: splitRecipients(initial?.to),
-        cc: splitRecipients(initial?.cc),
-        bcc: splitRecipients(initial?.bcc),
-        subject: initial?.subject ?? "",
-        bodyHtml: initial?.bodyHtml ?? "",
-        typed: hasText(initial?.bodyHtml),
-        quotedHtml: initial?.quotedHtml ?? null,
-        quoteImages: initial?.quoteImages ?? "block",
-        inReplyTo: initial?.inReplyTo,
-        references: initial?.references,
-        replyToMessageId: initial?.replyToMessageId,
-        replyMailbox: initial?.replyMailbox,
-        attachments: initial?.attachments ?? [],
-        signature: initial?.keepSignature
-          ? { from: initial.from ?? get().env?.defaultFrom ?? "", auto: false }
-          : null,
-      };
+      const session = sessionFrom(kind, initial, replyingTo);
       replace(session);
       if (session.typed) schedule();
+    },
+
+    openForward: (scope, messageId, initial) => {
+      const cached = getQueryClient().getQueryData(attachmentListQuery(scope, messageId).queryKey);
+      if (cached?.attachments.length === 0) {
+        get().open("forward", initial);
+        return;
+      }
+      const session = { ...sessionFrom("forward", initial), loading: true };
+      replace(session);
+      attachForwarded(session.id, scope, messageId, null);
     },
 
     openDraft: (scope, email) => {
@@ -365,6 +551,7 @@ export const useComposeStore = create<ComposeState>((set, get) => {
       const { session, env } = get();
       if (!session) return;
       clearTimer();
+      dismissForwardToasts();
       dirty = false;
       set({ session: null });
       if (draft === "keep" || !env) return;
@@ -405,7 +592,14 @@ export const useComposeStore = create<ComposeState>((set, get) => {
 
     restore: (snapshot) => {
       const fresh = blankSession(snapshot.kind);
-      replace({ ...snapshot, id: fresh.id, draftId: null, status: fresh.status, loading: false });
+      replace({
+        ...snapshot,
+        id: fresh.id,
+        draftId: null,
+        status: fresh.status,
+        loading: false,
+        attaching: null,
+      });
       schedule();
     },
   };

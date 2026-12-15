@@ -799,6 +799,38 @@ export default function mailSpecs() {
     await discardDrafts(rpc, account, `Fwd: ${TARGET}`);
   });
 
+  test("forward carries the original's attachments into the composer and the saved draft", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const invite = "Invitation: Rebrand review @ Thu Oct 8, 2026 15:00 UTC";
+    const subject = `Fwd: ${invite}`;
+    await openTarget(page, account, "inbox", invite);
+    try {
+      await messageToolbar(page).getByRole("button", { name: "Forward", exact: true }).click();
+      const box = composer(page);
+      await expect(box.getByText("invite.ics", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(box.getByRole("textbox", { name: "Subject line…" })).toHaveValue(subject);
+      await addRecipient(page);
+      await expect(box.getByText("Draft saved")).toBeVisible({ timeout: 30_000 });
+      await expect
+        .poll(async () => {
+          const draft = await findIn(rpc, account, "drafts", subject);
+          if (!draft) return null;
+          const { attachments } = await rpc<{ attachments: { filename: string }[] }>(
+            "mail.attachments.list",
+            { ...scope(account), id: draft.id },
+          );
+          return attachments.map((a) => a.filename);
+        }, SLOW_POLL)
+        .toEqual(["invite.ics"]);
+      await closeComposer(page);
+    } finally {
+      await discardDrafts(rpc, account, subject);
+    }
+  });
+
   test("select two messages and mark them unread, then read, in bulk", async ({
     page,
     rpc,

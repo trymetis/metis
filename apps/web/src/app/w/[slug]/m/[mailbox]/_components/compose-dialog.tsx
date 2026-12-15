@@ -70,6 +70,8 @@ import {
   type ComposeSession,
   composePayload,
   type DraftStatus,
+  MAX_ATTACHMENT_BYTES,
+  MAX_TOTAL_BYTES,
   useComposeStore,
 } from "@/store/compose-store";
 import { useUndoSendStore } from "@/store/undo-send-store";
@@ -97,9 +99,7 @@ const COMPOSE_TITLES: Record<ComposeKind, string> = {
   draft: "Draft",
 };
 
-const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const AI_TEXT_MAX = 4000;
-const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 const CARET_CLEARANCE_PX = 48;
 
 const EXTENSIONS = [
@@ -197,7 +197,7 @@ export function ComposeDialog() {
     if (!next) close();
   };
   const content = !session ? null : session.loading || session.loadFailed ? (
-    <DraftLoading failed={session.loadFailed} />
+    <ComposeLoading session={session} />
   ) : (
     <ComposeForm key={session.id} session={session} defaultFrom={defaultFrom} />
   );
@@ -253,12 +253,14 @@ function ComposeHeader({ title, status }: { title: string; status?: DraftStatus 
   );
 }
 
-function DraftLoading({ failed }: { failed: boolean }) {
+function ComposeLoading({ session }: { session: ComposeSession }) {
+  const failed = session.loadFailed;
+  const loadingText = session.kind === "forward" ? "Loading attachments…" : "Loading draft…";
   return (
     <>
-      <ComposeHeader title="Draft" />
+      <ComposeHeader title={COMPOSE_TITLES[session.kind]} />
       <p className={cn("px-5 py-4 text-[13px]", failed ? "text-destructive-text" : "text-faint")}>
-        {failed ? "Could not load this draft." : "Loading draft…"}
+        {failed ? "Could not load this draft." : loadingText}
       </p>
     </>
   );
@@ -478,6 +480,7 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
   }
 
   function handleSend() {
+    if (session.attaching !== null) return;
     if (to.length === 0 || !subject.trim()) {
       setError("To and Subject are required.");
       return;
@@ -497,6 +500,7 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
   }
 
   async function handleScheduledSend(date: Date) {
+    if (session.attaching !== null) return;
     if (to.length === 0 || !subject.trim()) {
       setError("To and Subject are required.");
       return;
@@ -691,8 +695,11 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
             )}
           </div>
         )}
-        {attachments.length > 0 && (
+        {(attachments.length > 0 || session.attaching !== null) && (
           <div className="mt-4 flex flex-wrap gap-2 border-t pt-3 border-border-soft">
+            {session.attaching !== null && (
+              <p className="flex items-center px-1 text-[12px] text-faint">{session.attaching}</p>
+            )}
             {attachments.map((file) => (
               <div
                 key={file.id}
@@ -774,6 +781,7 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
           <div className="flex overflow-hidden rounded-md bg-primary">
             <Button
               variant="ghost"
+              disabled={session.attaching !== null}
               onClick={() => {
                 if (pendingScheduleTime) void handleScheduledSend(pendingScheduleTime);
                 else handleSend();

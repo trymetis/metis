@@ -136,7 +136,9 @@ Clicking a link inside the composer does not open it.
 
 Click **Attach files** and choose your files. Each file shows as a chip with an **X** to remove it.
 
-Attachments can be up to 25 MB per file and 25 MB in total. If one file is too big, a message names the file and says it exceeds 25 MB. If all files together are too big, you see "Total attachments exceed 25 MB".
+Attachments can be up to 25 MB per file and 25 MB in total. If one file is too big, a red strip in the composer shows its name in quotes followed by "exceeds 25 MB", for example `"report.pdf" exceeds 25 MB`. That file is not added, but the other files you picked are. If the files together go over 25 MB, you see "Total attachments exceed 25 MB". The file that goes over and any you picked after it are not added. If both happen with the same files you pick, you see only "Total attachments exceed 25 MB".
+
+In a forward, the files from the original message count too. See [Attachments in a forward](#attachments-in-a-forward).
 
 ## Link a file from Drive
 
@@ -187,12 +189,81 @@ Click **Forward** in the toolbar. The composer opens with:
 - the subject starting with "Fwd:"
 - a "Forwarded message" block with the original's From, Date, Subject and To, followed by the original message
 - the default signature for replies and forwards, if there is one, above the "Forwarded message" block
+- the original message's attachments
 
 In **All inboxes**, **From** starts on the mailbox the message arrived in, and the signature follows that mailbox.
 
-:::note
-The original message's attachments are not included when you forward. To pass them on, download them and attach them to the forward yourself.
-:::
+**Forward** is not in the toolbar of a message in **Drafts**. There, the toolbar shows **Edit draft** instead.
+
+### Attachments in a forward
+
+The files attached to the original message come into the forward as attachments. Each one shows as a chip with its name and size, like a file you attach yourself. To leave a file out, click the **X** on its chip. The files go out with the forward when you send it or schedule it.
+
+When the message has attachments, the composer first shows only its title, **Forward**, the **X** (**Close compose**) and the line "Loading attachments…". The rest of the composer appears once every file has arrived, could not be attached, or was left out because of its size. You cannot type or send before that. How long it takes depends on the size of the files. To stop, click the **X** or press Esc. Nothing opens later, and no notices from that forward show.
+
+When the message has no attachments, the forward usually opens right away. Sometimes "Loading attachments…" shows for a moment first.
+
+Notices about forwarded files show at the bottom center of the screen. When a notice names files, it lists them like this:
+
+| Files        | How the notice names them                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| One          | "a.pdf"                                                                                     |
+| Two          | "a.pdf and b.zip"                                                                           |
+| Three        | "a.pdf, b.zip and c.mov"                                                                    |
+| Four or more | The first two names and how many more, for example "a.pdf, b.zip and 3 more" for five files |
+
+#### Files left out because of their size
+
+Forwarded files count toward the same limits as files you attach yourself: 25 MB per file and 25 MB in total (see [Attachments](#attachments)). These limits are fixed. Nobody can change them. The files that fit are attached. The others are left out, and a red notice names them:
+
+- "Left out a.pdf: a file can be at most 25 MB." Each named file is bigger than 25 MB on its own.
+- "Left out b.zip and c.mov: attachments are limited to 25 MB in total." These files would take the forward over 25 MB in total.
+
+Both notices can show at the same time. They have no **Retry**. They close on their own after about 4 seconds (longer while you point at one), and when the composer closes.
+
+Waiting does not help, because the limit is on size. Forwarding again gives the same result. Removing other chips does not bring a left-out file back. To pass on a file that was left out, click **Save to Drive** on it in the original message (see [Save an attachment to a drive](/guide/mail/read-your-mail#save-an-attachment-to-a-drive)). If you saved it to a Google Drive or OneDrive drive, add it to the forward with [Link a file from Drive](#link-a-file-from-drive).
+
+#### Files that could not be attached
+
+Sometimes files cannot be downloaded from your mail provider. The forward still opens with everything else: the subject, the "Forwarded message" block, the signature and the files that did come. A red notice with a **Retry** button says what is missing:
+
+- "Couldn't attach a.pdf and b.zip." The named files are missing. The other files are attached.
+- "Couldn't attach the original attachments." None of the original's files are attached, and the notice cannot name them.
+
+This notice stays on screen until you click **Retry**, click the **X** on the notice, or the composer closes. The composer closes when you close it with its **X** or Esc, send, schedule, discard, or start another message.
+
+To try again:
+
+1. Click **Retry** on the notice. The notice closes.
+2. Wait while the files are attached. Below your message, at the start of the row of file chips, a line names them, for example "Attaching a.pdf and b.zip…". After a **Retry** on "Couldn't attach the original attachments.", the line says "Attaching the original attachments…".
+3. When the files arrive, they show as chips and the line goes away. No message tells you it worked.
+
+**Retry** tries again only for the missing files, in the same composer. It does not start a new forward or a new draft. If files fail again, a new "Couldn't attach" notice shows with **Retry**. If a file no longer fits under the 25 MB limits, for example because you attached other files in the meantime, a "Left out" notice shows.
+
+If you close the notice with its **X** instead, you give up the **Retry**. The files that are already attached stay in the composer.
+
+#### Send waits for the files
+
+While an "Attaching" line shows, **Send** is greyed out and does nothing. No message explains it. Wait until the line goes away. **Send** works again when the files arrive, fail again or are left out.
+
+The same goes for a scheduled send. You can still open **Schedule send** and pick a time, but the button that then shows the time, for example **Send Mon 9:00 AM**, stays greyed out until the line goes away.
+
+Everything else keeps working while you wait. You can type, change the recipients and the subject, attach or remove files, and close or discard the message. Your draft keeps saving too.
+
+If you close the composer or click **Discard draft** while the line shows, the files still on the way are dropped. If you then click **Undo** on the "Draft discarded" notice, the message comes back without those files. No notice tells you they are missing.
+
+#### When you reach the mail limit
+
+Downloading the files from your mail provider counts toward the [mail limit](/guide/reference/usage-limits#mail-calendar-drive-and-contacts). By default it is 300 requests a minute. The instance owner or an administrator can change it. When you reach it, the notice says so and tells you when to try again:
+
+- "Couldn't attach a.pdf: too many mail requests. Try again in 20 seconds."
+- "Couldn't attach the original attachments: too many mail requests. Try again in 20 seconds."
+
+The wait shows in seconds, minutes or hours. With the default limit, it is at most 1 minute. Wait for that time, then click **Retry**. If you click **Retry** sooner, it fails again with the same kind of notice.
+
+#### Forward again instead
+
+You can also close the forward with the **X** or Esc and click **Forward** on the message again. That starts a new forward and a new draft. If the first forward was already saved as a draft, that draft stays in **Drafts** with the files it had when it was saved (on Outlook, the files it had at its first save; on Zoho Mail, without its files). If you do not need the old draft, open it with **Edit draft** and click **Discard draft**.
 
 ## Let AI write the reply
 
@@ -225,7 +296,9 @@ To send at a later time instead, see [Schedule a send](/guide/mail/schedule-a-se
 
 While you write, Metis Suite saves your draft with your mail provider about 1.5 seconds after you stop typing. If you keep typing, it still saves at least every 10 seconds. A save happens when you change **To**, **Cc**, **Bcc**, the subject, the text, the **From** mailbox (only before the first save) or the attachments, pick a signature, or remove the quoted text. Nothing is saved until the message has a **To** recipient, a subject or some text. Next to the composer's title you see "Saving draft…", then "Draft saved". If saving fails, it says "Couldn't save draft".
 
-A reply you never change is not saved as a draft. The signature and the quote that are added for you do not count as changes. A message that opens with text already in it (a smart reply, a reply from a stance button, **Draft reply** in the **Draft an apology** dialog, **Attach to a new mail** from search, or a message brought back by **Undo**) is saved shortly after it opens.
+A reply or a forward you never change is not saved as a draft. The signature, the quote and the forwarded attachments that are added for you do not count as changes. A message that opens with text already in it (a smart reply, a reply from a stance button, **Draft reply** in the **Draft an apology** dialog, **Attach to a new mail** from search, or a message brought back by **Undo**) is saved shortly after it opens.
+
+Once you change something in a forward, for example add a recipient, its draft is saved with the files from the original message that are in the composer. If a **Retry** brings in more files after the draft was saved, the draft is saved again with them (see [Files that could not be attached](#files-that-could-not-be-attached)). On Outlook, files added after the first save are not saved with the draft. On Zoho Mail, drafts are saved without attachments. Both are covered below.
 
 Your saved drafts are in the **Drafts** folder. To keep working on one:
 
@@ -256,7 +329,7 @@ The composer closes, and the saved draft is deleted from **Drafts** right away. 
 
 Click **Undo** to get the message back. The composer opens again with everything you had: **From**, **To**, **Cc**, **Bcc**, the subject, your text and signature, the quoted text and the attachments. A reply keeps its place in the conversation. About 1.5 seconds later, the message is saved again as a new draft, as long as it has a **To** recipient, a subject or some text (see [Drafts](#drafts)). Until it is saved, you can still change **From**.
 
-If there is nothing to lose, the composer just closes and no notice shows. That happens when no draft was saved yet and the message has no text, subject, recipient or attachment. A reply or a forward starts with a recipient or a subject, so discarding one usually shows the notice.
+If there is nothing to lose, the composer just closes and no notice shows. That happens when no draft was saved yet and the message has no text, subject, recipient or attachment. A reply or a forward starts with a recipient or a subject, so discarding one usually shows the notice. A forward with attachments always shows it.
 
 If the draft cannot be deleted, you see "Couldn't delete the draft. It's still in Drafts." To try again, open the draft with **Edit draft** and click **Discard draft**. If the delete fails and you also click **Undo** on the "Draft discarded" notice, **Drafts** ends up with two copies. Discard the one you don't need.
 

@@ -9,6 +9,7 @@ import type { Email } from "@/types/mail";
 import { bodyAsHtml, bodyFrom } from "./use-email-detail";
 import { useMailPrivacy } from "./use-mail-privacy";
 import { useMailboxEmails } from "./use-mailbox-emails";
+import { useMailboxScope } from "./use-workspace-path";
 
 function senderName(target: Email): string {
   return target.fromName || target.from;
@@ -26,7 +27,9 @@ function replyRecipients(target: Email, own: Set<string>): string[] {
 export function useReplyActions(email: Email | null) {
   const privacy = useMailPrivacy();
   const mailboxEmails = useMailboxEmails();
+  const scope = useMailboxScope();
   const openCompose = useComposeStore((s) => s.open);
+  const openForward = useComposeStore((s) => s.openForward);
 
   function ownAddresses(target: Email): Set<string> {
     const own = new Set(Object.values(mailboxEmails).map((e) => e.toLowerCase()));
@@ -96,7 +99,7 @@ export function useReplyActions(email: Email | null) {
       `To: ${email.to.join(", ")}`,
     ];
     const quotedHtml = `<p>${lines.map((l) => escapeText(l)).join("<br>")}</p>${quoteHtml(email)}`;
-    openCompose("forward", {
+    openForward(scope, email.id, {
       from: email.mailboxSlug,
       subject: email.subject.startsWith("Fwd:") ? email.subject : `Fwd: ${email.subject}`,
       quotedHtml,

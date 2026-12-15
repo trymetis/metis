@@ -38,6 +38,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Fixed
 
+- Forwarding a message from the mail app includes its attachments, up to 25 MB in total; they show in the composer, where you can remove any before sending. Files that are too big or can't be fetched are named in a notice, and a file that can't be fetched can be retried without leaving the forward.
 - Compact summary cards on message rows and above an opened message no longer overlap the date or the next pane when the space is narrow, such as with a message or the agent open: they show fewer details and their buttons become icons until there is room.
 - Links on summary cards, such as **Track**, **Join**, **Pay** and **View order**, are announced as links by screen readers instead of as buttons.
 - In search, results from an earlier query no longer show under what you are typing, so a late answer can no longer move the highlight and make Enter open a message instead of the command you picked.

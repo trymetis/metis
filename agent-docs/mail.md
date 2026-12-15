@@ -162,6 +162,14 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
 - **Edit draft loads the whole draft before the form shows** (`openDraft` → `loadDraft`): body, Bcc, References and the attachments' content, so a save never rewrites the draft with less than it had.
   - In-Reply-To is the last Message-ID in References, because that is how the composer builds a reply; a draft with References opens titled Reply.
   - The composer shows what the provider stores and works around nothing: IMAP keeps Bcc in a draft because `createDraft` builds its MIME with `keepBcc` (the sent copy never carries it), Gmail returns the stored Bcc and References from `getMessage`, Graph the stored Bcc.
+- **Forward downloads the original's attachments before the form shows** (`openForward` → `attachForwarded`), so a send can never go out before they are attached.
+  - The attachment list comes through the query cache the message view already filled, so a forward of a message without attachments opens at once.
+  - Attachments past the composer's 25 MB limits (`MAX_ATTACHMENT_BYTES`, `MAX_TOTAL_BYTES`) are left out, and the toast names them and which limit they broke.
+  - A file that fails to download is left out alone; its toast names it and carries **Retry**, which downloads only the failed files into the same session, so a retry never leaves a second draft.
+  - While a **Retry** downloads, the session's `attaching` line names the files and the composer blocks Send and scheduling, so a send never drops files still on the way.
+  - A rate-limited failure says when to try again (`rateLimitWait`); a failed list retries the whole load.
+  - The forward toasts are dismissed whenever the session is replaced or finished, so a **Retry** never outlives its composer.
+  - Files added by the first load do not schedule a save; a **Retry** does when the session already has a draft, so that draft keeps up with the composer.
 - **Drafts save debounced and one at a time** (`schedule` and `flush` in `compose-store.ts`; the debounce window and the maximum wait are its constants).
   - A change during a save waits for that save and then saves the latest content, so two saves never race into two drafts.
   - Only a user change schedules a save. Seeding the editor dispatches no transaction and an automatic signature is tagged `SIGNATURE_META`, so an untouched reply never becomes a draft.
