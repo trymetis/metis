@@ -77,6 +77,10 @@ export function updaterConfigFromEnv(e: Env): Record<string, unknown> {
   return { socketPath: e.METIS_UPDATER_SOCKET };
 }
 
+export function adminConfigFromEnv(e: Env): Record<string, unknown> {
+  return { socketPath: e.METIS_ADMIN_SOCKET };
+}
+
 export function maintenanceConfigFromEnv(e: Env): Record<string, unknown> {
   return { since: e.METIS_MAINTENANCE };
 }

@@ -24,9 +24,10 @@ See also [AGENTS.md](../AGENTS.md), [workspaces.md](workspaces.md) (the data exp
 ### What is recorded
 
 - **The log records security-relevant changes, never reads or mail content.**
-  - Account: two-factor disabled, sign-in alerts turned off ([auth.md](auth.md)), account deleted.
+  - Account: two-factor disabled, sign-in alerts turned off ([auth.md](auth.md)), account deleted, and an account created or handed over by `metis user` (`account.created`, `account.handed_over` with `detail.emailed`), recorded as the account itself with `via` `cli`.
   - MCP: a client added by hand, a CIMD client approved at consent, a disabled client re-enabled, a sensitive tool switched on (`sensitiveToolsTurnedOn` in `src/mastra/roster/keys.ts`).
-  - Resources: a grant revoked (`connection.deleted`), a mailbox, calendar, drive or address book deleted or detached from a workspace, for all four kinds alike.
+  - Resources: a grant revoked (`connection.deleted`), a mailbox, calendar, drive or address book connected (`resource.connected`), attached to a workspace (`resource.attached`), deleted or detached from a workspace, for all four kinds alike.
+    - The action names the verb and `resource_kind` the kind, because providers do not map onto kinds one to one; `resource.connected` keeps `detail.provider`, and both keep `detail.server`, the entry's name, for a credential connection, which the sentence shows as "on “NAME”".
   - Workspaces: role changes, ownership transfers, member removals, workspace deletion, the mail footer changed or turned off (`workspace.mail_footer_changed`, [mail.md](mail.md)).
   - Invites, account and workspace alike: sent, accepted, declined and revoked, and the Owner being shown a link whose email failed (`invite.*`); a workspace invite's events carry its `workspace_id`.
   - Instance: an instance role granted or revoked (`instance_role.*`), a user banned or unbanned (`user.banned`, `user.unbanned`) and a user removed (`user.removed`) on the Users page ([dashboard.md](dashboard.md)).
@@ -36,11 +37,14 @@ See also [AGENTS.md](../AGENTS.md), [workspaces.md](workspaces.md) (the data exp
 - **An event is written after the change succeeds, in the function every caller shares.**
   - `removeWorkspaceMember` (`src/workspace/admin.ts`), `createInvite`, `acceptInvite`, `declineInvite`, `revokeWorkspaceInvite` and `revokeAccountInvite` (`src/invites/index.ts`), `setUserRole`, `banUser`, `unbanUser` and `removeUser` (`src/dashboard/users.ts`), and `signUpFromInvite` (the new account as actor), and `createUserWorkflow`, `updateUserWorkflow`, `toggleUserWorkflow` and `deleteUserWorkflow` (`src/workflow/index.ts`), and `setMailFooter` (`src/mail/signatures.ts`) take a `by: AuditActor`, so the app, the Workspace Assistant and MCP write the same event.
   - The ops layer builds the assistant and MCP actor with `auditedBy` (`src/ops/scope.ts`).
+  - `attachOwnedMailbox`, `attachOwnedCalendar`, `attachOwnedDrive`, `attachOwnedAddressBook` and `addConnectionResource` (`src/connections/attach.ts`) take a `by` too; `addConnectionResource` serves the credential and OAuth connects alike and writes `resource.attached` only when it made a new link.
+  - `provisionAccount` and `handOverAccount` (`src/auth/provision.ts`) write theirs for the admin socket ([auth.md](auth.md)).
   - An undone upgrade is the exception: restoring the snapshot would erase an event written before it, so `recordUndo` in `src/dashboard/updates.ts` writes it once the restored release first reports the finished undo, keyed by `detail.upgradeId`, with the requester the updater kept (`requested_by`) as actor and no network details.
   - Route-only changes record in their procedure (sign-in alerts in `user.updatePreferences`, only when the stored value goes from on to off).
   - Two-factor changes (adding or removing an authenticator app or a passkey, turning 2FA off) record through the two-factor plugin's `onTwoFactorEvent`, which `src/auth/server.ts` passes to `recordAuditEvent`, because the client calls Better Auth directly ([auth.md](auth.md)).
 - **A failed audit insert never fails the change.** `recordAuditEvent` catches and logs `[audit] failed to record …`, because the change it describes has already happened.
-- **`via` names the channel:** `app` (a signed-in request, with IP and user agent), `assistant` (the Workspace Assistant, with the chat request's headers) or `mcp` (with `mcp_client_id`, no network details).
+- **`via` names the channel:** `app` (a signed-in request, with IP and user agent), `assistant` (the Workspace Assistant, with the chat request's headers), `mcp` (with `mcp_client_id`, no network details) or `cli` (the admin socket and `metis undo`, no network details).
+  - `metis user connect` and `attach` sign in like a browser, so their events are `app`, with the CLI's request details.
 
 ### Shape and scope
 

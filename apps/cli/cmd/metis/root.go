@@ -27,6 +27,7 @@ func newRootCommand() *cobra.Command {
 		newDomainCommand(),
 		newConfigCommand(),
 		newConnectCommand(),
+		newUserCommand(),
 		newGatewayCommand(),
 		newSqldAuthCommand(),
 		newKeygenCommand(),

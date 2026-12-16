@@ -96,7 +96,7 @@ See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (mainte
   - Leases last `RUN_LEASE_MS` and `DISCOVERY_LEASE_MS` (`apps/web/src/workflow/tick.ts`), so work cut off when maintenance began is visible for at most that long.
   - After 5 minutes it stops, naming the likely cause: a worker on another host without `METIS_MAINTENANCE`.
 - **Free space must cover twice the databases' `page_count × page_size`, plus 10 %**: the plain copies and the encrypted entries exist together until the archive is written.
-- **`boot.env` is the env file minus `excludedKeys`** (the database variables, `METIS_DB_DRIVER`, the sqld keys, `METIS_MAINTENANCE`, `METIS_UPDATER_SOCKET`, the force-keys variable) and every `--drop-env` key.
+- **`boot.env` is the env file minus `excludedKeys`** (the database variables, `METIS_DB_DRIVER`, the sqld keys, `METIS_MAINTENANCE`, `METIS_UPDATER_SOCKET`, `METIS_ADMIN_SOCKET`, the force-keys variable) and every `--drop-env` key.
   - A value with a line break is refused, naming it, because a raw env file cannot carry it.
 - **`db load FILE`** works in this order:
   1. checks that both targets are empty;

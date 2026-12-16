@@ -58,10 +58,12 @@ services:
         format: raw
     environment:
       METIS_UPDATER_SOCKET: /run/metis-updater/updater.sock
+      METIS_ADMIN_SOCKET: /run/metis-admin/admin.sock
     ports:
       - "${APP_ADDRESS}:${APP_PORT}:3000"
     volumes:
       - ${UPDATER_SOCKET_SOURCE}:/run/metis-updater:ro
+      - ${METIS_INSTALL_DIR}/admin:/run/metis-admin
     stop_grace_period: 30s
     restart: unless-stopped
     networks: [metis]

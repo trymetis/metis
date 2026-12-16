@@ -77,6 +77,7 @@ export const workspaceMailboxesRouter = {
         userId: appUser.userId,
         workspaceId: appUser.workspaceId,
         mailboxId: input.mailboxId,
+        by: appActor(appUser, context.headers),
       });
       if ("error" in linked) {
         throw new ORPCError(linked.reason === "conflict" ? "CONFLICT" : "NOT_FOUND", {

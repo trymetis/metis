@@ -17,11 +17,15 @@ import statusTests from "./status";
 import { closeBrowser } from "./support/browser";
 import updateTests from "./update";
 import updateFailureTests from "./update-failures";
+import userTests from "./users";
 
 afterAll(closeBrowser);
 
 describe("status", () => {
   statusTests();
+});
+describe("users", () => {
+  userTests();
 });
 describe("config", () => {
   configTests();

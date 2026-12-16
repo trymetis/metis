@@ -97,6 +97,7 @@ export async function confirmConnection(
       account,
       resource: state.resource,
       workspaceId: target?.id ?? null,
+      by: { userId, via: "app", headers: requestHeaders },
     });
     if (target && added.slug) dest = landingPath(state.resource, target.slug, added.slug);
   } catch (err) {

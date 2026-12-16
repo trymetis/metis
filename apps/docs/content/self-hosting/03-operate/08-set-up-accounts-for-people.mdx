@@ -1,0 +1,257 @@
+---
+title: Set up accounts for people
+description: Create a Metis Suite account for someone on the server, connect their mailboxes, calendars, drives and address books, and hand the account over to them.
+---
+
+On a server the `metis` CLI runs, you can set up a Metis Suite account for someone before they ever sign in. You create the account, connect their mailboxes, calendars, drives and address books, and add them to a workspace. Then you hand the account over: the person chooses their own password and sets up their own two-factor authentication.
+
+This works in both [sign-up modes](/self-hosting/configure/sign-up) and needs no invite.
+
+The `metis user` commands run only on the Linux server the `metis` CLI installed, as root. They do not run from your computer, and they are not available for an instance on a container platform or Vercel. They reach the app on the server itself, not through your domain, so they also work behind your own proxy and on a server with no domain.
+
+## Before you start
+
+- **Add the servers to your server lists.** The person's accounts connect to the entries in your [server lists](/self-hosting/configure/server-lists), the same way as in the app.
+- **Set up outgoing email.** The handover sends the person an email with a link. With the default `log` driver, or when sending fails, the CLI prints the link instead, and you pass it on yourself. See [Outgoing email](/self-hosting/configure/outgoing-email).
+- **Have an authenticator app ready.** The new account comes with an authenticator app already set up. Every command after `create` asks for a current code from it, until you hand the account over.
+
+## How the commands take secrets
+
+Secrets never go in flags. Each command reads them from standard input, one per line, in the order this page gives. On a terminal, the command asks for each one instead, with a label such as "Password".
+
+Each command prints its result as JSON on standard output. Errors go to standard error, and the command exits with code 1. `sudo metis user`, `sudo metis user connect` and `sudo metis user attach` on their own show the help.
+
+To run a command from a script, pipe the secrets in, one per line:
+
+```bash
+printf '%s\n' "$PASSWORD" | sudo metis user create dee@example.com --name "Dee Park"
+```
+
+## 1. Create the account
+
+```bash
+sudo metis user create dee@example.com --name "Dee Park"
+```
+
+`--name` is required. Type the account's password at the "Password" prompt. It must be 8 to 128 characters.
+
+The command creates:
+
+- the account, with that password and an authenticator app already set up;
+- the person's personal workspace, named after them, such as "Dee Park's workspace";
+- 10 backup codes.
+
+The account is a plain user with no instance role. Nobody gets an email.
+
+It prints these fields:
+
+| Field           | What it holds                                                                                                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `userId`        | The account's id.                                                                                                                                                                               |
+| `email`         | The account's email address.                                                                                                                                                                    |
+| `workspaceSlug` | The personal workspace's slug: its short name in the workspace's web address, such as `dee-park-s-workspace`. You give it to `--workspace` below.                                               |
+| `totpSecret`    | The authenticator key. Type it into an authenticator app as a manual key, the same kind of key **Can't scan? Show manual key** shows in the app.                                                |
+| `totpUri`       | The same key as a link that starts with `otpauth://totp/Metis%20Suite:`, for 6-digit codes that change every 30 seconds. An authenticator app can import it, or you can turn it into a QR code. |
+| `backupCodes`   | The 10 backup codes.                                                                                                                                                                            |
+
+:::warning[Shown only once]
+The authenticator key and the backup codes are printed only this once. Add the key to your authenticator app right away. You need its codes for every later command on this account.
+:::
+
+If the account is not created, the command shows one of these errors:
+
+| Error                                                                                                                      | What to do                                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Enter a valid email address"                                                                                              | Check the address.                                                                                                                                     |
+| "Enter your name" or "Name must be 100 characters or fewer"                                                                | Give a name of up to 100 characters with `--name`.                                                                                                     |
+| "Password must be at least 8 characters" or "Password must be 128 characters or fewer"                                     | Choose a password of 8 to 128 characters.                                                                                                              |
+| "An account with that email already exists"                                                                                | The address already has an account. Pick another address.                                                                                              |
+| "The owner account comes only from the setup page"                                                                         | This is the owner's address, `METIS_OWNER_EMAIL`. The owner creates their account on the setup page. See [First run](/self-hosting/install/first-run). |
+| "Reading password from standard input: it has no line for it" or "Reading password from standard input: its line is empty" | Pipe the password in, on its own line.                                                                                                                 |
+
+When several checks fail, the messages are joined with "; ".
+
+## 2. Connect the person's accounts
+
+`sudo metis user connect` signs in as the person, connects one account on one of your server entries, and signs out again. It follows the same rules, and shows the same messages, as the connect form in the app.
+
+```bash
+sudo metis user connect imap dee@example.com --server "Example Mail" --address dee@example.com --login dee --workspace dee-park-s-workspace
+```
+
+The address right after `imap` is the Metis Suite account. `--address` is the email address of the account you connect.
+
+### Flags
+
+| Flag          | What it sets                                                                                                                |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `--server`    | The server entry's name, as the connect page shows it.                                                                      |
+| `--server-id` | The entry's id, instead of its name, such as `metis-gateway-example-com`. Give exactly one of `--server` and `--server-id`. |
+| `--address`   | Required. The account's email address, which Metis Suite shows for it.                                                      |
+| `--workspace` | Optional. The slug of one of the person's workspaces. The new mailbox, calendar, drive or address book is added to it.      |
+
+Each kind of account has its own command:
+
+| Command                 | Connects                    | Its own flags                                                                            | Secrets after the account password and code                                                                                            |
+| ----------------------- | --------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `imap`                  | A mailbox                   | `--login` (required). `--smtp-login`: a separate SMTP login, when sending needs one.     | The login's password ("Login password"). With `--smtp-login`, then the SMTP login's password ("SMTP login password").                  |
+| `caldav`                | A calendar                  | `--login` (required).                                                                    | The login's password ("Login password").                                                                                               |
+| `carddav`               | An address book             | `--login` (required).                                                                    | The login's password ("Login password").                                                                                               |
+| `webdav`, `ftp`, `sftp` | A drive                     | `--login` (required). `--root`: a folder on the server to use as the drive's top.        | The login's password ("Login password").                                                                                               |
+| `s3`                    | A drive                     | `--bucket` (required). `--prefix`: a folder inside the bucket to use as the drive's top. | None. The S3 entry holds the access keys.                                                                                              |
+| `gateway`               | A mailbox on a mail gateway | None.                                                                                    | A mailbox token from `metis gateway token create` ("Mailbox token"). See [Mailbox tokens](/self-hosting/mail-gateways/mailbox-tokens). |
+
+### Secrets
+
+Standard input takes, one per line:
+
+1. The Metis Suite account's password ("Account password").
+2. A current code from the account's authenticator app ("Authenticator code").
+3. What the kind of account needs, from the table above.
+
+For example:
+
+```bash
+printf '%s\n' "$ACCOUNT_PASSWORD" "$CODE" "$IMAP_PASSWORD" | sudo metis user connect imap dee@example.com --server "Example Mail" --address dee@example.com --login dee
+```
+
+### What it prints
+
+| Field           | What it holds                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `email`         | The Metis Suite account.                                                                    |
+| `connectionId`  | The id of the connected account.                                                            |
+| `resource`      | `mailbox`, `calendar`, `addressbook` or `drive`.                                            |
+| `resourceId`    | The id of the new mailbox, calendar, drive or address book. Give it to `metis user attach`. |
+| `workspaceSlug` | The `--workspace` you gave, or `null`.                                                      |
+| `slug`          | The slug of the mailbox, calendar, drive or address book in that workspace, or `null`.      |
+
+### If it fails
+
+| Error                                                                     | What to do                                                                                                                                       |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Name the server entry with either --server or --server-id"               | Give one of the two, not both.                                                                                                                   |
+| "That server is not configured here"                                      | No entry has that name or id. Check it in your [server lists](/self-hosting/configure/server-lists).                                             |
+| "IMAP accounts are not enabled on this server" (with the kind of account) | Your server list for this kind of account has no entries. Add one first. See [Server lists](/self-hosting/configure/server-lists).               |
+| "Unknown workspace"                                                       | The person is not a member of a workspace with that slug. Check the slug.                                                                        |
+| "Reading login password from standard input: it has no line for it"       | A secret is missing. The message names it: "account password", "authenticator code", "login password", "smtp login password" or "mailbox token". |
+| The same message as the connect form, such as a refused login             | Check the login and its password on the mail, calendar, contacts or file server.                                                                 |
+| "Too many connection attempts. Try again in 42 minutes"                   | By default, each person has 10 connection attempts an hour. The message gives the time left. Wait that long, then run the command again.         |
+
+You can change the connection limit with `connectionsCredential` under `app` in [`METIS_RATELIMIT_OVERRIDES`](/self-hosting/reference/environment-variables#metis_ratelimit_overrides).
+
+## 3. Add a mailbox, calendar, drive or address book to a workspace
+
+`connect` with `--workspace` already adds the new resource to that workspace. To add one of the person's resources to a workspace later, or to another workspace, use `attach`:
+
+```bash
+sudo metis user attach calendar dee@example.com RESOURCE_ID --workspace dee-park-s-workspace
+```
+
+Replace `RESOURCE_ID` with the `resourceId` that `connect` printed. The kind is `mailbox`, `calendar`, `drive` or `address-book`. `--workspace` is required. The person must be a member of the workspace. Any role is enough.
+
+Standard input takes the account's password, then a current authenticator code.
+
+It prints `email`, `resource` (`addressbook` for an address book), `resourceId`, `workspaceSlug`, `linkId` and `slug`.
+
+| Error                                                                                    | What to do                                                                |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| "Mailbox not found", "Calendar not found", "Drive not found" or "Address book not found" | Check the id and the kind. The resource must be one of the person's own.  |
+| "That calendar is already in this workspace" (or mailbox, drive or address book)         | Nothing to do: it is already there.                                       |
+| "Unknown workspace"                                                                      | The person is not a member of a workspace with that slug. Check the slug. |
+
+## 4. Hand the account over
+
+```bash
+sudo metis user handover dee@example.com
+```
+
+Standard input takes the account's password ("Account password"), then a current authenticator code ("Authenticator code").
+
+The handover:
+
+- removes the account's password, authenticator app, passkeys and backup codes, and turns two-factor authentication off;
+- ends every session of the account;
+- gives the person a link to choose their own password. The link is valid for 7 days. No setting changes this.
+
+The person's workspaces, memberships and connected mailboxes, calendars, drives and address books stay as they are. When they first sign in, they must set up two-factor authentication. See [Sign in for the first time](/guide/get-started/sign-in-for-the-first-time).
+
+After the handover, the CLI can no longer act for the account. The old password no longer works, so `connect` and `attach` fail with "Signing in as dee@example.com: Invalid email or password". With the password the person chose, before they set up two-factor authentication, they fail with "That account signs in without an authenticator app, so the CLI cannot act for it". A second handover fails with "That account has no password, so it was already handed over".
+
+### What it prints
+
+| Field           | What it holds                                                   |
+| --------------- | --------------------------------------------------------------- |
+| `email`         | The account's email address.                                    |
+| `emailed`       | `true` when the email was sent, `false` when it was not.        |
+| `link`          | The link to choose a password. Only when `emailed` is `false`.  |
+| `linkExpiresAt` | When the link stops working, in UTC, 7 days after the handover. |
+
+### Emailed or printed
+
+What happens to the link depends on your [outgoing email](/self-hosting/configure/outgoing-email) driver:
+
+| Driver or result    | What happens                                                                | `emailed` |
+| ------------------- | --------------------------------------------------------------------------- | --------- |
+| `resend` or `smtp`  | The email is sent.                                                          | `true`    |
+| `log` (the default) | The email, link included, is written to the app's log. The link is printed. | `false`   |
+| `noop`              | Nothing is sent or logged. The link is printed.                             | `false`   |
+| Sending fails       | For example, the SMTP server refuses the email. The link is printed.        | `false`   |
+
+When `emailed` is `false`, send the link to the person yourself. Anyone who has the link can choose the account's password, so send it the way you would send a password.
+
+The email comes from the **From, for sign-in mail** sender. Its subject is "Set your Metis Suite password", and its **Set password** button opens the page where the person chooses their password. It ends with "This link expires in 7 days. After that, use Forgot password on the sign-in page."
+
+### If it fails
+
+| Error                                                                                                     | What to do                                                                   |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| "No account has that email"                                                                               | Check the address.                                                           |
+| "The password or the authenticator code is wrong"                                                         | Check the password, and use the code your authenticator app shows right now. |
+| "That account has no password, so it was already handed over"                                             | The account is already the person's. Nothing to do.                          |
+| "Enter a current authenticator code" or "Reading account password from standard input: its line is empty" | Give the password and a current code, one per line.                          |
+| "Reading authenticator code from standard input: it has no line for it"                                   | A secret is missing. Give the password and the code, one per line.           |
+
+## Errors every `metis user` command can show
+
+| Error                                                                                                                              | What to do                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| "Metis user create changes the server; run it as root: sudo metis user create dee@example.com --name Dee Park"                     | Run the command with `sudo`. The message repeats the command you typed.                         |
+| "This machine has no Metis install"                                                                                                | Run the command on the server that runs Metis Suite.                                            |
+| "Metis user create runs on the Linux server that hosts Metis"                                                                      | You ran it on a Mac or Windows. Run it on the server.                                           |
+| "The running Metis app has no admin socket; run sudo metis apply, and sudo metis update if the app release is older than this CLI" | Run `sudo metis apply`. If the app release is older than the CLI, also run `sudo metis update`. |
+| "The app's admin socket did not answer (is the app running? see metis status): " followed by the reason                            | Check the app with `sudo metis status`.                                                         |
+| "The running Metis app speaks admin protocol 1 and this CLI needs 2; run sudo metis update"                                        | Run `sudo metis update`.                                                                        |
+
+`connect` and `attach` sign in as the person, so they can also show:
+
+| Error                                                                                              | What to do                                                                                   |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| "Signing in as dee@example.com: " followed by the app's reason                                     | The app refused the sign-in, for the reason shown. Check the account's password.             |
+| "Confirming the authenticator code for dee@example.com: " followed by the app's reason             | The code was refused. Use the code your authenticator app shows right now.                   |
+| "That account signs in without an authenticator app, so the CLI cannot act for it"                 | The account was handed over and has no authenticator app. Only its person can change it now. |
+| "BETTER_AUTH_URL in .env is not a URL"                                                             | Fix `BETTER_AUTH_URL` in `/opt/metis-suite/.env`.                                            |
+| "Signing in as dee@example.com: reaching the app at " followed by the app's address and the reason | The CLI cannot reach the app. Check it with `sudo metis status`.                             |
+
+## Sign-in limits and alerts
+
+`connect` and `attach` sign in as the person each time, so the usual sign-in protections apply:
+
+- **Sign-in limit.** By default, 10 sign-ins a minute. Many commands in a row can reach it. The command then fails with "Signing in as dee@example.com: Too many requests. Please try again later (try again in 42 seconds)". When the authenticator code is the step that is limited, the message starts with "Confirming the authenticator code for dee@example.com:" instead. The wait is always in seconds. Wait that long, then run the command again. You can change these limits with `/sign-in/email` and `/two-factor/verify` under `paths` in `auth` in [`METIS_RATELIMIT_OVERRIDES`](/self-hosting/reference/environment-variables#limits-in-auth).
+- **Wrong codes.** After 10 wrong authenticator codes, the account is locked for 15 minutes. The command then fails with "Confirming the authenticator code for dee@example.com: Too many failed verification attempts. Your account is temporarily locked. Try again in 15 minutes". Wait that long, then run the command again.
+- **Bans.** A banned account cannot be signed in to, so the commands fail for it.
+
+Each `connect` or `attach` is a sign-in. While the account's **Sign-in alerts** switch is on, which is the default, the account's address gets a "New sign-in to your Metis Suite account" email for every command. It shows the method "Authenticator code" and the device "Unknown device". With the `log` driver, these emails go to the app's log. See [Sign-in alerts](/guide/account/sign-in-alerts).
+
+## In the audit log
+
+Each step leaves a row in the [audit log](/self-hosting/operate/owner-dashboard#audit-log):
+
+| Command                                    | Event type                           | The row reads                                                                                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create`                                   | **Account created**                  | "Dee Park's account was created", with **Server CLI** on the second line.                                                                                                                                           |
+| `connect`                                  | **Resource connected**               | "Dee Park connected the mailbox dee@example.com".                                                                                                                                                                   |
+| `connect` with `--workspace`, and `attach` | **Resource attached to a workspace** | "Dee Park attached the calendar dee@example.com to “Dee Park's workspace”".                                                                                                                                         |
+| `handover`                                 | **Account handed over**              | "Dee Park's account was handed over to them", with **Server CLI** on the second line. When the link was printed instead of emailed, the row adds ", with the password link shown on the server instead of emailed". |
+
+The **Resource connected** and **Resource attached to a workspace** rows look like changes the person made in the app. They have no **Server CLI** label. The person sees all four rows in their own [Security activity](/guide/account/security-activity).

@@ -14,7 +14,7 @@ import {
   UpgradeKind,
   UpgradeState,
   UpgradeStep,
-} from "@metis/updater-proto/v1";
+} from "@metis/proto/updater/v1";
 import { ORPCError } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
 import { marked } from "marked";

@@ -7,7 +7,7 @@ In this tutorial you will create your Metis Suite account, protect it with two-f
 
 You need two things before you start:
 
-- **A way in.** This is an invite email from someone who already uses Metis Suite. If you are the owner of a new instance, it is the setup link and setup code from whoever installed it.
+- **A way in.** This is an invite email from someone who already uses Metis Suite. If you are the owner of a new instance, it is the setup link and setup code from whoever installed it. If your administrator set up your account for you, it is the email "Set your Metis Suite password", or a link your administrator sent you.
 - **An authenticator app or a passkey.** An authenticator app runs on your phone, such as Google Authenticator, 1Password or Authy. A passkey is a sign-in key that your device keeps for you. You can make one with Touch ID, Windows Hello, a phone, a security key or a password manager. Two-factor authentication is required for every account, so you cannot skip this part.
 
 :::note[What is an instance?]
@@ -42,9 +42,23 @@ An instance is one Metis Suite server, run by your company, your team or yoursel
 
         The setup page works only while no account has the owner's address. If you see "That setup code isn't valid", check that you copied the whole code. If the setup link takes you to the sign-in page, the owner account already exists. Sign in instead.
       </Tab>
+      <Tab title="My account was set up for me">
+        Your administrator created your account for you. Open the email "Set your Metis Suite password" and click **Set password**. If your administrator sent you a link instead, open that link. They do this when your server could not send the email.
+
+        1. The page **Choose a new password** opens. Type a password in **New password** (at least 8 characters) and type it again in **Confirm password**.
+        2. Click **Update password**. While it works, the button reads "Updating…".
+        3. You see **Password updated** and "Redirecting you to sign in…". The sign-in page opens.
+        4. Sign in with your email address and the password you just chose. No code is asked this time.
+
+        If you see a message instead:
+
+        - "Password must be at least 8 characters": choose a longer password.
+        - "Passwords do not match": type the same password in both fields.
+        - "This reset link is invalid or has expired.": the link is more than 7 days old, or you already used it. **Update password** cannot be clicked. If you already chose your password, sign in with it. Otherwise, click **Forgot password?** on the sign-in page to get a new link. See [Reset a forgotten password](/guide/account/change-or-reset-your-password#reset-a-forgotten-password).
+      </Tab>
     </Tabs>
 
-    Either way, Metis Suite creates your account and a personal workspace named after you, such as "Ana's workspace". If you were invited to a workspace, you also join it. Then Metis Suite takes you straight to two-factor setup.
+    With an invite or a setup code, Metis Suite creates your account and a personal workspace named after you, such as "Ana's workspace". If you were invited to a workspace, you also join it. Then Metis Suite takes you straight to two-factor setup. If your account was set up for you, it already has its personal workspace, and signing in takes you to two-factor setup.
 
   </Step>
 
@@ -107,7 +121,7 @@ An instance is one Metis Suite server, run by your company, your team or yoursel
   <Step title="Look around your first workspace">
     A workspace is where your mailboxes, calendars, drives and address books live. Your default workspace is the one signing in always takes you to. It is your personal workspace, or the workspace you were invited to if you came from a workspace invite.
 
-    Your personal workspace starts empty, so there you see the page **Nothing in this workspace yet**. It offers an **Add mailbox** button. You can also add a calendar, drive or address book from the settings menu. If you came from a workspace invite, you start in that workspace instead, and it may already hold mailboxes, calendars, drives or address books that its members added.
+    Your personal workspace starts empty, so there you see the page **Nothing in this workspace yet**. It offers an **Add mailbox** button. You can also add a calendar, drive or address book from the settings menu. If you came from a workspace invite, you start in that workspace instead, and it may already hold mailboxes, calendars, drives or address books that its members added. If your account was set up for you, your personal workspace may already hold mailboxes, calendars, drives or address books that your administrator connected for you.
 
     From now on, signing in opens the inbox of your first mailbox. If the workspace has no mailbox, it opens your calendar. If there is no calendar either, it opens your drive, and then your contacts.
 

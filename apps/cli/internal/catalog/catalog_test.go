@@ -126,8 +126,14 @@ func TestLoadMinimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ = catalog.Service("app")
-	if len(app.Config.Volumes) != 0 || app.Config.Environment["METIS_UPDATER_SOCKET"] != nil {
+	if len(app.Config.Volumes) != 1 || app.Config.Environment["METIS_UPDATER_SOCKET"] != nil {
 		t.Fatalf("app without updater %+v %+v", app.Config.Volumes, app.Config.Environment)
+	}
+	if mount := app.Config.Volumes[0]; mount.Type != "bind" || mount.Source != "/opt/metis-suite/admin" || mount.Target != "/run/metis-admin" || mount.ReadOnly {
+		t.Fatalf("app admin mount %+v", mount)
+	}
+	if socket := app.Config.Environment["METIS_ADMIN_SOCKET"]; socket == nil || *socket != "/run/metis-admin/"+AdminSocket {
+		t.Fatalf("app admin socket %v", socket)
 	}
 }
 

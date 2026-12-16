@@ -60,6 +60,10 @@ export function formatAuditEvent(event: AuditEvent): string {
   const tools = toolNames(detail.tools ?? detail.sensitiveTools);
 
   switch (event.action) {
+    case "account.created":
+      return `${actor}'s account was created`;
+    case "account.handed_over":
+      return `${actor}'s account was handed over to them${detail.emailed === false ? ", with the password link shown on the server instead of emailed" : ""}`;
     case "account.deleted": {
       const deleted = typeof detail.workspacesDeleted === "number" ? detail.workspacesDeleted : 0;
       const along =
@@ -88,6 +92,10 @@ export function formatAuditEvent(event: AuditEvent): string {
       return `${actor} turned on sensitive tools for ${quoted(target)}${tools.length > 0 ? `: ${list(tools)}` : ""}`;
     case "connection.deleted":
       return `${actor} disconnected ${named(target)}`;
+    case "resource.connected":
+      return `${actor} connected the ${kind} ${named(target)}${onServer(detail)}`;
+    case "resource.attached":
+      return `${actor} attached the ${kind} ${named(target)}${onServer(detail)}${workspace ? ` to ${workspace}` : ""}`;
     case "resource.deleted":
       return `${actor} removed the ${kind} ${named(target)}${detail.grantRevoked === true ? " and revoked its access at the provider" : ""}`;
     case "resource.detached":
@@ -160,6 +168,11 @@ export function formatAuditEvent(event: AuditEvent): string {
   }
 }
 
+function onServer(detail: AuditEvent["detail"]): string {
+  const server = text(detail.server);
+  return server ? ` on ${quoted(server)}` : "";
+}
+
 function workflowNote(detail: AuditEvent["detail"]): string {
   const runsAs = text(detail.runsAs);
   const notes = [
@@ -172,6 +185,10 @@ function workflowNote(detail: AuditEvent["detail"]): string {
 export function auditPhrase(action: AuditAction, kind: AuditResourceKind | null): string {
   const resource = kind ? AUDIT_RESOURCE_NOUNS[kind] : "resource";
   switch (action) {
+    case "account.created":
+      return "'s account was created";
+    case "account.handed_over":
+      return "'s account was handed over to them with the password link shown on the server instead of emailed";
     case "account.deleted":
       return "deleted their account";
     case "two_factor.disabled":
@@ -196,6 +213,10 @@ export function auditPhrase(action: AuditAction, kind: AuditResourceKind | null)
       return "turned on sensitive tools for";
     case "connection.deleted":
       return "disconnected";
+    case "resource.connected":
+      return `connected the ${resource} on`;
+    case "resource.attached":
+      return `attached the ${resource} on to`;
     case "resource.deleted":
       return `removed the ${resource} and revoked its access at the provider`;
     case "resource.detached":

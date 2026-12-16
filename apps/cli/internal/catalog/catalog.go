@@ -21,6 +21,8 @@ const (
 	Network        = "metis"
 	UpdaterSocket  = "/run/metis-updater"
 	UpdaterVolume  = "metis-updater"
+	AdminDir       = "admin"
+	AdminSocket    = "admin.sock"
 	ObjstoreVolume = "metis-objstore"
 	ResendImage    = "ghcr.io/trymetis/metis-gateway-resend"
 	ResendPort     = 8787

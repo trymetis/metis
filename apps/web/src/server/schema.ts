@@ -834,6 +834,7 @@ export const createCredentialConnectionInputSchema = z.object({
 export const createCredentialConnectionOutputSchema = z.object({
   connectionId: z.string(),
   resource: z.enum(CONNECTION_RESOURCES),
+  resourceId: z.string(),
   slug: z.string().nullable(),
 });
 
@@ -1629,6 +1630,18 @@ export const signupPasswordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters")
   .max(128, "Password must be 128 characters or fewer");
+
+export const provisionAccountInputSchema = z.object({
+  email: emailAddressSchema,
+  name: signupNameSchema,
+  password: signupPasswordSchema,
+});
+
+export const handOverAccountInputSchema = z.object({
+  email: emailAddressSchema,
+  password: z.string().min(1, "Enter the account's password"),
+  code: z.string().trim().min(1, "Enter a current authenticator code"),
+});
 
 export const firstSignupInputSchema = z.object({
   setupCode: z.string().trim().min(1, "Enter the setup code"),

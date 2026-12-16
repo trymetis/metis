@@ -175,7 +175,10 @@ export async function createWorkspace(
 
 function attachOwned(
   kind: ConnectionResource,
-  { resourceId, ...base }: { userId: string; workspaceId: string; resourceId: string },
+  {
+    resourceId,
+    ...base
+  }: { userId: string; workspaceId: string; resourceId: string; by: AuditActor },
 ) {
   switch (kind) {
     case "mailbox":
@@ -198,6 +201,7 @@ export async function attachResource(
     userId: account.userId,
     workspaceId,
     resourceId: args.resourceId,
+    by: mcpActor(account),
   });
   if ("error" in linked) return { error: linked.error };
   return {

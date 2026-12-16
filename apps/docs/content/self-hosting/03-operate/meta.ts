@@ -11,5 +11,6 @@ export default defineMeta({
     "export-and-import",
     "troubleshooting",
     "manage-components",
+    "set-up-accounts-for-people",
   ],
 });

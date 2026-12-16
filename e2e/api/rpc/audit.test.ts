@@ -1,8 +1,10 @@
+import { env } from "@metis/e2e/lib/env";
 import { expect, test } from "vitest";
 
 import { type Rpc, RpcError, rpcWithCookie } from "../../clients/rpc";
 import { signIn } from "../../clients/sign-in";
 import { withTotp } from "../../clients/totp";
+import { addServer, resetSection, sectionForm } from "../support/config";
 import { inviteToWorkspace } from "../support/invites";
 import { uniqueName } from "../support/poll";
 import { ana, totpCode } from "../support/session";
@@ -228,7 +230,89 @@ test("an address book detach is recorded and found by searching for address book
     expect(found.events).toContainEqual(
       expect.objectContaining({ action: "resource.detached", resourceKind: "addressbook" }),
     );
+    const attached = await rpc<AuditPage>("audit.workspace", { ...ws, q: "address book attached" });
+    expect(attached.events).toContainEqual(
+      expect.objectContaining({
+        action: "resource.attached",
+        resourceKind: "addressbook",
+        via: "app",
+      }),
+    );
   } finally {
     await withTotp((code) => rpc("workspaces.delete", { ...ws, code }));
+  }
+});
+
+test("connecting an account into a workspace records the connect and the attach", async () => {
+  const { rpc, account } = await ana();
+  const server = `Audit connect ${uniqueName()}`;
+  const created = await rpc<{ slug: string }>("workspaces.create", { name: uniqueName() });
+  const ws = { workspaceSlug: created.slug };
+  let connectionId: string | undefined;
+  try {
+    await addServer(rpc, "imapServers", {
+      name: server,
+      "imap.host": env.imap.host,
+      "imap.port": env.imap.port,
+      "imap.secure": false,
+      "imap.plain": true,
+      "smtp.host": env.imap.host,
+      "smtp.port": env.imap.smtpPort,
+      "smtp.secure": false,
+      "smtp.plain": true,
+    });
+    const connected = await rpc<{
+      connectionId: string;
+      resource: string;
+      resourceId: string;
+      slug: string | null;
+    }>("connections.createCredential", {
+      email: account.email,
+      credentials: {
+        provider: "imap",
+        server,
+        user: env.imap.user,
+        pass: env.imap.pass,
+        smtpAuth: null,
+      },
+      attachToWorkspaceSlug: created.slug,
+    });
+    connectionId = connected.connectionId;
+    expect(connected.resource).toBe("mailbox");
+    expect(connected.resourceId).toEqual(expect.any(String));
+    expect(connected.slug).not.toBeNull();
+
+    const mine = await rpc<AuditPage>("audit.mine", { q: "mailbox connected" });
+    expect(mine.events).toContainEqual(
+      expect.objectContaining({
+        action: "resource.connected",
+        resourceKind: "mailbox",
+        via: "app",
+        actorEmail: account.email,
+        targetLabel: account.email,
+        workspaceName: null,
+        detail: { provider: "imap", server },
+      }),
+    );
+    const activity = await rpc<AuditPage>("audit.workspace", {
+      ...ws,
+      action: "resource.attached",
+    });
+    expect(activity.events).toContainEqual(
+      expect.objectContaining({
+        action: "resource.attached",
+        resourceKind: "mailbox",
+        via: "app",
+        targetLabel: account.email,
+        detail: { server },
+      }),
+    );
+  } finally {
+    await withTotp((code) => rpc("workspaces.delete", { ...ws, code }));
+    if (connectionId) await rpc("connections.delete", { connectionId });
+    const form = await sectionForm(rpc, "imapServers");
+    if (form.entries.some((entry) => entry.values.name === server)) {
+      await resetSection(rpc, "imapServers", { apply: true, force: true });
+    }
   }
 });

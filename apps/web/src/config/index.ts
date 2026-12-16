@@ -26,6 +26,7 @@ import {
   phishingDetectionConfigFromEnv,
   proxiesConfigFromEnv,
   updaterConfigFromEnv,
+  adminConfigFromEnv,
   workflowRunnerConfigFromEnv,
 } from "./from-env";
 import { loadConfigFile } from "./from-file";
@@ -84,6 +85,7 @@ function buildRaw() {
     workflowRunner: workflowRunnerConfigFromEnv(env),
     phishingDetection: phishingDetectionConfigFromEnv(env),
     updater: updaterConfigFromEnv(env),
+    admin: adminConfigFromEnv(env),
     maintenance: maintenanceConfigFromEnv(env),
     rateLimitOverrides: rateLimitOverridesFromEnv(env),
   };

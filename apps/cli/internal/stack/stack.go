@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -523,6 +525,11 @@ func (stack *Stack) ensure(ctx context.Context, entry desired, current map[strin
 		ok = false
 	}
 	if !ok {
+		if entry.spec.Service == "app" {
+			if err := os.MkdirAll(filepath.Join(stack.InstallDir, catalog.AdminDir), 0o700); err != nil {
+				return fmt.Errorf("creating the admin socket folder: %w", err)
+			}
+		}
 		stack.Logf("creating %s", name)
 		if _, err := stack.Engine.ContainerCreate(ctx, client.ContainerCreateOptions{
 			Name:             name,

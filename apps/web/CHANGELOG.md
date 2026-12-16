@@ -18,6 +18,9 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- On servers the `metis` CLI runs, the app serves an admin socket (`METIS_ADMIN_SOCKET`) that `metis user create` and `metis user handover` use to create accounts with an authenticator app and to hand them over to their people.
+- A handed-over account's person gets an email with a link to set their own password, valid for 7 days, and sets up two-factor authentication at their first sign-in.
+- The audit log records accounts created and handed over by the server CLI, and every mailbox, calendar, drive and address book connected or attached to a workspace, whether from the app, the assistant, MCP or the CLI.
 - Workflow mail triggers on Cloudflare Email, Resend and Amazon SES mailboxes on Inbox, Spam and Sent are told about new mail by their gateway instead of listing the mailbox on every check, once the workflow public URL is set. Metis registers each watched mailbox on its gateway itself, and mail that arrived while Metis was unreachable starts its workflows when the gateway's next push succeeds.
 - Cloudflare Email, Resend and Amazon SES server entries take an optional `pushReregisterSec`, which repeats each mailbox's push registration that often so a gateway that lost it gets it back.
 - When a gateway refuses a push registration, the workflow trigger shows why in the editor and the dashboard's System overview counts the failing triggers; a workflow public URL that is not `https://` gets a warning on save and on the System overview.
@@ -39,6 +42,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 ### Fixed
 
 - Forwarding a message from the mail app includes its attachments, up to 25 MB in total; they show in the composer, where you can remove any before sending. Files that are too big or can't be fetched are named in a notice, and a file that can't be fetched can be retried without leaving the forward.
+- An expired or already used password reset link shows "This reset link is invalid or has expired." instead of an empty form.
 - Compact summary cards on message rows and above an opened message no longer overlap the date or the next pane when the space is narrow, such as with a message or the agent open: they show fewer details and their buttons become icons until there is room.
 - Links on summary cards, such as **Track**, **Join**, **Pay** and **View order**, are announced as links by screen readers instead of as buttons.
 - In search, results from an earlier query no longer show under what you are typing, so a late answer can no longer move the highlight and make Enter open a message instead of the command you picked.

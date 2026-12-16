@@ -14,6 +14,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/trymetis/metis/apps/cli/internal/caddy"
+	"github.com/trymetis/metis/apps/cli/internal/catalog"
 	"github.com/trymetis/metis/apps/cli/internal/state"
 )
 
@@ -190,6 +191,9 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 	}
 	if !engine.network || !engine.volumes["metis-sqld"] || !engine.volumes["metis-updater"] {
 		t.Fatalf("network %v volumes %v", engine.network, engine.volumes)
+	}
+	if info, err := os.Stat(filepath.Join(stack.InstallDir, catalog.AdminDir)); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Fatalf("admin socket folder %v %v", info, err)
 	}
 
 	engine.calls = nil

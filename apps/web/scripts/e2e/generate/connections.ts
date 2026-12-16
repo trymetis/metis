@@ -53,6 +53,7 @@ export async function connectResources(account: Account): Promise<Resources> {
       account: connection,
       resource,
       workspaceId,
+      by: { userId, via: "app" },
     });
     if (!slug) throw new Error(`${provider} was not attached to the workspace`);
     return slug;

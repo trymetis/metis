@@ -56,7 +56,7 @@ See also [AGENTS.md](../AGENTS.md), [connections.md](connections.md), [configura
 - **Account identity.** `credentialAccountId` hashes `<key>|<server name>`, both trimmed and lowercased.
   - The key is the email by default, `user|root` for WebDAV, FTP and SFTP, and `bucket|prefix` for S3.
   - So the same login on two entries is two connections.
-- **Connect.** The connect dialog renders one button per `connectServers()` entry. `connections.createCredential` resolves the named entry, runs the driver's `verify`, upserts the connection and optionally attaches it to a workspace.
+- **Connect.** The connect dialog renders one button per `connectServers()` entry. `connections.createCredential` resolves the named entry, runs the driver's `verify`, upserts the connection and optionally attaches it to a workspace, and returns the new resource's id with its slug, so `metis user attach` can name it ([cli.md](cli.md)).
 - **Probes.** Preflight probes every entry in the stored config (`verifyConnectServers`) and warns on failures without failing the run; a dashboard save probes the candidate entries and refuses on a failure ([dashboard.md](dashboard.md)).
 
 ## Deliberate limits

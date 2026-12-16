@@ -1,4 +1,7 @@
 import "server-only";
+import { type AuditActor, recordAuditEvent } from "@/audit";
+import type { AuditDetail } from "@/types/audit";
+
 import {
   attachAddressBook,
   getAddressBook,
@@ -15,7 +18,29 @@ export type AttachResult =
   | { linkId: string; slug: string }
   | { error: string; reason: "not_found" | "conflict" };
 
-type AttachArgs = { userId: string; workspaceId: string };
+type AttachArgs = { userId: string; workspaceId: string; by: AuditActor };
+
+function serverDetail(server: string | null): AuditDetail {
+  return server ? { server } : {};
+}
+
+async function attached(
+  args: AttachArgs,
+  resourceKind: ConnectionResource,
+  target: { email: string; server: string | null },
+  linked: AttachResult,
+): Promise<AttachResult> {
+  if ("error" in linked) return linked;
+  await recordAuditEvent(args.by, {
+    action: "resource.attached",
+    resourceKind,
+    workspaceId: args.workspaceId,
+    targetUserId: args.userId,
+    targetLabel: target.email,
+    detail: serverDetail(target.server),
+  });
+  return linked;
+}
 
 export async function attachOwnedMailbox(
   args: AttachArgs & { mailboxId: string },
@@ -30,11 +55,16 @@ export async function attachOwnedMailbox(
       reason: "conflict",
     };
   }
-  return attachMailbox({
-    mailboxId: target.id,
-    email: target.email,
-    workspaceId: args.workspaceId,
-  });
+  return attached(
+    args,
+    "mailbox",
+    target,
+    await attachMailbox({
+      mailboxId: target.id,
+      email: target.email,
+      workspaceId: args.workspaceId,
+    }),
+  );
 }
 
 export async function attachOwnedCalendar(
@@ -50,11 +80,16 @@ export async function attachOwnedCalendar(
       reason: "conflict",
     };
   }
-  return attachCalendar({
-    calendarId: target.id,
-    email: target.email,
-    workspaceId: args.workspaceId,
-  });
+  return attached(
+    args,
+    "calendar",
+    target,
+    await attachCalendar({
+      calendarId: target.id,
+      email: target.email,
+      workspaceId: args.workspaceId,
+    }),
+  );
 }
 
 export async function attachOwnedDrive(
@@ -70,11 +105,12 @@ export async function attachOwnedDrive(
       reason: "conflict",
     };
   }
-  return attachDrive({
-    driveId: target.id,
-    email: target.email,
-    workspaceId: args.workspaceId,
-  });
+  return attached(
+    args,
+    "drive",
+    target,
+    await attachDrive({ driveId: target.id, email: target.email, workspaceId: args.workspaceId }),
+  );
 }
 
 export async function attachOwnedAddressBook(
@@ -90,51 +126,98 @@ export async function attachOwnedAddressBook(
       reason: "conflict",
     };
   }
-  return attachAddressBook({
-    addressBookId: target.id,
-    email: target.email,
-    workspaceId: args.workspaceId,
-  });
+  return attached(
+    args,
+    "addressbook",
+    target,
+    await attachAddressBook({
+      addressBookId: target.id,
+      email: target.email,
+      workspaceId: args.workspaceId,
+    }),
+  );
 }
 
 export async function addConnectionResource(args: {
   account: Connection;
   resource: ConnectionResource;
   workspaceId: string | null;
-}): Promise<{ slug: string | null }> {
+  by: AuditActor;
+}): Promise<{ resourceId: string; slug: string | null }> {
+  const added = await addResource(args);
+  const { provider, server, userId } = args.account;
+  await recordAuditEvent(args.by, {
+    action: "resource.connected",
+    resourceKind: args.resource,
+    targetUserId: userId,
+    targetLabel: added.email,
+    detail: { provider, ...serverDetail(server) },
+  });
+  if (added.attached && args.workspaceId) {
+    await recordAuditEvent(args.by, {
+      action: "resource.attached",
+      resourceKind: args.resource,
+      workspaceId: args.workspaceId,
+      targetUserId: userId,
+      targetLabel: added.email,
+      detail: serverDetail(server),
+    });
+  }
+  return { resourceId: added.resourceId, slug: added.slug };
+}
+
+type Added = { resourceId: string; email: string; slug: string | null; attached: boolean };
+
+async function linkOnce(
+  existing: { slug: string } | null | undefined,
+  attach: () => Promise<{ slug: string }>,
+): Promise<{ slug: string; attached: boolean }> {
+  if (existing) return { slug: existing.slug, attached: false };
+  return { slug: (await attach()).slug, attached: true };
+}
+
+async function addResource(args: {
+  account: Connection;
+  resource: ConnectionResource;
+  workspaceId: string | null;
+}): Promise<Added> {
   const { account, resource, workspaceId } = args;
   switch (resource) {
     case "mailbox": {
       const box = await upsertMailbox(account);
-      if (!workspaceId) return { slug: null };
-      const link =
-        (await getMailboxLink(box.id, workspaceId)) ??
-        (await attachMailbox({ mailboxId: box.id, email: box.email, workspaceId }));
-      return { slug: link.slug };
+      const base = { resourceId: box.id, email: box.email };
+      if (!workspaceId) return { ...base, slug: null, attached: false };
+      const link = await linkOnce(await getMailboxLink(box.id, workspaceId), () =>
+        attachMailbox({ mailboxId: box.id, email: box.email, workspaceId }),
+      );
+      return { ...base, ...link };
     }
     case "calendar": {
       const cal = await upsertCalendar(account);
-      if (!workspaceId) return { slug: null };
-      const link =
-        (await getCalendarLink(cal.id, workspaceId)) ??
-        (await attachCalendar({ calendarId: cal.id, email: cal.email, workspaceId }));
-      return { slug: link.slug };
+      const base = { resourceId: cal.id, email: cal.email };
+      if (!workspaceId) return { ...base, slug: null, attached: false };
+      const link = await linkOnce(await getCalendarLink(cal.id, workspaceId), () =>
+        attachCalendar({ calendarId: cal.id, email: cal.email, workspaceId }),
+      );
+      return { ...base, ...link };
     }
     case "drive": {
       const disk = await upsertDrive(account);
-      if (!workspaceId) return { slug: null };
-      const link =
-        (await getDriveLink(disk.id, workspaceId)) ??
-        (await attachDrive({ driveId: disk.id, email: disk.email, workspaceId }));
-      return { slug: link.slug };
+      const base = { resourceId: disk.id, email: disk.email };
+      if (!workspaceId) return { ...base, slug: null, attached: false };
+      const link = await linkOnce(await getDriveLink(disk.id, workspaceId), () =>
+        attachDrive({ driveId: disk.id, email: disk.email, workspaceId }),
+      );
+      return { ...base, ...link };
     }
     case "addressbook": {
       const book = await upsertAddressBook(account);
-      if (!workspaceId) return { slug: null };
-      const link =
-        (await getAddressBookLink(book.id, workspaceId)) ??
-        (await attachAddressBook({ addressBookId: book.id, email: book.email, workspaceId }));
-      return { slug: link.slug };
+      const base = { resourceId: book.id, email: book.email };
+      if (!workspaceId) return { ...base, slug: null, attached: false };
+      const link = await linkOnce(await getAddressBookLink(book.id, workspaceId), () =>
+        attachAddressBook({ addressBookId: book.id, email: book.email, workspaceId }),
+      );
+      return { ...base, ...link };
     }
     default:
       return resource satisfies never;

@@ -1,5 +1,6 @@
 export { getMailer, warnIfMailUndelivered } from "./registry";
 export {
+  sendAccountHandoverEmail,
   sendMagicLinkEmail,
   sendResetPasswordEmail,
   sendSignInAlertEmail,

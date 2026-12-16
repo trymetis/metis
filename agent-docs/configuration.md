@@ -47,6 +47,7 @@ See also [AGENTS.md](../AGENTS.md), [servers.md](servers.md), [database.md](data
   - `METIS_DRIVE_RELAY_SECRET`: every relay signing key derives from it and the relay endpoint trusts the signature alone, so a dashboard-set value would let an owner forge relay URLs for any user's drive ([drive.md](drive.md));
   - `METIS_SOURCE_URL`: it describes the code the process runs, which changes only with a restart, and pages before sign-in need it ([ui.md](ui.md));
   - `METIS_UPDATER_SOCKET`: a dashboard-editable path could point the app at any socket on its filesystem ([updater.md](updater.md));
+  - `METIS_ADMIN_SOCKET`: whoever can open the socket creates and hands over accounts, so only the server's root may choose where it is ([auth.md](auth.md));
   - `METIS_AUDIT_RETENTION_DAYS`: a dashboard-editable retention would let a leaked owner session erase the audit log ([audit.md](audit.md)).
   - `METIS_MAINTENANCE`: the instance config lives in the database a maintenance window protects, so a stored switch would be copied into every backup and bring a restored copy up frozen.
   - `METIS_RATELIMIT_OVERRIDES`: a dashboard-editable limit would let a leaked owner session lift the sign-in and two-factor limits ([orpc.md](orpc.md) has the shape).

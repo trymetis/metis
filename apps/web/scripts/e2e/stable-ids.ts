@@ -76,10 +76,26 @@ function naturalKeys(path: string): Map<string, string> {
     keys.set(r.id, `invite:${r.email}:${r.workspace_id ? keyOf(r.workspace_id) : "account"}`);
   }
   for (const r of rows(
-    { id: text, action: text, actor_email: text, target_label: text },
-    `SELECT id, action, actor_email, coalesce(target_label, '') AS target_label FROM "audit_event"`,
+    {
+      id: text,
+      action: text,
+      actor_email: text,
+      target_label: text,
+      resource_kind: text,
+      server: text,
+      workspace_id: text,
+    },
+    `SELECT id, action, actor_email, coalesce(target_label, '') AS target_label,
+       coalesce(resource_kind, '') AS resource_kind,
+       coalesce(json_extract(detail, '$.server'), '') AS server,
+       coalesce(workspace_id, '') AS workspace_id
+     FROM "audit_event"`,
   )) {
-    keys.set(r.id, `audit_event:${r.action}:${r.actor_email}:${r.target_label}`);
+    const base = `audit_event:${r.action}:${r.actor_email}:${r.target_label}`;
+    const resource = r.resource_kind
+      ? `:${r.resource_kind}:${r.server}:${r.workspace_id ? keyOf(r.workspace_id) : ""}`
+      : "";
+    keys.set(r.id, `${base}${resource}`);
   }
   for (const r of rows(
     { id: text, client_id: text, resource_id: text },

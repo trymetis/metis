@@ -395,6 +395,10 @@ export const updaterConfigSchema = z.object({
     .optional(),
 });
 
+export const adminConfigSchema = z.object({
+  socketPath: z.string().startsWith("/", "METIS_ADMIN_SOCKET must be an absolute path").optional(),
+});
+
 export const maintenanceConfigSchema = z.object({
   since: z.iso
     .datetime({
@@ -716,6 +720,7 @@ export const bootConfigSchema = z.object({
   audit: auditConfigSchema,
   drive: driveConfigSchema,
   updater: updaterConfigSchema,
+  admin: adminConfigSchema,
   maintenance: maintenanceConfigSchema,
   rateLimitOverrides: rateLimitOverridesSchema,
 });

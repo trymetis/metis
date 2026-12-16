@@ -95,6 +95,7 @@ export const workspaceCalendarsRouter = {
         userId: appUser.userId,
         workspaceId: appUser.workspaceId,
         calendarId: input.calendarId,
+        by: appActor(appUser, context.headers),
       });
       if ("error" in linked) {
         throw new ORPCError(linked.reason === "conflict" ? "CONFLICT" : "NOT_FOUND", {

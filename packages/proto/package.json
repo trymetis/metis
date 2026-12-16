@@ -1,11 +1,12 @@
 {
-  "name": "@metis/updater-proto",
+  "name": "@metis/proto",
   "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "exports": {
-    "./v1": "./src/gen/metis/updater/v1/updater_pb.ts"
+    "./updater/v1": "./src/gen/metis/updater/v1/updater_pb.ts",
+    "./admin/v1": "./src/gen/metis/admin/v1/admin_pb.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

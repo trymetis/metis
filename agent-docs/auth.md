@@ -11,6 +11,7 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
 | Better Auth options and plugin list           | `src/auth/base.ts` → `authOptions`                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | The live instance, hooks, step-up             | `src/auth/server.ts` → `getAuth`, `Auth`, `verify2FA`                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Account creation                              | `src/auth/signup.ts` → `ownerSignup`, `createAccount`, `ownerHasAccount`, `hasAnyUser` · procedures in `src/server/routes/signup.ts` · page `src/app/(auth)/setup/`                                                                                                                                                                                                                                                                                        |
+| Provisioned accounts and handover             | `src/auth/provision.ts` → `provisionAccount`, `handOverAccount`, `HANDOVER_LINK_MAX_AGE_SEC` · admin socket `src/admin-socket/server.ts` → `startAdminSocket` (from `src/instrumentation.ts`), `service.ts` → `adminRoutes`, `ADMIN_PROTOCOL` · protocol `proto/metis/admin/v1/admin.proto` · email `src/services/mailer/send.ts` → `sendAccountHandoverEmail`                                                                                             |
 | Invites                                       | `src/invites/index.ts` → `createInvite`, `previewInvite`, `acceptInvite`, `declineInvite`, `signUpFromInvite`, `revokeWorkspaceInvite`, `revokeAccountInvite` · `invites.*` and `signup.invitePreview`, `signup.invite` · page `src/app/(auth)/invite/accept/`                                                                                                                                                                                             |
 | Setup code                                    | `src/auth/setup-code.ts` → `verifySetupCode`                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Invite tokens                                 | `src/auth/invite-token.ts` → `newInviteToken` · `src/db/schema.ts` → `invite`                                                                                                                                                                                                                                                                                                                                                                              |
@@ -85,6 +86,19 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
   - no account: the sign-up form with the email locked (`signup.invite`); the account is created verified with its personal workspace, joins the invited workspace (made its default) and takes any instance role in the bundle, then goes to `/2fa/setup`.
 - **Invite tokens are stored as sha256 hashes (`token_hash`, unique)**, because they are looked up by value and randomized GCM ciphertext is not searchable.
 - **The e2e seed generator creates its member with `createAccount` directly**, since the e2e mailer only logs.
+
+### Provisioned accounts
+
+- **The app serves `metis.admin.v1.AdminService` on a Unix socket at `METIS_ADMIN_SOCKET`, mode `0600`; whoever can open it may call it.** Only the `metis` CLI sets the variable, so container platforms and Vercel serve no socket ([cli.md](cli.md)).
+  - It holds only account creation and handover; every other action of `metis user` signs in as the user and uses the browser's routes, so 2FA, bans and rate limits apply to it.
+  - `GetInfo` returns `ADMIN_PROTOCOL`, which the CLI checks before any call; a change the CLI must know about raises it.
+- **`provisionAccount` is `createAccount` plus an authenticator, enrolled with `enrollTwoFactor`, and returns the setup URI, its base32 key and the backup codes once.** The key is the URI's `secret=`, which is what an authenticator app takes, not the raw secret the row seals. It refuses the owner address, which only `/setup` creates, and an address that has an account; sign-up mode does not apply, because the caller is root on the server.
+- **`handOverAccount` takes the account's password and a current authenticator code**, so the CLI can hand over only an account whose credentials it holds.
+  - It removes the credential password, the authenticator, every passkey and the backup codes, turns `two_factor_enabled` off and deletes every session (`deleteUserSessions`).
+  - It then writes a `reset-password:` verification token that lives 7 days (`HANDOVER_LINK_MAX_AGE_SEC`) and emails its link with `sendAccountHandoverEmail`; Better Auth's own reset links keep 1 hour.
+  - Under the `noop` or `log` mailer, or when the email fails, the link also goes back to the CLI with `emailed` false. Invites count `log` as sent, but `log` is the default driver, so a handover there would leave the link only in the app's log.
+  - The person sets a password through `/reset-password` (reset owns 0 → 1 passwords), and the 2FA gates send them to `/2fa/setup` at first sign-in.
+- **Both write their audit event as the account itself with `via: "cli"`** ([audit.md](audit.md)).
 
 ### Bans
 
@@ -193,6 +207,8 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
 
 ## Deliberate limits
 
+- **A handover takes back the Metis account only.** Logins the operator entered for its connections stay known to them, and whoever can read the account's mailbox can use the emailed link, as with any reset by email.
+- **A handover leaves what was made while the account was shared**: workflows, MCP clients and workspace members stay, for the person to review.
 - **A ban reaches an open browser tab only when its cookie cache expires**, up to two minutes later, and a workflow run already executing a step finishes that step.
 - **Removing a user deletes the account** through the same deletion path a user takes ([dashboard.md](dashboard.md)).
 - **Magic link is sign-in only**; it never creates an account.

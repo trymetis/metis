@@ -78,6 +78,7 @@ export const workspaceDrivesRouter = {
         userId: appUser.userId,
         workspaceId: appUser.workspaceId,
         driveId: input.driveId,
+        by: appActor(appUser, context.headers),
       });
       if ("error" in linked) {
         throw new ORPCError(linked.reason === "conflict" ? "CONFLICT" : "NOT_FOUND", {

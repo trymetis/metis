@@ -6,13 +6,15 @@ plugins:
     opt:
       - paths=source_relative
       - Mmetis/updater/v1/updater.proto=github.com/trymetis/metis/apps/cli/gen/metis/updater/v1;updaterv1
+      - Mmetis/admin/v1/admin.proto=github.com/trymetis/metis/apps/cli/gen/metis/admin/v1;adminv1
   - remote: buf.build/connectrpc/go:v2.0.1
     out: apps/cli/gen
     opt:
       - paths=source_relative
       - Mmetis/updater/v1/updater.proto=github.com/trymetis/metis/apps/cli/gen/metis/updater/v1;updaterv1
+      - Mmetis/admin/v1/admin.proto=github.com/trymetis/metis/apps/cli/gen/metis/admin/v1;adminv1
   - remote: buf.build/bufbuild/es:v2.16.0
-    out: packages/updater-proto/src/gen
+    out: packages/proto/src/gen
     opt:
       - target=ts
       - erasable_syntax=true

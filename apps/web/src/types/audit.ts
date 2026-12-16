@@ -1,4 +1,6 @@
 export const AUDIT_ACTIONS = [
+  "account.created",
+  "account.handed_over",
   "account.deleted",
   "two_factor.disabled",
   "authenticator.added",
@@ -11,6 +13,8 @@ export const AUDIT_ACTIONS = [
   "mcp_client.enabled",
   "mcp_client.sensitive_tools_enabled",
   "connection.deleted",
+  "resource.connected",
+  "resource.attached",
   "resource.deleted",
   "resource.detached",
   "member.role_changed",
@@ -46,6 +50,7 @@ export const AUDIT_SEARCH_MAX_LENGTH = 200;
 export const USER_AUDIT_ACTIONS = AUDIT_ACTIONS.filter((action) => action !== "account.deleted");
 
 export const WORKSPACE_AUDIT_ACTIONS = [
+  "resource.attached",
   "resource.detached",
   "member.role_changed",
   "member.removed",
@@ -74,6 +79,8 @@ export type AuditResourceKind = (typeof AUDIT_RESOURCE_KINDS)[number];
 export type AuditDetail = Record<string, string | number | boolean | null | string[]>;
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  "account.created": "Account created",
+  "account.handed_over": "Account handed over",
   "account.deleted": "Account deleted",
   "two_factor.disabled": "Two-factor authentication disabled",
   "authenticator.added": "Authenticator app added",
@@ -86,6 +93,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "mcp_client.enabled": "MCP client re-enabled",
   "mcp_client.sensitive_tools_enabled": "Sensitive MCP tools turned on",
   "connection.deleted": "Account disconnected",
+  "resource.connected": "Resource connected",
+  "resource.attached": "Resource attached to a workspace",
   "resource.deleted": "Resource removed",
   "resource.detached": "Resource detached from a workspace",
   "member.role_changed": "Member role changed",
@@ -122,12 +131,19 @@ export const AUDIT_RESOURCE_NOUNS: Record<AuditResourceKind, string> = {
   addressbook: "address book",
 };
 
+const RESOURCE_VERBS: Partial<Record<AuditAction, string>> = {
+  "resource.connected": "connected",
+  "resource.attached": "attached",
+  "resource.detached": "detached",
+  "resource.deleted": "removed",
+};
+
 export function auditEventTitle(
   action: AuditAction,
   resourceKind: AuditResourceKind | null,
 ): string {
   if (resourceKind) {
-    const verb = action === "resource.detached" ? "detached" : "removed";
+    const verb = RESOURCE_VERBS[action] ?? "removed";
     const noun = AUDIT_RESOURCE_NOUNS[resourceKind];
     return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${verb}`;
   }

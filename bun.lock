@@ -206,9 +206,9 @@
         "@mastra/mcp": "^1.18.0",
         "@mastra/memory": "^1.39.0",
         "@metis/gateway-contract": "workspace:*",
+        "@metis/proto": "workspace:*",
         "@metis/shell-core": "workspace:*",
         "@metis/ui": "workspace:*",
-        "@metis/updater-proto": "workspace:*",
         "@microsoft/microsoft-graph-client": "^3.0.7",
         "@microsoft/microsoft-graph-types": "^2.43.1",
         "@orpc/client": "^1.16.1",
@@ -415,6 +415,18 @@
         "typescript": "catalog:",
       },
     },
+    "packages/proto": {
+      "name": "@metis/proto",
+      "version": "0.1.0",
+      "dependencies": {
+        "@bufbuild/protobuf": "catalog:",
+      },
+      "devDependencies": {
+        "oxfmt": "catalog:",
+        "oxlint": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "packages/releases": {
       "name": "@metis/releases",
       "version": "0.1.0",
@@ -489,18 +501,6 @@
       "peerDependencies": {
         "react": "catalog:",
         "react-dom": "catalog:",
-      },
-    },
-    "packages/updater-proto": {
-      "name": "@metis/updater-proto",
-      "version": "0.1.0",
-      "dependencies": {
-        "@bufbuild/protobuf": "catalog:",
-      },
-      "devDependencies": {
-        "oxfmt": "catalog:",
-        "oxlint": "catalog:",
-        "typescript": "catalog:",
       },
     },
   },
@@ -1326,6 +1326,8 @@
 
     "@metis/mobile": ["@metis/mobile@workspace:apps/mobile"],
 
+    "@metis/proto": ["@metis/proto@workspace:packages/proto"],
+
     "@metis/releases": ["@metis/releases@workspace:packages/releases"],
 
     "@metis/screenshots": ["@metis/screenshots@workspace:packages/screenshots"],
@@ -1333,8 +1335,6 @@
     "@metis/shell-core": ["@metis/shell-core@workspace:packages/shell-core"],
 
     "@metis/ui": ["@metis/ui@workspace:packages/ui"],
-
-    "@metis/updater-proto": ["@metis/updater-proto@workspace:packages/updater-proto"],
 
     "@metis/web": ["@metis/web@workspace:apps/web"],
 

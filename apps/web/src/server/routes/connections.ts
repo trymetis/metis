@@ -186,12 +186,13 @@ export const connectionsRouter = {
         resources: [resource],
       });
 
-      const { slug } = await addConnectionResource({
+      const { resourceId, slug } = await addConnectionResource({
         account,
         resource,
         workspaceId: target?.id ?? null,
+        by: appActor(context.appUser, context.headers),
       });
-      return { connectionId: account.connectionId, resource, slug };
+      return { connectionId: account.connectionId, resource, resourceId, slug };
     }),
 
   delete: appSession

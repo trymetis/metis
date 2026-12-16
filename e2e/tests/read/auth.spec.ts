@@ -62,3 +62,12 @@ test("without a session, app pages redirect to sign-in and the API answers 401",
   const chat = await request.post("/api/ai/chat/mail", { data: {} });
   expect(chat.status()).toBe(401);
 });
+
+test("a reset link that has expired or was used says so", async ({ page }) => {
+  await page.goto(
+    `/api/auth/reset-password/no-such-token?callbackURL=${encodeURIComponent("/reset-password")}`,
+  );
+  await page.waitForURL(/\/reset-password\?error=/);
+  await expect(page.getByText("This reset link is invalid or has expired.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update password" })).toBeDisabled();
+});

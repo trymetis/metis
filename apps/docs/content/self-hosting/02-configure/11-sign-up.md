@@ -24,6 +24,8 @@ With open sign-up, the **Create account** tab refuses the owner's address with "
 
 To set the starting mode before the first start, use `METIS_SIGNUP_DISABLED`: `true` (the default) for invite only, `false` for open sign-up.
 
+On a server the `metis` CLI runs, you can also create an account for someone yourself with `sudo metis user create`, in either mode and with no invite. You then hand it over to them. See [Set up accounts for people](/self-hosting/operate/set-up-accounts-for-people).
+
 ## Invitations
 
 There are two kinds of invite:

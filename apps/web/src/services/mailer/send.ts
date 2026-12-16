@@ -153,3 +153,21 @@ export async function sendResetPasswordEmail(opts: { to: string; url: string }) 
     }),
   });
 }
+
+export async function sendAccountHandoverEmail(opts: { to: string; url: string }) {
+  await deliver({
+    to: opts.to,
+    from: getMailer().fromAuth,
+    subject: "Set your Metis Suite password",
+    email: MetisSuiteTemplate({
+      preview: "Your Metis Suite account is ready for you",
+      heading: "Set your password",
+      intro:
+        "Your Metis Suite account was set up for you and is now yours. Choose your password with the button below; when you first sign in, you'll set up two-factor authentication.",
+      buttonLabel: "Set password",
+      url: opts.url,
+      expiry: "This link expires in 7 days. After that, use Forgot password on the sign-in page.",
+      footer: "Didn't expect this email? Ask whoever runs your Metis Suite server.",
+    }),
+  });
+}

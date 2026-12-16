@@ -18,7 +18,9 @@ export function ResetPasswordInner() {
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(
-    error_q === "invalid_token" ? "This reset link is invalid or has expired." : null,
+    error_q?.toUpperCase() === "INVALID_TOKEN"
+      ? "This reset link is invalid or has expired."
+      : null,
   );
   const [done, setDone] = useState(false);
 

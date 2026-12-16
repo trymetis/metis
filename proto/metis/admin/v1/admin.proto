@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package metis.admin.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/trymetis/metis/apps/cli/gen/metis/admin/v1;adminv1";
+
+service AdminService {
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+  rpc HandOverUser(HandOverUserRequest) returns (HandOverUserResponse);
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  uint32 protocol = 1;
+}
+
+message CreateUserRequest {
+  string email = 1;
+  string name = 2;
+  string password = 3;
+}
+
+message CreateUserResponse {
+  string user_id = 1;
+  string email = 2;
+  string workspace_slug = 3;
+  string totp_secret = 4;
+  string totp_uri = 5;
+  repeated string backup_codes = 6;
+}
+
+message HandOverUserRequest {
+  string email = 1;
+  string password = 2;
+  string code = 3;
+}
+
+message HandOverUserResponse {
+  bool emailed = 1;
+  string link = 2;
+  google.protobuf.Timestamp link_expires_at = 3;
+}

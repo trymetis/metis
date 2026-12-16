@@ -12,3 +12,4 @@ Once your instance is running, the owner dashboard is where you watch it and cha
 - [Export and import](/self-hosting/operate/export-and-import): copy a whole instance into one encrypted file with the `metis` CLI, on its server or from your computer, and load it into new databases or a new server to restore it or move it.
 - [Troubleshooting](/self-hosting/operate/troubleshooting): deploy checks, warnings and common problems.
 - [Manage components](/self-hosting/operate/manage-components): add, change and remove the parts of a server the `metis` CLI runs, such as the updater, workers, object storage and mail gateways.
+- [Set up accounts for people](/self-hosting/operate/set-up-accounts-for-people): create an account for someone with the `metis` CLI on the server, connect their mailboxes, calendars, drives and address books, and hand the account over to them.

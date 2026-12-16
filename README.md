@@ -116,23 +116,23 @@ Open <http://localhost:3000/setup> and enter your setup code. The local SQLite f
 
 This is a Bun workspace with Turborepo, and every command runs from the repository root.
 
-| Path                                                                                                                                       | What it is                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| [`apps/web`](apps/web)                                                                                                                     | The Metis Suite app (Next.js)                                  |
-| [`apps/desktop`](apps/desktop), [`apps/mobile`](apps/mobile)                                                                               | Desktop (Electron) and mobile (Expo) apps                      |
-| [`apps/docs`](apps/docs)                                                                                                                   | The [documentation site](https://docs.trymetis.email)          |
-| [`apps/www`](apps/www)                                                                                                                     | The [website](https://www.trymetis.email)                      |
-| [`apps/gateway-cloudflare`](apps/gateway-cloudflare), [`apps/gateway-resend`](apps/gateway-resend), [`apps/gateway-ses`](apps/gateway-ses) | Mail gateways for Cloudflare Email, Resend and Amazon SES      |
-| [`apps/cli`](apps/cli)                                                                                                                     | The `metis` server CLI and updater (Go)                        |
-| [`packages/ui`](packages/ui)                                                                                                               | Shared components and theme                                    |
-| [`packages/shell-core`](packages/shell-core)                                                                                               | Logic the desktop and mobile apps share                        |
-| [`packages/gateway-contract`](packages/gateway-contract)                                                                                   | The API between the app and its mail gateways                  |
-| [`packages/updater-proto`](packages/updater-proto)                                                                                         | The updater's protocol, generated for TypeScript               |
-| [`packages/releases`](packages/releases)                                                                                                   | The release tooling behind `bun run release`                   |
-| [`packages/screenshots`](packages/screenshots)                                                                                             | The screenshot lists the docs and website share                |
-| [`proto`](proto)                                                                                                                           | The updater protocol's source, generated for TypeScript and Go |
-| [`e2e`](e2e)                                                                                                                               | End-to-end tests                                               |
-| [`e2e-cli`](e2e-cli)                                                                                                                       | End-to-end tests for the `metis` CLI                           |
+| Path                                                                                                                                       | What it is                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [`apps/web`](apps/web)                                                                                                                     | The Metis Suite app (Next.js)                                            |
+| [`apps/desktop`](apps/desktop), [`apps/mobile`](apps/mobile)                                                                               | Desktop (Electron) and mobile (Expo) apps                                |
+| [`apps/docs`](apps/docs)                                                                                                                   | The [documentation site](https://docs.trymetis.email)                    |
+| [`apps/www`](apps/www)                                                                                                                     | The [website](https://www.trymetis.email)                                |
+| [`apps/gateway-cloudflare`](apps/gateway-cloudflare), [`apps/gateway-resend`](apps/gateway-resend), [`apps/gateway-ses`](apps/gateway-ses) | Mail gateways for Cloudflare Email, Resend and Amazon SES                |
+| [`apps/cli`](apps/cli)                                                                                                                     | The `metis` server CLI and updater (Go)                                  |
+| [`packages/ui`](packages/ui)                                                                                                               | Shared components and theme                                              |
+| [`packages/shell-core`](packages/shell-core)                                                                                               | Logic the desktop and mobile apps share                                  |
+| [`packages/gateway-contract`](packages/gateway-contract)                                                                                   | The API between the app and its mail gateways                            |
+| [`packages/proto`](packages/proto)                                                                                                         | The updater's and the admin socket's protocols, generated for TypeScript |
+| [`packages/releases`](packages/releases)                                                                                                   | The release tooling behind `bun run release`                             |
+| [`packages/screenshots`](packages/screenshots)                                                                                             | The screenshot lists the docs and website share                          |
+| [`proto`](proto)                                                                                                                           | The updater protocol's source, generated for TypeScript and Go           |
+| [`e2e`](e2e)                                                                                                                               | End-to-end tests                                                         |
+| [`e2e-cli`](e2e-cli)                                                                                                                       | End-to-end tests for the `metis` CLI                                     |
 
 Each app has its own `CHANGELOG.md`, and each release's notes are in [`releases/`](releases). [AGENTS.md](AGENTS.md) and [`agent-docs/`](agent-docs) explain the architecture and the rules every change follows.
 

@@ -94,6 +94,7 @@ export const workspaceAddressBooksRouter = {
         userId: appUser.userId,
         workspaceId: appUser.workspaceId,
         addressBookId: input.addressBookId,
+        by: appActor(appUser, context.headers),
       });
       if ("error" in linked) {
         throw new ORPCError(linked.reason === "conflict" ? "CONFLICT" : "NOT_FOUND", {

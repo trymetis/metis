@@ -28,6 +28,13 @@ export async function register() {
     return;
   }
 
+  const { startAdminSocket } = await import("./admin-socket/server");
+  try {
+    await startAdminSocket();
+  } catch (err) {
+    console.error("[instrumentation] the admin socket could not start", err);
+  }
+
   const { startInProcessRunner, syncInProcessRunner } = await import("./services/workflow-runner");
   watchInstanceConfig({ onRunnerChange: syncInProcessRunner });
   startInstanceConfigPoll();
