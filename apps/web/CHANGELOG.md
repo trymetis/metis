@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Fixed
+
+- Approving an action in a chat continues when the assistant asked for several at once, such as deleting emails from more than one mailbox. It used to stay on "Approved, running..." without doing anything.
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17

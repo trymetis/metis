@@ -2,15 +2,12 @@
 
 import { useChat } from "@ai-sdk/react";
 import { Button } from "@metis/ui/components/button";
-import {
-  DefaultChatTransport,
-  lastAssistantMessageIsCompleteWithApprovalResponses,
-  type UIMessage,
-} from "ai";
+import { DefaultChatTransport, type UIMessage } from "ai";
 import { AlertTriangle, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { approvalsAnswered } from "@/ai/approvals";
 import { chatErrorText } from "@/ai/chat-error";
 import { WORKSPACE_REFERENCE_TYPES } from "@/ai/references";
 import { TURN_PART_TYPE, type WorkspaceTurnEnvelope, workspaceTurn } from "@/ai/turn";
@@ -74,7 +71,7 @@ export function AssistantChat({
     useChat({
       transport,
       messages: initialMessages,
-      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+      sendAutomaticallyWhen: approvalsAnswered,
       onError: (err) => console.error("[assistant] chat error:", err),
     });
   const pending = pendingApproval(messages);

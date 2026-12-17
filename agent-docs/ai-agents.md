@@ -197,7 +197,8 @@ Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [mcp.md](
   - `referenceLegend` turns the tokens into a system block naming exact tool arguments; an unresolvable id is listed UNRESOLVED and degrades to literal text in the transcript.
   - The `@` picker stays closed while `agentReferences.suggest` is rate-limited: `reference-composer.tsx` records the wait and its suggestion's `allow` refuses to start until it passes, so `@` is typed as plain text instead of opening an empty picker.
   - Chips also open things in the UI: a `<@member:id>` chip opens a view-only member panel beside the assistant chat (`MemberPreview`), a `<@contact:…>` chip opens the contact in the Contacts section, an `<@addressbook:…>` chip opens nothing, and the search dialog's "Ask the assistant" prefills a new chat with a chip ([search.md](search.md)).
-- **Approval flow.** A gated tool emits `approval-requested` with `approval.id = "${runId}::${toolCallId}"`. The client's `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` resubmits once every approval is answered, and `handleChatStream` resumes the run through `agent.resumeStream`.
+- **Approval flow.** A gated tool emits `approval-requested` with `approval.id = "${runId}::${toolCallId}"`. The client's `sendAutomaticallyWhen: approvalsAnswered` (`src/ai/approvals.ts`) resubmits once no approval waits, and `handleChatStream` resumes the run through `agent.resumeStream`.
+  - It ignores the step's later calls: they have no result until the run resumes, so the AI SDK's `lastAssistantMessageIsCompleteWithApprovalResponses`, which waits for them, never resubmits when the model makes several calls in one step.
 
 ## Deliberate limits
 

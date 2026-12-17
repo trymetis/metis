@@ -4,10 +4,11 @@ import { useChat } from "@ai-sdk/react";
 import { type Data, useDndContext, useDndMonitor, useDroppable } from "@dnd-kit/core";
 import { Button } from "@metis/ui/components/button";
 import { cn } from "@metis/ui/lib/utils";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport } from "ai";
 import { AlertTriangle, Bot, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 
+import { approvalsAnswered } from "@/ai/approvals";
 import { chatErrorText } from "@/ai/chat-error";
 import { AGENT_DROP_ID, TURN_PART_TYPE, viewerTimeZone } from "@/ai/turn";
 import {
@@ -107,7 +108,7 @@ export function AgentPanel<T extends { id: string }>({
     addToolApprovalResponse,
   } = useChat({
     transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    sendAutomaticallyWhen: approvalsAnswered,
     onError: (err) => console.error(`${logTag} chat error:`, err),
     onFinish: () => onTurnFinished(),
   });
