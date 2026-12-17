@@ -1160,6 +1160,7 @@ export const instanceConfig = sqliteTable(
     mailConsoleUrl: text("mail_console_url"),
     mailConsoleToken: encryptedText("mail_console_token"),
     signupDisabled: bool("signup_disabled").notNull(),
+    signupAllowedEmails: text("signup_allowed_emails", { mode: "json" }).$type<string[]>(),
     legalTermsUrl: text("legal_terms_url"),
     legalPrivacyUrl: text("legal_privacy_url"),
     legalVersion: text("legal_version").notNull(),

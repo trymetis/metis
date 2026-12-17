@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { authClient, signIn, signUp, useSession } from "@/auth/client";
+import type { SignUpMode } from "@/auth/signup-policy";
 import { rememberTwoFactorCallback } from "@/auth/two-factor-callback";
 import { AuthInput } from "@/components/auth-input";
 import { Field } from "@/components/field";
@@ -72,10 +73,10 @@ function consentRequiredMessage(legal: LegalLinks): string {
 }
 
 export function SignInInner({
-  signupDisabled,
+  signUp: signUpAccess,
   legal,
 }: {
-  signupDisabled: boolean;
+  signUp: SignUpMode;
   legal: LegalLinks | null;
 }) {
   const { data: session, isPending, isRefetching } = useSession();
@@ -288,7 +289,7 @@ export function SignInInner({
           />
         ) : (
           <>
-            {!signupDisabled && (
+            {signUpAccess !== "closed" && (
               <div className="mb-5 flex rounded-xl border border-neutral-200 dark:border-neutral-800 p-1 text-sm">
                 <Button
                   variant="ghost"
@@ -361,7 +362,7 @@ export function SignInInner({
                 />
               </Field>
 
-              {legal && !signupDisabled && (
+              {legal && signUpAccess !== "closed" && (
                 <label className="mt-1 flex cursor-pointer items-start gap-2.5 text-left text-xs text-neutral-500">
                   <Checkbox
                     checked={agreed}
@@ -430,9 +431,11 @@ export function SignInInner({
               )}
             </form>
 
-            {signupDisabled && (
+            {signUpAccess !== "open" && (
               <p className="mt-4 text-center text-xs text-neutral-500">
-                Accounts are by invitation only. Ask the instance owner or an admin to invite you.
+                {signUpAccess === "listed"
+                  ? "Only addresses the instance owner has allowed can create an account. Anyone else needs an invite."
+                  : "Accounts are by invitation only. Ask the instance owner or an admin to invite you."}
               </p>
             )}
           </>

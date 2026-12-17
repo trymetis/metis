@@ -173,6 +173,11 @@ const SCALAR_FIELDS: Partial<Record<InstanceSection, DashboardConfigField[]>> = 
       description:
         "When on, accounts are created only through invites, never through open email/password sign-up.",
     }),
+    field("allowedEmails", "Addresses that can sign up", "text", {
+      optional: true,
+      description:
+        "While invite only is on: email addresses, comma separated, whose owners can create their own account without an invite. Each one still confirms the address by email.",
+    }),
   ],
   legal: [
     field("termsUrl", "Terms URL", "url", { optional: true }),

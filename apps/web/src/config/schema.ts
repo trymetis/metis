@@ -123,8 +123,21 @@ export const rateLimitOverridesSchema = z.preprocess(
     .default({}),
 );
 
+const signupAllowedEmailsSchema = z
+  .union([z.array(z.string()), z.string()])
+  .transform((value) => [
+    ...new Set(
+      (Array.isArray(value) ? value : value.split(","))
+        .map((entry) => entry.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ])
+  .pipe(z.array(z.email("must be an email address")).max(500))
+  .default([]);
+
 export const signupSectionSchema = z.object({
   signupDisabled: envBoolSchema(true),
+  allowedEmails: signupAllowedEmailsSchema,
 });
 
 export const encryptionConfigSchema = z.object({

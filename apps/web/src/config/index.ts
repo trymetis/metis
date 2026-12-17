@@ -122,7 +122,7 @@ function seedRaw(raw: Raw): Record<string, unknown> {
     decision: raw.decision,
     phishingDetection: raw.phishingDetection,
     mailer: raw.mailer,
-    signup: { signupDisabled: app.signupDisabled },
+    signup: { signupDisabled: app.signupDisabled, allowedEmails: app.allowedEmails },
     legal: raw.legal,
     relay: {
       relayMaxMb: drive.relayMaxMb,

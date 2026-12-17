@@ -86,6 +86,7 @@ export function instanceConfigToRow(rt: InstanceConfig): InstanceConfigSettings 
     mailConsoleUrl: mailer.driver === "console" ? mailer.endpoint : null,
     mailConsoleToken: mailer.driver === "console" ? mailer.token : null,
     signupDisabled: rt.signup.signupDisabled,
+    signupAllowedEmails: rt.signup.allowedEmails,
     legalTermsUrl: rt.legal.termsUrl ?? null,
     legalPrivacyUrl: rt.legal.privacyUrl ?? null,
     legalVersion: rt.legal.version,
@@ -172,7 +173,10 @@ export function rowToInstanceConfig(row: InstanceConfigSettings): InstanceConfig
       endpoint: u(row.mailConsoleUrl),
       token: u(row.mailConsoleToken),
     },
-    signup: { signupDisabled: row.signupDisabled },
+    signup: {
+      signupDisabled: row.signupDisabled,
+      allowedEmails: row.signupAllowedEmails ?? [],
+    },
     legal: {
       termsUrl: u(row.legalTermsUrl),
       privacyUrl: u(row.legalPrivacyUrl),

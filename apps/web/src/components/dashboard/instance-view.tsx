@@ -68,11 +68,16 @@ export function InstanceView() {
         cards={{
           signup: {
             hint: "How accounts get created.",
-            badge: instance.signupDisabled ? (
-              <Badge variant="outline">Invite only</Badge>
-            ) : (
-              <ToneBadge tone="warning">Open</ToneBadge>
-            ),
+            badge:
+              instance.signUpMode === "open" ? (
+                <ToneBadge tone="warning">Open</ToneBadge>
+              ) : (
+                <Badge variant="outline">
+                  {instance.signUpMode === "listed"
+                    ? "Invites and listed addresses"
+                    : "Invite only"}
+                </Badge>
+              ),
           },
           legal: {
             hint: "What new accounts agree to at sign-up.",

@@ -63,7 +63,7 @@ export const SECTION_ENV_VARS: Record<InstanceSection, string[]> = {
     "CONSOLE_MAIL_URL",
     "CONSOLE_MAIL_TOKEN",
   ],
-  signup: ["METIS_SIGNUP_DISABLED"],
+  signup: ["METIS_SIGNUP_DISABLED", "METIS_SIGNUP_ALLOWED_EMAILS"],
   legal: ["METIS_TERMS_URL", "METIS_PRIVACY_URL", "METIS_LEGAL_VERSION"],
   relay: ["METIS_DRIVE_RELAY_MAX_MB", "METIS_DRIVE_RELAY_CONCURRENCY"],
   imageProxy: ["METIS_MAIL_IMAGE_PROXY", "METIS_MAIL_IMAGE_PROXY_MAX_MB"],
@@ -126,7 +126,10 @@ const SECTION_FILE_PATHS: Record<InstanceSection, string[][]> = {
   decision: [["decision"]],
   phishingDetection: [["phishingDetection"]],
   mailer: [["mailer"]],
-  signup: [["app", "signupDisabled"]],
+  signup: [
+    ["app", "signupDisabled"],
+    ["app", "allowedEmails"],
+  ],
   legal: [["legal"]],
   relay: [
     ["drive", "relayMaxMb"],

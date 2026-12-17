@@ -2138,6 +2138,7 @@ export const dashboardSystemInstanceOutputSchema = z.object({
   appUrl: z.string(),
   secureCookies: z.boolean(),
   signupDisabled: z.boolean(),
+  signUpMode: z.enum(["open", "listed", "closed"]),
   ownerEmail: z.string(),
   setupCode: z.enum(["unset", "live", "spent"]),
   legal: z.object({

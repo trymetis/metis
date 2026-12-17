@@ -26,6 +26,7 @@ export function legalConfigFromEnv(e: Env): Record<string, unknown> {
 export function appConfigFromEnv(e: Env): Record<string, unknown> {
   return {
     signupDisabled: e.METIS_SIGNUP_DISABLED,
+    allowedEmails: e.METIS_SIGNUP_ALLOWED_EMAILS,
     setupCode: e.METIS_SETUP_CODE,
     ownerEmail: e.METIS_OWNER_EMAIL,
     sourceUrl: e.METIS_SOURCE_URL,

@@ -25,6 +25,7 @@ import { recordSignIn } from "./last-sign-in";
 import { attachLegalConsent, enforceLegalConsent } from "./legal-consent";
 import { isOwnerEmail } from "./owner";
 import { sendSignInAlert } from "./sign-in-alert";
+import { canSignUp, signUpMode } from "./signup-policy";
 import type { TwoFactorEvent } from "./two-factor";
 import {
   TWO_FACTOR_CALLBACK_COOKIE,
@@ -91,7 +92,7 @@ function buildAuth(cfg: InstanceConfig) {
     ...authOptions({
       baseURL: config.auth.url,
       secret: config.auth.secret,
-      signupDisabled: cfg.signup.signupDisabled,
+      signupDisabled: signUpMode(cfg.signup) === "closed",
       db,
       mcpAudience: MCP_AUDIENCE,
       rateLimit,
@@ -166,6 +167,13 @@ function buildAuth(cfg: InstanceConfig) {
             throw APIError.from("FORBIDDEN", {
               code: "OWNER_ADDRESS_SETUP_ONLY",
               message: "This address is the instance owner's. Create it at /setup.",
+            });
+          }
+          if (!canSignUp(cfg.signup, typeof email === "string" ? email : "")) {
+            throw APIError.from("FORBIDDEN", {
+              code: "SIGN_UP_NOT_ALLOWED",
+              message:
+                "This address can't create an account here. Ask the instance owner or an admin to invite you.",
             });
           }
           enforceLegalConsent(ctx.headers);

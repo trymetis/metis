@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { ownerEmail } from "@/auth/owner";
 import { ownerHasAccount } from "@/auth/signup";
+import { signUpMode } from "@/auth/signup-policy";
 import { config } from "@/config";
 import { decisionEnabled, getInstanceConfig } from "@/config/runtime";
 import type { InstanceSection } from "@/config/schema";
@@ -325,6 +326,7 @@ export async function systemInstance(): Promise<DashboardSystemInstance> {
     appUrl: config.auth.url,
     secureCookies: config.auth.secureCookies,
     signupDisabled: instance.signup.signupDisabled,
+    signUpMode: signUpMode(instance.signup),
     ownerEmail: ownerEmail(),
     setupCode: await setupCodeState(),
     legal: {
@@ -610,9 +612,9 @@ export async function systemOverview(): Promise<DashboardSystemOverview> {
       badge:
         setupCode === "live"
           ? badge("Setup code live", "danger")
-          : instance.signup.signupDisabled
-            ? badge("Invite only", "neutral")
-            : badge("Open sign-up", "warning"),
+          : signUpMode(instance.signup) === "open"
+            ? badge("Open sign-up", "warning")
+            : badge("Invite only", "neutral"),
       detail: ownerEmail(),
     },
   };

@@ -6,6 +6,14 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Upgrade notes
+
+- Contains a database migration that adds a column for the addresses allowed to sign up without an invite.
+
+### Added
+
+- While sign-up is invite only, **Dashboard → System → Instance → Sign-up** can list email addresses whose owners create their own account without an invite (`METIS_SIGNUP_ALLOWED_EMAILS` sets the starting list).
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17

@@ -53,7 +53,8 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
   - Handing over ownership is changing `METIS_OWNER_EMAIL` and restarting; the new owner signs in, or claims the address on `/setup` when it has no account yet. Preflight's `syncOwnerRole` makes the previous owner an Admin ([dashboard.md](dashboard.md)).
 - **`/setup` fails shut and says only "not available".** With no setup code it 403s; the variable name goes to a server-side `console.warn` only.
 - **The owner account can't be deleted, demoted, banned, removed or invited.** `assertCanDeleteAccount` in `src/server/routes/user.ts` refuses deletion, so the owner address never becomes free while it is the owner.
-- **Every other account comes from an invite, or from self sign-up while sign-up is open.** One `invite` table carries account invites and workspace invites alike; the rules are under Invites below.
+- **Every other account comes from an invite, or from self sign-up while sign-up is open or the address is on the `allowedEmails` list.** One `invite` table carries account invites and workspace invites alike; the rules are under Invites below.
+  - `src/auth/signup-policy.ts` decides: `signUpMode` is `open`, `listed` (invite only, with a list) or `closed`, and `hooks.before` on `/sign-up/email` refuses an address `canSignUp` rejects. The list lets an address in without an invite; it never skips email verification.
   - Self sign-up refuses the owner address (`hooks.before` on `/sign-up/email`, `OWNER_ADDRESS_SETUP_ONLY`), so the owner account only ever comes from `/setup`, and an unverified row can never close `/setup`.
 - **The `signup.*` procedures are public and IP rate-limited** ([orpc.md](orpc.md)).
 - **One rule finds the client IP: the rightmost `X-Forwarded-For` hop that is not in the `proxies` section's trusted list** (`clientIp`), with any `:port` stripped; the signup limits, Better Auth and the audit log all use it.
