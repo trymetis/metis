@@ -1,3 +1,4 @@
+import { NotVisibleError } from "@/lib/errors/not-visible";
 import { statusOf } from "@/lib/errors/provider-error";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 
@@ -13,6 +14,7 @@ function httpStatus(error: unknown): number | undefined {
 }
 
 export function mapStreamError(error: unknown): string {
+  if (error instanceof NotVisibleError) return error.clientMessage;
   console.error("[ai-stream]", error);
 
   const status = httpStatus(error);

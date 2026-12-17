@@ -1,9 +1,9 @@
 import "server-only";
 import { Agent } from "@mastra/core/agent";
 
-import { getLlm } from "@/services/llm";
 import { phishingDetectionEnabled } from "@/services/phishing-detection";
 
+import { modelFor } from "../llm-context";
 import { workspaceMemory } from "../memory";
 import { chatStopWhen, finalAnswerStep, searchBudget } from "../step-budget";
 import { sortedTools, workspaceResidentTools, workspaceToolSearch } from "../tool-search";
@@ -75,7 +75,7 @@ export const workspaceAgent = new Agent({
         ? "\n- Phishing: analyse one email and get back a classification, risk score, confidence and reasons"
         : "",
     ),
-  model: () => getLlm().chat,
+  model: modelFor("chat"),
   tools: workspaceResidentTools,
   inputProcessors: () => [workspaceToolSearch(), searchBudget, finalAnswerStep, sortedTools],
   defaultOptions: { stopWhen: chatStopWhen },

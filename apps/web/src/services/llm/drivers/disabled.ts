@@ -1,7 +1,7 @@
 import "server-only";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 
-import type { LlmDriver } from "../types";
+import type { LlmModels } from "../types";
 
 function unreachable(): never {
   throw new Error(
@@ -20,7 +20,7 @@ function disabledModel(modelId: string): LanguageModelV4 {
   };
 }
 
-export function createDisabledDriver(): LlmDriver {
+export function createDisabledDriver(): LlmModels {
   return {
     chat: disabledModel("disabled-chat"),
     smartReply: disabledModel("disabled-smart-reply"),

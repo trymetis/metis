@@ -1,8 +1,7 @@
 import "server-only";
 import { Agent } from "@mastra/core/agent";
 
-import { getLlm } from "@/services/llm";
-
+import { modelFor } from "../llm-context";
 import { agentTools } from "../roster/build";
 import type { WorkflowAgent } from "../roster/entry";
 
@@ -17,7 +16,7 @@ export const workflowWriterAgent = new Agent({
   name: "Metis Workflow Writer",
   instructions: `${UNATTENDED}
 - You write, extract, summarize or classify exactly as the task says. When asked for json, reply only with json matching the requested schema.`,
-  model: () => getLlm().chat,
+  model: modelFor("chat"),
 });
 
 function agent(id: string, name: string, scope: string, roster: WorkflowAgent) {
@@ -27,7 +26,7 @@ function agent(id: string, name: string, scope: string, roster: WorkflowAgent) {
     instructions: `${UNATTENDED}
 - ${scope}
 - Every time you pass to a tool is absolute ISO-8601, resolved against the run's time and time zone given in the task.`,
-    model: () => getLlm().chat,
+    model: modelFor("chat"),
     tools: agentTools(roster),
   });
 }

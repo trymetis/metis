@@ -53,12 +53,14 @@ interface FinishedRun {
 }
 
 function recordChatUsage(scope: { userId: string; workspaceId: string }, feature: AiUsageFeature) {
-  return ({ totalUsage, steps, finishReason, runId }: FinishedRun) => {
+  return async ({ totalUsage, steps, finishReason, runId }: FinishedRun) => {
+    const llm = await getLlm(scope.userId);
     recordAiUsage({
       userId: scope.userId,
       workspaceId: scope.workspaceId,
       feature,
-      model: getLlm().chat.modelId,
+      provider: llm.provider,
+      model: llm.chat.modelId,
       usage: totalUsage,
       steps: steps?.length,
       finishReason: typeof finishReason === "string" ? finishReason : undefined,

@@ -123,7 +123,7 @@ function llmModelsRequest(llm: LlmConfig): {
   }
 }
 
-export async function checkLlm(cfg: InstanceConfig): Promise<CheckResult[]> {
+export async function checkLlm(cfg: Pick<InstanceConfig, "llm">): Promise<CheckResult[]> {
   const llm = cfg.llm;
   const request = llmModelsRequest(llm);
   if (!request || llm.driver === "disabled") {

@@ -6,9 +6,9 @@ import { createAnthropicDriver } from "./drivers/anthropic";
 import { createDisabledDriver } from "./drivers/disabled";
 import { createOpenAiDriver } from "./drivers/openai";
 import { createOpenAiCompatibleDriver } from "./drivers/openai-compatible";
-import type { LlmDriver } from "./types";
+import type { LlmDriver, LlmModels } from "./types";
 
-function buildDriver(cfg: LlmConfig): LlmDriver {
+function buildModels(cfg: LlmConfig): LlmModels {
   switch (cfg.driver) {
     case "openai":
       return createOpenAiDriver(cfg);
@@ -21,4 +21,15 @@ function buildDriver(cfg: LlmConfig): LlmDriver {
   }
 }
 
-export const getLlm: () => LlmDriver = sectionCached(["llm"], (cfg) => buildDriver(cfg.llm));
+export function buildDriver(cfg: LlmConfig, provider: string = cfg.driver): LlmDriver {
+  return {
+    ...buildModels(cfg),
+    provider,
+    summaryVision: cfg.driver !== "disabled" && cfg.summaryVision,
+    injectsSchema: cfg.driver === "openai-compatible" && !cfg.structuredOutputs,
+  };
+}
+
+export const getInstanceLlm: () => LlmDriver = sectionCached(["llm"], (cfg) =>
+  buildDriver(cfg.llm),
+);

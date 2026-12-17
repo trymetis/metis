@@ -1,5 +1,4 @@
 import "server-only";
-import { getInstanceConfig } from "@/config/runtime";
 import { htmlToText, stripQuotedText, truncate } from "@/lib/utils";
 import type { Attachment } from "@/types/mail";
 
@@ -92,11 +91,6 @@ function oneCopyEach(metas: ConvMeta[], labelled: (meta: ConvMeta) => boolean): 
   });
 }
 
-function visionEnabled(): boolean {
-  const llm = getInstanceConfig().llm;
-  return llm.driver !== "disabled" && llm.summaryVision;
-}
-
 async function resolveBody(
   adapter: MailAdapter,
   session: MailScope,
@@ -176,7 +170,8 @@ async function loadAttachments(
 export async function loadConversation(
   session: MailScope,
   messageId: string,
-  threadId?: string,
+  threadId: string | undefined,
+  vision: boolean,
 ): Promise<Conversation> {
   const adapter = session.adapter;
   const listed: ConvMeta[] = threadId
@@ -208,7 +203,7 @@ export async function loadConversation(
       const [resolved, extrasFromAttachments, headers] = await Promise.all([
         resolveBody(adapter, session, meta),
         scan
-          ? loadAttachments(adapter, meta, visionEnabled())
+          ? loadAttachments(adapter, meta, vision)
           : Promise.resolve({ parsed: [], images: [] as ConvImage[] }),
         i === lastIndex
           ? adapter.getHeaders(meta.id, AUTOMATION_HEADERS)

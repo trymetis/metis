@@ -27,6 +27,12 @@ Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [mcp.md](
 
 ## Rules
 
+- **Every model call resolves its model for the person it runs for**: `getLlm(userId)` (`src/services/llm/user.ts`) returns their own key's models (`user_llm`) or the instance's.
+  - Agents read the person from the request context (`src/mastra/llm-context.ts` → `modelFor`): the agent scope's user, or the one `llmRequestContext` sets for agents that run without a scope. A call with neither counts as nobody's, so it never uses a person's key.
+  - The instance's `requireOwnKey` makes `getLlm` throw `OwnAiKeyRequiredError` for everyone but the owner; its message reaches the person as written.
+  - A person picks a provider from `USER_LLM_PROVIDERS`, never a base URL: the server only connects to hosts the operator or this list names.
+  - AI as a whole stays an instance switch: with the instance's LLM driver `disabled`, own keys do nothing.
+
 ### One switch
 
 - **AI is one concept behind one switch.** Decision models count as AI exactly as the LLM does.

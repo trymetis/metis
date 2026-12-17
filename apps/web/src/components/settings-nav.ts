@@ -4,6 +4,7 @@ import {
   EyeOff,
   HardDrive,
   History,
+  KeyRound,
   Link2,
   Mail,
   Plug,
@@ -70,6 +71,13 @@ export const ACCOUNT_SETTINGS_NAV = [
     label: "Address books",
     icon: BookUser,
     keywords: ["contacts", "accounts"],
+  },
+  {
+    href: "/settings/ai-key",
+    label: "AI key",
+    icon: KeyRound,
+    keywords: ["ai", "model", "api key", "provider"],
+    ai: true,
   },
   { href: "/settings/mcp", label: "MCP clients", icon: Plug, keywords: ["mcp", "ai"], ai: true },
   {

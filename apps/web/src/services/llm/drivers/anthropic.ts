@@ -3,9 +3,9 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 
 import type { AnthropicLLMConfig } from "@/config/schema";
 
-import type { LlmDriver } from "../types";
+import type { LlmModels } from "../types";
 
-export function createAnthropicDriver(cfg: AnthropicLLMConfig): LlmDriver {
+export function createAnthropicDriver(cfg: AnthropicLLMConfig): LlmModels {
   const provider = createAnthropic({ apiKey: cfg.apiKey });
   return {
     chat: provider(cfg.chatModel),

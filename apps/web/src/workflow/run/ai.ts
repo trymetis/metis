@@ -3,6 +3,7 @@ import { modelMessageSchema } from "ai";
 import { z } from "zod";
 
 import { WORKFLOW_AGENTS, workflowWriterAgent } from "@/mastra/agents/workflow-agents";
+import { llmRequestContext } from "@/mastra/llm-context";
 import { principalRequestContext } from "@/mastra/runtime-context";
 import {
   DecisionConfigError,
@@ -11,7 +12,7 @@ import {
   decisionUsageProvider,
   getDecision,
 } from "@/services/decision";
-import { getLlm, structuredOutput } from "@/services/llm";
+import { getLlm, type LlmDriver, OwnAiKeyRequiredError, structuredOutput } from "@/services/llm";
 
 import {
   answerLabel,
@@ -136,8 +137,27 @@ function cleanData(decls: FieldDecl[], data: unknown): Record<string, unknown> {
   );
 }
 
-function usage(ctx: StepCtx, feature: "workflow-ai", result: { totalUsage?: unknown }) {
-  ctx.usage({ feature, provider: "", model: getLlm().chat.modelId, usage: result.totalUsage });
+async function stepLlm(ctx: StepCtx): Promise<LlmDriver> {
+  try {
+    return await getLlm(ctx.principal.userId);
+  } catch (err) {
+    if (err instanceof OwnAiKeyRequiredError) throw new BlockedError(err.message);
+    throw err;
+  }
+}
+
+function usage(
+  ctx: StepCtx,
+  llm: LlmDriver,
+  feature: "workflow-ai",
+  result: { totalUsage?: unknown },
+) {
+  ctx.usage({
+    feature,
+    provider: llm.provider,
+    model: llm.chat.modelId,
+    usage: result.totalUsage,
+  });
 }
 
 async function structured(
@@ -146,15 +166,17 @@ async function structured(
   decls: FieldDecl[],
 ): Promise<{ data: Record<string, unknown>; complete: boolean }> {
   const schema = fieldsObject(decls);
+  const llm = await stepLlm(ctx);
   const result = await workflowWriterAgent.generate(prompt, {
     structuredOutput: {
-      ...structuredOutput(schema),
+      ...structuredOutput(llm, schema),
       errorStrategy: "fallback",
       fallbackValue: null,
     },
     abortSignal: ctx.signal,
+    requestContext: llmRequestContext(ctx.principal.userId),
   });
-  usage(ctx, "workflow-ai", result);
+  usage(ctx, llm, "workflow-ai", result);
   if (result.usedFallbackValue || !result.object)
     return { data: cleanData(decls, {}), complete: false };
   return { data: cleanData(decls, result.object), complete: true };
@@ -261,8 +283,12 @@ const generate: Runner = {
         complete ? "filled in" : "could not fill in every field",
       );
     }
-    const result = await workflowWriterAgent.generate(prompt, { abortSignal: ctx.signal });
-    usage(ctx, "workflow-ai", result);
+    const llm = await stepLlm(ctx);
+    const result = await workflowWriterAgent.generate(prompt, {
+      abortSignal: ctx.signal,
+      requestContext: llmRequestContext(ctx.principal.userId),
+    });
+    usage(ctx, llm, "workflow-ai", result);
     return emit({ text: result.text.trim(), data: {}, complete: true }, "written");
   },
 };
@@ -290,11 +316,12 @@ const summarize: Runner = {
   async run(ctx, params) {
     await requireAiFor(ctx, params, [params.source]);
     const length = LENGTHS[text(params, "length")] ?? "one sentence";
+    const llm = await stepLlm(ctx);
     const result = await workflowWriterAgent.generate(
       `Summarize this in ${length}. Be concrete; keep names, dates and amounts.\n\n<source>\n${sourceText(params.source)}\n</source>`,
-      { abortSignal: ctx.signal },
+      { abortSignal: ctx.signal, requestContext: llmRequestContext(ctx.principal.userId) },
     );
-    usage(ctx, "workflow-ai", result);
+    usage(ctx, llm, "workflow-ai", result);
     return emit({ summary: result.text.trim() }, "summarized");
   },
 };
@@ -314,18 +341,20 @@ const classify: Runner = {
     const list = categories
       .map((c) => `- ${c.id}: ${c.name}${c.description ? ` — ${c.description}` : ""}`)
       .join("\n");
+    const llm = await stepLlm(ctx);
     const result = await workflowWriterAgent.generate(
       `${instructions ? `${instructions}\n\n` : ""}Put the source in exactly one category, or "other" when none fits.\n\nCategories:\n${list}\n\n<source>\n${sourceText(params.source)}\n</source>`,
       {
         structuredOutput: {
-          ...structuredOutput(schema),
+          ...structuredOutput(llm, schema),
           errorStrategy: "fallback",
           fallbackValue: { category: "other", confidence: 0 },
         },
         abortSignal: ctx.signal,
+        requestContext: llmRequestContext(ctx.principal.userId),
       },
     );
-    usage(ctx, "workflow-ai", result);
+    usage(ctx, llm, "workflow-ai", result);
     const picked = record(result.object);
     const id =
       typeof picked.category === "string" && ids.includes(picked.category)
@@ -437,6 +466,7 @@ const agent: Runner = {
   async run(ctx, params, item) {
     const { kind, rc } = await agentContext(ctx, params, item);
     if (!rc) throw new BlockedError("AI is turned off for what this agent would read");
+    const llm = await stepLlm(ctx);
     const runner = WORKFLOW_AGENTS[kind];
     const prior = agentState(ctx);
     const maxRounds = numberOf(params, "maxSteps", 8);
@@ -477,8 +507,8 @@ const agent: Runner = {
       });
       ctx.usage({
         feature: "workflow-agent",
-        provider: "",
-        model: getLlm().chat.modelId,
+        provider: llm.provider,
+        model: llm.chat.modelId,
         usage: result.totalUsage,
       });
       state.rounds += 1;

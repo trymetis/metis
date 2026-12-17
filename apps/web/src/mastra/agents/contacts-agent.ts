@@ -1,8 +1,7 @@
 import "server-only";
 import { Agent } from "@mastra/core/agent";
 
-import { getLlm } from "@/services/llm";
-
+import { modelFor } from "../llm-context";
 import { agentTools } from "../roster/build";
 import { chatStopWhen, finalAnswerStep } from "../step-budget";
 
@@ -35,7 +34,7 @@ export const contactsAgent = new Agent({
   id: "contactsAgent",
   name: "Metis Contacts Assistant",
   instructions: CONTACTS_INSTRUCTIONS,
-  model: () => getLlm().chat,
+  model: modelFor("chat"),
   tools: agentTools("contacts"),
   inputProcessors: [finalAnswerStep],
   defaultOptions: { stopWhen: chatStopWhen },

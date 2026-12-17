@@ -1,8 +1,7 @@
 import "server-only";
 import { Agent } from "@mastra/core/agent";
 
-import { getLlm } from "@/services/llm";
-
+import { modelFor } from "../llm-context";
 import { agentTools } from "../roster/build";
 import { chatStopWhen, finalAnswerStep } from "../step-budget";
 
@@ -41,7 +40,7 @@ export const driveAgent = new Agent({
   id: "driveAgent",
   name: "Metis Drive Assistant",
   instructions: DRIVE_INSTRUCTIONS,
-  model: () => getLlm().chat,
+  model: modelFor("chat"),
   tools: agentTools("drive"),
   inputProcessors: [finalAnswerStep],
   defaultOptions: { stopWhen: chatStopWhen },

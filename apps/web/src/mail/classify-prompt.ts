@@ -1,11 +1,11 @@
 import { BUILT_IN_LABELS, type ClassifyItemInput, classifyResultSchema } from "@/server/schema";
-import { structuredOutput } from "@/services/llm";
+import { type LlmDriver, structuredOutput } from "@/services/llm";
 
 import { LABEL_DESCRIPTIONS } from "./label-meta";
 
-export const CLASSIFY_GENERATE_OPTIONS = {
-  structuredOutput: structuredOutput(classifyResultSchema),
-};
+export function classifyGenerateOptions(llm: LlmDriver) {
+  return { structuredOutput: structuredOutput(llm, classifyResultSchema) };
+}
 
 export function classifyPrompt(
   emails: ClassifyItemInput[],

@@ -3,15 +3,14 @@ import { convertMessages, type MastraDBMessage } from "@mastra/core/agent/messag
 import type { StorageThreadType } from "@mastra/core/memory";
 import { Memory } from "@mastra/memory";
 
-import { getLlm } from "@/services/llm";
-
+import { modelFor } from "./llm-context";
 import { storage } from "./storage";
 
 export const workspaceMemory = new Memory({
   storage,
   options: {
     generateTitle: {
-      model: () => getLlm().summary,
+      model: modelFor("summary"),
       instructions:
         "Write a title of at most six words naming what the user is trying to do. No quotes, no trailing punctuation, no prefix like 'Title:'.",
     },

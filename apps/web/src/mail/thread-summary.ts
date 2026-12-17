@@ -5,9 +5,10 @@ import { decodeHTMLStrict } from "entities";
 import { recordAiUsage } from "@/ai/usage";
 import { keysOf } from "@/lib/guards";
 import { summarizerAgent } from "@/mastra/agents/summarizer";
+import { llmRequestContext } from "@/mastra/llm-context";
 import type { SummaryPreviewThread } from "@/server/schema";
 import { decideOne, decisionEnabled, decisionUsageProvider } from "@/services/decision";
-import { getLlm, structuredOutput } from "@/services/llm";
+import { getLlm, type LlmDriver, OwnAiKeyRequiredError, structuredOutput } from "@/services/llm";
 import { enforceRateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import type { ThreadSummary } from "@/types/thread-summary";
@@ -54,13 +55,15 @@ function retryDue(summary: ThreadSummary): boolean {
 
 function trackSummaryUsage(
   session: MailScope,
+  llm: LlmDriver,
   result: { totalUsage?: unknown; steps?: unknown[]; finishReason?: unknown },
 ) {
   recordAiUsage({
     userId: session.userId,
     workspaceId: session.workspaceId,
     feature: "thread-summary",
-    model: getLlm().summary.modelId,
+    provider: llm.provider,
+    model: llm.summary.modelId,
     usage: result.totalUsage,
     steps: result.steps?.length,
     finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
@@ -205,6 +208,7 @@ async function gateSummary(session: MailScope, msgs: ConvMsg[]): Promise<GateVer
 
 async function generateCards(
   session: MailScope,
+  llm: LlmDriver,
   messages: ModelMessage[],
   instructions: string,
   allowed: AllowedLinks,
@@ -212,22 +216,25 @@ async function generateCards(
 ): Promise<ThreadSummary> {
   const result = await summarizerAgent.generate(messages, {
     instructions,
-    structuredOutput: structuredOutput(summaryOutputSchemaFor(types)),
+    structuredOutput: structuredOutput(llm, summaryOutputSchemaFor(types)),
+    requestContext: llmRequestContext(session.userId),
     modelSettings: { maxOutputTokens: MAX_OUTPUT_TOKENS },
   });
-  trackSummaryUsage(session, result);
+  trackSummaryUsage(session, llm, result);
   const output: SummaryOutput = result.object;
   return { cards: restrictLinks(cardsFromOutput(output), allowed) };
 }
 
 function fullBuild(
   session: MailScope,
+  llm: LlmDriver,
   conversation: Conversation,
   recent: ConvMsg[],
   types: CardTypes,
 ): Promise<ThreadSummary> {
   return generateCards(
     session,
+    llm,
     buildPrompt(
       conversation,
       recent,
@@ -241,6 +248,7 @@ function fullBuild(
 
 function refine(
   session: MailScope,
+  llm: LlmDriver,
   conversation: Conversation,
   prev: ThreadSummary,
   newMsgs: ConvMsg[],
@@ -248,6 +256,7 @@ function refine(
 ): Promise<ThreadSummary> {
   return generateCards(
     session,
+    llm,
     buildPrompt(
       conversation,
       newMsgs,
@@ -259,8 +268,8 @@ function refine(
   );
 }
 
-function summaryModelKey(): string {
-  return `${getLlm().summary.modelId}#${SUMMARY_FORMAT}`;
+function summaryModelKey(llm: LlmDriver): string {
+  return `${llm.summary.modelId}#${SUMMARY_FORMAT}`;
 }
 
 export async function buildThreadSummary(
@@ -270,9 +279,10 @@ export async function buildThreadSummary(
   beforeModel?: () => Promise<void>,
 ): Promise<SummaryResponse> {
   const scopedThread = scopeMessage(session, threadId ?? messageId);
-  const model = summaryModelKey();
+  const llm = await getLlm(session.userId);
+  const model = summaryModelKey(llm);
 
-  const conversation = await loadConversation(session, messageId, threadId);
+  const conversation = await loadConversation(session, messageId, threadId, llm.summaryVision);
   const msgs = conversation.messages;
   const lastMsg = msgs.at(-1);
   if (!lastMsg) {
@@ -319,7 +329,7 @@ export async function buildThreadSummary(
         summary = current.summary;
         incrementCount = current.incrementCount;
       } else {
-        summary = await refine(session, conversation, current.summary, newMsgs, verdict.types);
+        summary = await refine(session, llm, conversation, current.summary, newMsgs, verdict.types);
         incrementCount = current.incrementCount + 1;
       }
     } else {
@@ -327,7 +337,7 @@ export async function buildThreadSummary(
       const verdict = await gateSummary(session, recent);
       summary = verdict.skip
         ? { cards: [], skipped: true }
-        : await fullBuild(session, conversation, recent, verdict.types);
+        : await fullBuild(session, llm, conversation, recent, verdict.types);
     }
   } catch (err) {
     console.error("[mail/summary] generation failed:", err);
@@ -368,6 +378,11 @@ export async function cachedSummaryCards(
   session: MailScope,
   threads: readonly SummaryPreviewThread[],
 ): Promise<Record<string, SummaryCard>> {
+  const llm = await getLlm(session.userId).catch((err: unknown) => {
+    if (err instanceof OwnAiKeyRequiredError) return null;
+    throw err;
+  });
+  if (!llm) return {};
   const scoped = threads.flatMap((t) => {
     try {
       const thread = scopeMessage(session, t.threadId);
@@ -379,7 +394,7 @@ export async function cachedSummaryCards(
   });
   const rows = await getThreadSummaries(scoped.map((s) => s.thread));
   const byKey = new Map(rows.map((r) => [`${r.mailboxId}\u0000${r.threadKey}`, r]));
-  const model = summaryModelKey();
+  const model = summaryModelKey(llm);
   const cards: Record<string, SummaryCard> = {};
   for (const { threadId, thread, latestAt } of scoped) {
     const row = byKey.get(`${thread.mailboxId}\u0000${thread.messageId}`);

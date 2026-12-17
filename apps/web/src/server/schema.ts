@@ -59,6 +59,7 @@ import {
   UNSUBSCRIBE_STATUSES,
 } from "@/types/mail";
 import { PREFLIGHT_WARNING_KINDS } from "@/types/preflight";
+import { USER_LLM_PROVIDERS } from "@/types/user-llm";
 import {
   WORKSPACE_AI_POLICIES,
   WORKSPACE_INVITE_ROLES,
@@ -234,6 +235,24 @@ export const preferencesSchema = z.object({
   mailCleanLinks: z.boolean(),
   signInAlerts: z.boolean(),
 });
+export const aiKeyStatusSchema = z.object({
+  key: z
+    .object({
+      provider: z.enum(USER_LLM_PROVIDERS),
+      model: z.string(),
+      hint: z.string().nullable(),
+    })
+    .nullable(),
+  required: z.boolean(),
+});
+export type AiKeyStatus = z.infer<typeof aiKeyStatusSchema>;
+
+export const saveAiKeyInputSchema = z.object({
+  provider: z.enum(USER_LLM_PROVIDERS),
+  apiKey: z.string().trim().min(1).max(500).optional(),
+  model: z.string().trim().min(1, "Enter a model name").max(200),
+});
+
 export const updatePreferencesInputSchema = preferencesSchema.partial();
 
 const remoteAllowAddressSchema = z

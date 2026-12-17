@@ -2,6 +2,7 @@ import "server-only";
 import { recordAiUsage } from "@/ai/usage";
 import { htmlToText, truncate } from "@/lib/utils";
 import { drafterAgent } from "@/mastra/agents/drafter";
+import { llmRequestContext } from "@/mastra/llm-context";
 import type { ApologyTone, ReplyStance, RewriteMode } from "@/server/schema";
 import { getLlm } from "@/services/llm";
 
@@ -14,15 +15,17 @@ const REWRITE_GUIDANCE: Record<RewriteMode, string> = {
   friendly: "Make it warmer and friendlier, keeping its meaning and facts.",
 };
 
-function recordDraftUsage(
+async function recordDraftUsage(
   mail: MailSession,
   result: { totalUsage?: unknown; steps?: unknown[]; finishReason?: unknown },
 ) {
+  const llm = await getLlm(mail.userId);
   recordAiUsage({
     userId: mail.userId,
     workspaceId: mail.workspaceId,
     feature: "draft-reply",
-    model: getLlm().smartReply.modelId,
+    provider: llm.provider,
+    model: llm.smartReply.modelId,
     usage: result.totalUsage,
     steps: result.steps?.length,
     finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
@@ -66,6 +69,7 @@ Tone: ${toneGuidance}
 
 Write the apology body.`,
     {
+      requestContext: llmRequestContext(mail.userId),
       instructions: `You draft an apology reply for an email. Rules:
 - Acknowledge the specific issue named by the user — don't be vague.
 - Take responsibility without over-explaining.
@@ -76,7 +80,7 @@ Write the apology body.`,
     },
   );
 
-  recordDraftUsage(mail, result);
+  await recordDraftUsage(mail, result);
 
   return paragraphsHtml(result.text);
 }
@@ -122,6 +126,7 @@ ${input.draft.trim()}
 }
 Write the reply body.`,
     {
+      requestContext: llmRequestContext(mail.userId),
       instructions: `You draft a reply in a specific stance the user has chosen. Rules:
 - Match the requested stance exactly — don't hedge into a different one.
 - Plain prose, 2-4 sentences. No greeting, no signature, no placeholders like [Name].
@@ -130,7 +135,7 @@ Write the reply body.`,
     },
   );
 
-  recordDraftUsage(mail, result);
+  await recordDraftUsage(mail, result);
 
   return paragraphsHtml(result.text);
 }
@@ -142,6 +147,7 @@ export async function rewriteText(
   const result = await drafterAgent.generate(
     `${REWRITE_GUIDANCE[input.mode]}\n\nText:\n${input.text}`,
     {
+      requestContext: llmRequestContext(mail.userId),
       instructions: `You edit a passage the user selected in an email they are writing. Rules:
 - Return only the edited passage, with no preface, quotes or explanation.
 - Keep the user's language, names, numbers, dates and links exactly.
@@ -149,6 +155,6 @@ export async function rewriteText(
     },
   );
 
-  recordDraftUsage(mail, result);
+  await recordDraftUsage(mail, result);
   return result.text.trim();
 }

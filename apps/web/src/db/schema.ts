@@ -33,6 +33,7 @@ import {
 } from "@/types/mail";
 import type { PreflightWarning } from "@/types/preflight";
 import type { ThreadSummary } from "@/types/thread-summary";
+import { USER_LLM_PROVIDERS } from "@/types/user-llm";
 import {
   WORKSPACE_AI_POLICIES,
   WORKSPACE_PHISHING_DETECTION_POLICIES,
@@ -985,6 +986,16 @@ export const userPrefs = sqliteTable("user_prefs", {
   updatedAt: timestamp("updated_at").notNull(),
 });
 
+export const userLlm = sqliteTable("user_llm", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => authSchemas.user.id, { onDelete: "cascade" }),
+  provider: text("provider", { enum: USER_LLM_PROVIDERS }).notNull(),
+  apiKey: encryptedText("api_key").notNull(),
+  model: text("model").notNull(),
+  updatedAt: timestamp("updated_at").notNull(),
+});
+
 export const mailRemoteAllow = sqliteTable(
   "mail_remote_allow",
   {
@@ -1135,6 +1146,7 @@ export const instanceConfig = sqliteTable(
     llmClassifierModel: text("llm_classifier_model"),
     llmSummaryModel: text("llm_summary_model"),
     llmSummaryVision: bool("llm_summary_vision"),
+    llmRequireOwnKey: bool("llm_require_own_key"),
     decisionDriver: text("decision_driver"),
     decisionModel: text("decision_model"),
     decisionBaseUrl: text("decision_base_url"),

@@ -134,6 +134,7 @@ export function llmConfigFromEnv(e: Env): Record<string, unknown> {
     classifierModel: e.METIS_LLM_CLASSIFIER_MODEL,
     summaryModel: e.METIS_LLM_SUMMARY_MODEL,
     summaryVision: e.METIS_LLM_SUMMARY_VISION,
+    requireOwnKey: e.METIS_LLM_REQUIRE_OWN_KEY,
   };
 }
 

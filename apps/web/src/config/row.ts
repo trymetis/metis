@@ -60,6 +60,7 @@ export function instanceConfigToRow(rt: InstanceConfig): InstanceConfigSettings 
     llmClassifierModel: llm?.classifierModel ?? null,
     llmSummaryModel: llm?.summaryModel ?? null,
     llmSummaryVision: llm ? llm.summaryVision : null,
+    llmRequireOwnKey: llm ? llm.requireOwnKey : null,
     decisionDriver: rt.decision.driver,
     decisionModel: decision?.model ?? null,
     decisionBaseUrl: decision?.driver === "systemone" ? decision.baseURL : null,
@@ -138,6 +139,7 @@ export function rowToInstanceConfig(row: InstanceConfigSettings): InstanceConfig
       classifierModel: u(row.llmClassifierModel),
       summaryModel: u(row.llmSummaryModel),
       summaryVision: u(row.llmSummaryVision),
+      requireOwnKey: u(row.llmRequireOwnKey),
     },
     decision: {
       driver: u(row.decisionDriver),

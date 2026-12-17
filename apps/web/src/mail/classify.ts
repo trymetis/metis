@@ -5,13 +5,14 @@ import { recordAiUsage } from "@/ai/usage";
 import { db } from "@/db";
 import { mailboxLabel, mailLabel } from "@/db/schema";
 import { classifierAgent } from "@/mastra/agents/classifier";
+import { llmRequestContext } from "@/mastra/llm-context";
 import { BUILT_IN_LABELS, type ClassifyItemInput } from "@/server/schema";
 import { decisionEnabled } from "@/services/decision";
-import { getLlm } from "@/services/llm";
+import { getLlm, OwnAiKeyRequiredError } from "@/services/llm";
 import { labelsApplied } from "@/workflow/hooks";
 
 import { compositeId } from "./aggregate";
-import { CLASSIFY_GENERATE_OPTIONS, classifyPrompt } from "./classify-prompt";
+import { classifyGenerateOptions, classifyPrompt } from "./classify-prompt";
 import { classifyByDecision, labelsIn, labelTargets } from "./labels";
 import { type MailSession, mailboxIds, policyForMailbox, scopeMessage } from "./session";
 
@@ -74,16 +75,18 @@ export async function classifyMessages(
     }
 
     try {
-      const result = await classifierAgent.generate(
-        classifyPrompt(toClassify, customLabels),
-        CLASSIFY_GENERATE_OPTIONS,
-      );
+      const llm = await getLlm(mail.userId);
+      const result = await classifierAgent.generate(classifyPrompt(toClassify, customLabels), {
+        ...classifyGenerateOptions(llm),
+        requestContext: llmRequestContext(mail.userId),
+      });
 
       recordAiUsage({
         userId: mail.userId,
         workspaceId: mail.workspaceId,
         feature: "classify",
-        model: getLlm().classifier.modelId,
+        provider: llm.provider,
+        model: llm.classifier.modelId,
         usage: result.totalUsage,
         steps: result.steps?.length,
         finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
@@ -99,7 +102,9 @@ export async function classifyMessages(
         })
         .filter((c): c is { id: string; label: string; confidence: number } => c !== null);
     } catch (err) {
-      console.error("[mail/labels] classify AI call failed:", err);
+      if (!(err instanceof OwnAiKeyRequiredError)) {
+        console.error("[mail/labels] classify AI call failed:", err);
+      }
     }
   }
 

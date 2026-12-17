@@ -5,7 +5,7 @@ import { parseUIMessages } from "@/ai/messages";
 import { getDriveSession } from "@/drive/session";
 import { streamDriveChat } from "@/mastra/chat-streams";
 import { driveChatInputSchema } from "@/server/schema";
-import { aiEnabled } from "@/services/llm";
+import { aiEnabled, withoutAiKey } from "@/services/llm";
 import { rateLimit, tooManyRequests } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 
@@ -36,6 +36,9 @@ export async function POST(request: Request) {
 
   const rl = await rateLimit(session.userId, RATE_LIMITS.aiChat);
   if (!rl.ok) return tooManyRequests(rl);
+
+  const keyless = await withoutAiKey(session.userId);
+  if (keyless) return keyless;
 
   const stream = await streamDriveChat(session, h, {
     messages,

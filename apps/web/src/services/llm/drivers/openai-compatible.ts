@@ -3,9 +3,9 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
 import type { OpenAICompatibleLLMConfig } from "@/config/schema";
 
-import type { LlmDriver } from "../types";
+import type { LlmModels } from "../types";
 
-export function createOpenAiCompatibleDriver(cfg: OpenAICompatibleLLMConfig): LlmDriver {
+export function createOpenAiCompatibleDriver(cfg: OpenAICompatibleLLMConfig): LlmModels {
   const provider = createOpenAICompatible({
     name: cfg.name ?? "openai-compatible",
     baseURL: cfg.baseUrl,

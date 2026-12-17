@@ -68,6 +68,7 @@ export const RATE_LIMITS = {
   connectionsCredential: { scope: "connections-credential", limit: 10, windowSec: HOUR },
 
   userPreferences: { scope: "user-preferences", limit: 30, windowSec: MINUTE },
+  aiKeySave: { scope: "ai-key-save", limit: 10, windowSec: MINUTE },
   dataExport: { scope: "data-export", limit: 5, windowSec: 10 * MINUTE },
   deleteAccount: stepUp("delete-account", 5),
   transferOwnership: stepUp("transfer-ownership"),

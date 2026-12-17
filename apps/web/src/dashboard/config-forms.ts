@@ -85,6 +85,11 @@ const SCALAR_FIELDS: Partial<Record<InstanceSection, DashboardConfigField[]>> = 
       ...when("driver", ...LLM_KEYED),
     }),
     field("summaryVision", "Images in summaries", "boolean", when("driver", ...LLM_KEYED)),
+    field("requireOwnKey", "Others need their own key", "boolean", {
+      ...when("driver", ...LLM_KEYED),
+      description:
+        "When on, only you, the owner, use this key. Everyone else adds their own under Settings, AI key, before AI works for them.",
+    }),
   ],
   decision: [
     field("driver", "Driver", "select", { options: ["systemone", "openai", "disabled"] }),

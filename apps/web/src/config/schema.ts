@@ -503,6 +503,7 @@ const llmModelFields = {
   classifierModel: z.string().min(1),
   summaryModel: z.string().min(1),
   summaryVision: envBoolSchema(false),
+  requireOwnKey: envBoolSchema(false),
 };
 
 export const llmConfigSchema = withDefaultDriver(

@@ -6,6 +6,15 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Upgrade notes
+
+- Contains a database migration that adds a table for people's own AI keys and a column for the setting that requires them.
+
+### Added
+
+- **Settings → AI key** lets each person run AI on their own DeepSeek, OpenAI, Anthropic or OpenRouter account. Keys are stored encrypted, checked when saved and used only for that person's requests.
+- **Dashboard → System → LLM → Others need their own key** (`METIS_LLM_REQUIRE_OWN_KEY`) keeps the server's key for the instance owner; everyone else adds their own before AI works for them.
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17

@@ -82,6 +82,10 @@ export function formatAuditEvent(event: AuditEvent): string {
       return `${actor} removed the passkey ${quoted(target)}`;
     case "sign_in_alerts.disabled":
       return `${actor} turned off sign-in alerts`;
+    case "ai_key.saved":
+      return `${actor} saved their own ${quoted(target)} AI key`;
+    case "ai_key.removed":
+      return `${actor} removed their own AI key`;
     case "mcp_client.created":
       return `${actor} added the MCP client ${quoted(target)}`;
     case "mcp_client.approved":
@@ -203,6 +207,10 @@ export function auditPhrase(action: AuditAction, kind: AuditResourceKind | null)
       return "removed the passkey";
     case "sign_in_alerts.disabled":
       return "turned off sign-in alerts";
+    case "ai_key.saved":
+      return "saved their own ai key";
+    case "ai_key.removed":
+      return "removed their own ai key";
     case "mcp_client.created":
       return "added the mcp client";
     case "mcp_client.approved":

@@ -2,6 +2,7 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
 
+import { aiKeyStatus, removeAiKey, saveAiKey } from "@/account/ai-key";
 import { deleteAccount, sharedWorkspacesBlockMessage } from "@/account/delete";
 import { buildDataExport } from "@/account/export";
 import { appActor, recordAuditEvent } from "@/audit";
@@ -9,12 +10,14 @@ import { isOwnerEmail } from "@/auth/owner";
 import { getAuth, invalidSecondFactorMessage, verify2FA } from "@/auth/server";
 import { db } from "@/db";
 import { mailRemoteAllow, session, userPrefs } from "@/db/schema";
-import { RateLimitedError, rateLimit } from "@/services/rate-limit";
+import { aiEnabled } from "@/services/llm";
+import { enforceRateLimit, RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import { getWorkspaceBySlug, planAccountDelete, setDefaultWorkspaceSlug } from "@/workspace";
 
 import { appSession } from "../middlewares/app-session";
 import {
+  aiKeyStatusSchema,
   dataExportSchema,
   deleteAccountEmailSchema,
   deleteAccountInputSchema,
@@ -26,6 +29,7 @@ import {
   remoteAllowInputSchema,
   revokeRemoteAllowInputSchema,
   revokeUserSessionInputSchema,
+  saveAiKeyInputSchema,
   successSchema,
   type UserPreferences,
   updatePreferencesInputSchema,
@@ -120,6 +124,30 @@ export const userRouter = {
   getPreferences: appSession
     .output(preferencesSchema)
     .handler(async ({ context }) => storedPreferences(context.appUser.userId)),
+
+  aiKey: appSession
+    .output(aiKeyStatusSchema)
+    .handler(async ({ context }) => aiKeyStatus(context.appUser.user)),
+
+  saveAiKey: appSession
+    .input(saveAiKeyInputSchema)
+    .output(aiKeyStatusSchema)
+    .handler(async ({ input, context }) => {
+      const { userId, user } = context.appUser;
+      if (!aiEnabled()) {
+        throw new ORPCError("PRECONDITION_FAILED", { message: "AI is off on this instance" });
+      }
+      await enforceRateLimit(userId, RATE_LIMITS.aiKeySave);
+      const refused = await saveAiKey(userId, appActor(context.appUser, context.headers), input);
+      if (refused) throw new ORPCError("BAD_REQUEST", { message: refused.error });
+      return aiKeyStatus(user);
+    }),
+
+  removeAiKey: appSession.output(aiKeyStatusSchema).handler(async ({ context }) => {
+    const { userId, user } = context.appUser;
+    await removeAiKey(userId, appActor(context.appUser, context.headers));
+    return aiKeyStatus(user);
+  }),
 
   updatePreferences: appSession
     .input(updatePreferencesInputSchema)

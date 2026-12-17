@@ -3,9 +3,9 @@ import { createOpenAI } from "@ai-sdk/openai";
 
 import type { OpenAILLMConfig } from "@/config/schema";
 
-import type { LlmDriver } from "../types";
+import type { LlmModels } from "../types";
 
-export function createOpenAiDriver(cfg: OpenAILLMConfig): LlmDriver {
+export function createOpenAiDriver(cfg: OpenAILLMConfig): LlmModels {
   const provider = createOpenAI({ apiKey: cfg.apiKey });
   return {
     chat: provider.chat(cfg.chatModel),

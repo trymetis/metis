@@ -1,9 +1,9 @@
 import "server-only";
 import { Agent } from "@mastra/core/agent";
 
-import { getLlm } from "@/services/llm";
 import { phishingDetectionEnabled } from "@/services/phishing-detection";
 
+import { modelFor } from "../llm-context";
 import { agentTools } from "../roster/build";
 import { chatStopWhen, finalAnswerStep } from "../step-budget";
 
@@ -62,7 +62,7 @@ export const mailboxAgent = new Agent({
         ? "- analyzePhishing — returns classification, risk score, confidence, reasons for one email"
         : "",
     ),
-  model: () => getLlm().chat,
+  model: modelFor("chat"),
   tools: agentTools("mailbox"),
   inputProcessors: [finalAnswerStep],
   defaultOptions: { stopWhen: chatStopWhen },
