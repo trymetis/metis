@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Fixed
+
+- On IMAP mailboxes, deleting, archiving or restoring a message that is no longer in the folder it was listed in now fails with an error. The assistant no longer reports a message as deleted when nothing was moved, such as one it had just archived.
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17

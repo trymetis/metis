@@ -60,7 +60,9 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - So an IMAP or Outlook message archived and restored keeps its AI label (which the summarizer prompt carries) and its read-later mark.
   - `batchDelete` returns the ids that changed (old → new): IMAP from `COPYUID`, Graph from each batched `move` to Deleted Items (the same move `deleteMessage` makes), Zoho by re-encoding each id with the Trash folder; Gmail and the gateways keep their ids and return none.
   - A failed re-key logs `[mail]` and leaves the move, which already happened at the provider, in place.
-- **A failed IMAP move is an error.** imapflow's `messageMove` returns `false` without throwing, so `moveMessage` throws on it; an archive into a missing folder must not report success.
+- **A failed IMAP move is an error.** imapflow's `messageMove` returns `false` without throwing, so `moveMessage` and `batchDelete` throw on it; an archive into a missing folder must not report success.
+- **An IMAP move or delete of a message that is gone is an error.** A server answers OK to a `UID MOVE` or `UID STORE` that matches nothing, so `assertPresent` searches for the UIDs first; a stale id (a message moved since it was listed) must not report success.
+  - `batchDelete` checks every folder before it moves anything, so a stale id leaves the other messages where they were.
 - **A missing IMAP message is an error**: `getHeaders` throws "Message not found" like `getMessage`, so a stale id is never read as a message without headers.
 - **IMAP decodes each text body by its own charset** (`src/mail/charset.ts` → `decodeBody`), because imapflow's `downloadMany` undoes only base64 and quoted-printable and hands back the part's original bytes.
   - The label comes from the part's MIME headers, else from the body structure; a body with no label, or a label nothing knows, reads as UTF-8 when its bytes are valid UTF-8 and as Windows-1252 otherwise.

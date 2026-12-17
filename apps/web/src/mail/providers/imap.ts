@@ -684,13 +684,26 @@ async function batchMarkRead(
   });
 }
 
+async function assertPresent(ctx: ImapContext, refs: MessageRef[]): Promise<void> {
+  assertUidValidity(ctx, refs);
+  const uids = new Set(uidsOf(refs));
+  const found = new Set(await searchUids(ctx, { uid: [...uids].join(",") }));
+  const missing = [...uids].filter((uid) => !found.has(uid)).length;
+  if (missing === 0) return;
+  throw new Error(
+    uids.size === 1
+      ? "Message not found"
+      : `${missing} of ${uids.size} messages were not found in this folder`,
+  );
+}
+
 async function deleteMessage(credentials: ImapCredentials, id: string): Promise<string | null> {
   const ref = decodeMessageId(id);
   const purged = await withImap(credentials, async (ctx) => {
     if (ref.path !== ctx.path("trash")) return false;
     const lock = await ctx.lock(ref.path);
     try {
-      assertUidValidity(ctx, ref);
+      await assertPresent(ctx, [ref]);
       await ctx.client.messageDelete([ref.uid], { uid: true });
     } finally {
       lock.release();
@@ -712,13 +725,24 @@ async function batchDelete(
     for (const [path, refs] of grouped) {
       const lock = await ctx.lock(path);
       try {
+        await assertPresent(ctx, refs);
+      } finally {
+        lock.release();
+      }
+    }
+    for (const [path, refs] of grouped) {
+      const lock = await ctx.lock(path);
+      try {
         assertUidValidity(ctx, refs);
         const uids = uidsOf(refs);
         if (path === trash) {
           await ctx.client.messageDelete(uids, { uid: true });
         } else {
           const moved = await ctx.client.messageMove(uids, trash, { uid: true });
-          if (moved && moved.uidValidity !== undefined) {
+          if (!moved) {
+            throw new Error(`Could not move the messages to ${trash}`);
+          }
+          if (moved.uidValidity !== undefined) {
             for (const ref of refs) {
               const uid = moved.uidMap?.get(ref.uid);
               if (uid === undefined) continue;
@@ -749,7 +773,7 @@ async function moveMessage(
     if (ref.path === target) return id;
     const lock = await ctx.lock(ref.path);
     try {
-      assertUidValidity(ctx, [ref]);
+      await assertPresent(ctx, [ref]);
       const moved = await ctx.client.messageMove([ref.uid], target, {
         uid: true,
       });
