@@ -170,6 +170,8 @@ Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [mcp.md](
   - Mastra types agent models against its own pinned copy, so a newer provider whose `LanguageModelV4` widened (a new finish reason) fails `tsc` on every agent's `model` and on `workspaceMemory`.
   - A caret range lets the lockfile keep a newer release than the floor, so the pins carry no `^`.
   - Bump the set when a Mastra release moves its pin: read `dependencies` of the new `@mastra/core`, then pick each package's newest release on that provider version.
+- **A run snapshot that nears sqld's 5 MB limit on one value is trimmed before it is written** (`src/mastra/snapshot-size.ts` → `slimmingClient`, the client `src/mastra/storage.ts` gives `LibSQLStore` for sqld and Turso). A suspended run stores its whole stream state, including a copy of the model request and every reasoning chunk, so a long turn with large tool results outgrows the limit and the run dies when it suspends.
+  - The trim drops the stored model request bodies (`__streamState.request`, each buffered step's `request`), which resume does not read; above the hard limit it also joins consecutive reasoning chunks. The message list and tool results are kept.
 
 ## How it works
 

@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Fixed
+
+- A long Workspace Assistant turn could fail with "That didn't go through" when it paused for an approval, because the saved state of the run was too large for the database; the state is trimmed so the turn pauses and resumes.
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17
