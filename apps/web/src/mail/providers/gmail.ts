@@ -1,4 +1,4 @@
-import { auth, gmail as gmailApi } from "@googleapis/gmail";
+import { gmail as gmailApi } from "@googleapis/gmail";
 import { decodeHTML } from "entities";
 
 import { bind } from "@/lib/bind";
@@ -20,8 +20,10 @@ import {
 import type { MailAdapter, MailChanges } from "../adapter";
 import { isMixedMultipart, type MessageHeaders, pickHeaders } from "../headers";
 import { decodeMimeHeader, parseRecipientList } from "../recipients";
+import { BudgetedOAuth2, rememberAccount } from "./gmail-budget";
 
-export function gmailMail(accessToken: string): MailAdapter {
+export function gmailMail(accessToken: string, email = ""): MailAdapter {
+  if (email) rememberAccount(accessToken, email);
   return bind<MailAdapter, string>(
     {
       listMessages,
@@ -56,7 +58,7 @@ export function gmailMail(accessToken: string): MailAdapter {
 }
 
 function getGmailClient(accessToken: string) {
-  const client = new auth.OAuth2();
+  const client = new BudgetedOAuth2(accessToken);
   client.setCredentials({ access_token: accessToken });
   return gmailApi({ version: "v1", auth: client });
 }

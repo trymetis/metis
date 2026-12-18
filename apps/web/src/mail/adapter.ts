@@ -65,7 +65,7 @@ function credentialEmail(auth: ConnectionAuth): string {
 }
 
 const MAIL_ADAPTERS: Record<MailProvider, (auth: ConnectionAuth) => MailAdapter> = {
-  google: (auth) => gmailMail(oauthToken(auth)),
+  google: (auth) => gmailMail(oauthToken(auth), auth.email),
   microsoft: (auth) => microsoftMail(oauthToken(auth)),
   zoho: (auth) => zohoMail({ accessToken: oauthToken(auth), email: auth.email }),
   imap: (auth) => imapMail(imapCredentials(auth), credentialEmail(auth)),

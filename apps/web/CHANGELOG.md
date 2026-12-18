@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Fixed
+
+- Gmail mailboxes no longer fail with Google's "Quota exceeded" errors when many requests run at once: requests are paced per account at Google's published costs, and when Google still refuses one for quota, every request on that account waits and retries.
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17

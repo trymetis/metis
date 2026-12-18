@@ -216,6 +216,10 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - IMAP builds it with the gateways' `snippetOf` ([gateways.md](gateways.md)).
   - Gmail's API returns `snippet` HTML-escaped, so `gmail.ts` decodes it with `decodeHTML`; Graph's `bodyPreview` and Zoho's decoded `summary` are already plain text.
 - **Adding a provider**: implement `MailAdapter` (including `searchAst` with a `Dialect` for what its search can express, [search.md](search.md)), add it to `MAIL_ADAPTERS` in `src/mail/adapter.ts`, add a connections driver ([connections.md](connections.md) or [servers.md](servers.md)) and extend `CONNECTION_PROVIDERS`.
+- **Every Gmail request spends from a per-account budget before it goes out** (`src/mail/providers/gmail-budget.ts` → `BudgetedOAuth2`), priced at Google's published unit costs, because Google refuses a user's requests for a while once their per-minute quota is used up.
+  - The budget refills at a steady rate and holds only a small burst, since Google also refuses short bursts within the minute.
+  - Work wrapped in `inBackground` queues and leaves a reserve; requests from people and the assistant take from the bucket directly.
+  - When Google still answers with a quota or rate-limit refusal, the account's bucket is drained so every request on it pauses, and the request retries after a growing wait; after the last wait the error reaches the caller.
 
 ## How it works
 
