@@ -46,7 +46,7 @@ export default defineConfig({
     "src/components/ui/svgs/**",
     "src/db/auth-schema.ts",
     "src/drive/icons.ts",
-    "src/mail/render/clearurls.ts",
+    "src/links/clearurls.ts",
     "src/mail/render/trackers.ts",
   ],
 });

@@ -18,6 +18,7 @@ const CLEARURLS_PROVIDER_FLOOR = 150;
 
 const root = process.cwd();
 const renderDir = path.join(root, "src", "mail", "render");
+const linksDir = path.join(root, "src", "links");
 
 async function download(url: string): Promise<string> {
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
@@ -178,8 +179,8 @@ function cleanProvider(name: string, p: UpstreamProvider) {
   };
 }
 
-function writeModule(file: string, source: string) {
-  return fs.writeFile(path.join(renderDir, file), source);
+function writeModule(dir: string, file: string, source: string) {
+  return fs.writeFile(path.join(dir, file), source);
 }
 
 console.log(`[privacy-rules] fetching ${MTB_REPO}@${MTB_COMMIT.slice(0, 7)}…`);
@@ -217,6 +218,7 @@ if (providers.length < CLEARURLS_PROVIDER_FLOOR) {
 }
 
 await writeModule(
+  renderDir,
   "trackers.ts",
   [
     `import type { TrackerVendor } from "./types";`,
@@ -231,6 +233,7 @@ await writeModule(
 );
 
 await writeModule(
+  linksDir,
   "clearurls.ts",
   [
     `import type { ClearUrlsProvider } from "./types";`,
@@ -242,10 +245,10 @@ await writeModule(
   ].join("\n"),
 );
 
-await writeModule("clearurls.LICENSE", license);
+await writeModule(linksDir, "clearurls.LICENSE", license);
 
 execSync(
-  `bunx oxfmt ${path.join(renderDir, "trackers.ts")} ${path.join(renderDir, "clearurls.ts")}`,
+  `bunx oxfmt ${path.join(renderDir, "trackers.ts")} ${path.join(linksDir, "clearurls.ts")}`,
   { cwd: root, stdio: "ignore" },
 );
 

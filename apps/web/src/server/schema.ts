@@ -231,7 +231,7 @@ export const themeSchema = z.object({
 export const preferencesSchema = z.object({
   workspaceOrder: z.array(z.string().min(1)).max(100),
   mailRemoteContent: z.enum(MAIL_REMOTE_CONTENT_MODES),
-  mailCleanLinks: z.boolean(),
+  cleanLinks: z.boolean(),
   signInAlerts: z.boolean(),
 });
 export const updatePreferencesInputSchema = preferencesSchema.partial();
@@ -509,7 +509,7 @@ export const dataExportSchema = z.object({
     defaultWorkspace: z.string().nullable(),
     workspaceOrder: z.array(z.string()),
     mailRemoteContent: z.enum(MAIL_REMOTE_CONTENT_MODES),
-    mailCleanLinks: z.boolean(),
+    cleanLinks: z.boolean(),
     signInAlerts: z.boolean(),
     remoteContentAllowed: z.array(
       z.object({

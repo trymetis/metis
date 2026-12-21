@@ -7,8 +7,10 @@ import { REBRAND_REVIEW } from "../../seed/mailbox/anchors";
 import { REVIEW_WEEK, timedEvent, toolbar } from "../calendar";
 import { expect, test, uniqueName } from "../fixtures";
 import { calendarPath } from "../harness";
+import { openSearch, typeQuery } from "../search";
 
-const INVITE_HREF = `${calendarCollectionUrl(env.servers.caldavOrigin, env.caldav.user, "work")}rebrand-review.ics`;
+const WORK_COLLECTION = calendarCollectionUrl(env.servers.caldavOrigin, env.caldav.user, "work");
+const INVITE_HREF = `${WORK_COLLECTION}rebrand-review.ics`;
 const AUTH = `Basic ${Buffer.from(`${env.caldav.user}:${env.caldav.pass}`).toString("base64")}`;
 
 function inviteEvent(): string {
@@ -140,5 +142,81 @@ export default function calendarSpecs() {
     await page.reload();
     await expect(timedEvent(page, "Design review 3pm – 4pm")).toBeVisible();
     await expect(review).toHaveCount(0);
+  });
+
+  test("links in an event open cleaned in a new tab from the popover and from search, and stay as written with link cleaning off", async ({
+    page,
+    account,
+    rpc,
+  }, testInfo) => {
+    const title = uniqueName(testInfo);
+    const href = `${WORK_COLLECTION}${title}.ics`;
+    const room = "https://linkroom.app/r/harbour?utm_source=invite";
+    const brief = "https://docs.example/brief?utm_medium=email&id=42";
+    const agenda = Array.from(
+      { length: 12 },
+      (_, i) =>
+        `${i + 1}. Walk through the venue shortlist, the catering quotes and the floor plan.`,
+    ).join("\n");
+    await putEvent(
+      href,
+      vcalendar([
+        {
+          uid: `${title}@demo.trymetis.email`,
+          summary: title,
+          start: "2026-10-08T10:00:00",
+          end: "2026-10-08T11:00:00",
+          location: room,
+          description: `${agenda}\nBrief: ${brief}.`,
+        },
+      ]),
+    );
+    const event = timedEvent(page, `${title} 10am – 11am`);
+    try {
+      await openCalendarWeek(page, calendarPath(account));
+      await event.click();
+      const popover = eventPopover(page, title);
+      const roomLink = popover.getByRole("link", { name: room, exact: true });
+      await expect(roomLink).toHaveAttribute("href", "https://linkroom.app/r/harbour");
+      await expect(roomLink).toHaveAttribute("target", "_blank");
+      await expect(roomLink).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(popover.getByRole("button", { name: "Copy location link" })).toBeVisible();
+      const briefLink = popover.getByRole("link", { name: brief, exact: true });
+      await briefLink.scrollIntoViewIfNeeded();
+      await expect(briefLink, "the end of a long description is shown").toBeVisible();
+      await expect(briefLink).toHaveAttribute("href", "https://docs.example/brief?id=42");
+      await page.keyboard.press("Escape");
+
+      const dialog = await openSearch(page);
+      await typeQuery(page, `type:event "${title}" after:2026-10-01 before:2026-10-15`);
+      const preview = dialog.getByRole("complementary", { name: "Preview" });
+      await expect(preview.getByRole("heading", { name: title })).toBeVisible();
+      await expect(preview.getByRole("link", { name: room, exact: true })).toHaveAttribute(
+        "href",
+        "https://linkroom.app/r/harbour",
+      );
+      await expect(preview.getByRole("link", { name: brief, exact: true })).toHaveAttribute(
+        "href",
+        "https://docs.example/brief?id=42",
+      );
+      await page.keyboard.press("Escape");
+
+      await page.goto("/settings/privacy");
+      const toggle = page.getByRole("main").getByRole("switch", {
+        name: "Clean tracking from links",
+      });
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      const saved = page.waitForResponse("**/rpc/user/updatePreferences");
+      await toggle.click();
+      expect((await saved).ok()).toBe(true);
+      await openCalendarWeek(page, calendarPath(account));
+      await event.click();
+      await expect(
+        eventPopover(page, title).getByRole("link", { name: room, exact: true }),
+      ).toHaveAttribute("href", room);
+    } finally {
+      await rpc("user.updatePreferences", { cleanLinks: true });
+      await deleteEvent(href);
+    }
   });
 }

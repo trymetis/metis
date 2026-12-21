@@ -1,6 +1,8 @@
+import { compileLinkRules, type LinkRules } from "@/links/clean";
+import type { ClearUrlsProvider } from "@/links/types";
+
 import { compileTrackers, type TrackerRules } from "./detect";
-import { compileLinkRules, type LinkRules } from "./links";
-import type { ClearUrlsProvider, TrackerVendor } from "./types";
+import type { TrackerVendor } from "./types";
 
 export interface PrivacyRules {
   trackers: TrackerRules;

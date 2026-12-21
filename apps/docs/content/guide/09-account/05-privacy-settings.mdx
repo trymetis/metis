@@ -1,9 +1,9 @@
 ---
 title: Privacy settings
-description: Choose whether images in mail load on their own, clean tracking from links, and manage the senders whose images you trust.
+description: Choose whether images in mail load on their own and whether links are cleaned of tracking, and manage the senders whose images you trust.
 ---
 
-Many emails try to learn things about you. A hidden image can tell the sender that you opened a message, when, and from where. A link can carry tracking codes that record your click. The **Privacy** settings let you decide how messages you open behave.
+Many emails try to learn things about you. A hidden image can tell the sender that you opened a message, when, and from where. A link can carry tracking codes that record your click. The **Privacy** settings let you decide how messages you open behave, and whether links are cleaned before you open them.
 
 These choices belong to you alone. They apply in every mailbox and every workspace you use, and nobody else's settings change when you change yours.
 
@@ -36,13 +36,31 @@ Point at or click the ⓘ on this card to see which one your instance does.
 
 ## Clean tracking from links
 
-This switch is on at first. It "Strips tracking parameters and redirects from links in mail."
+This switch is on at first. It "Strips tracking parameters and redirects from links in mail, events and contacts."
 
-When it is on, Metis Suite removes tracking codes from links. If a link sends you through a tracking service first, Metis Suite goes straight to the real destination when it can read that destination from the link itself. It never opens the link to find out.
+When it is on, Metis Suite removes tracking codes from links. For example, `https://example.com/offer?utm_source=newsletter&id=42` opens as `https://example.com/offer?id=42`. If a link sends you through a tracking service first, Metis Suite goes straight to the real destination when it can read that destination from the link itself. It never opens the link to find out.
 
-Some links cannot be cleaned this way. When you hover over one, it is marked as tracked, so you know before you click.
+The switch cleans the links in these places:
+
+- Messages and their summary cards. See [Links are cleaned](/guide/mail/privacy-and-safety#links-are-cleaned).
+- An event's details: the location, the description and the meeting link. See [Links in an event](/guide/calendar/view-edit-and-delete-events#links-in-an-event).
+- A contact's **Website** and **Notes**. See [Write to, call or copy](/guide/contacts/browse-your-contacts#write-to-call-or-copy).
+- The **Where**, **Meeting** and description of an event in the [search preview](/guide/search/results-and-actions#events).
+
+A link in events, contacts and search shows its web address as it was written. The one exception is the meeting link in an event's details, which reads "Join with" and the service, or "Join the meeting". When this switch is on, these links open without their tracking codes.
+
+Some links cannot be cleaned this way. In mail, when you hover over one, it is marked as tracked, so you know before you click. In events, contacts and search, such a link has no mark, and it still goes through the tracking service.
+
+When the switch is off, links in events, contacts and search still show and open in a new tab. They go to the address exactly as written.
 
 If a cleaned link stops working, turn this switch off.
+
+### Web addresses in events, contacts and search
+
+A web address becomes a link when it starts with `http://` or `https://`. This applies to an event's location and description, and to a contact's **Website** and **Notes**. It also applies to the **Where**, **Meeting** and description of an event in the search preview. Click it to open the page in a new tab. This happens whether the switch is on or off.
+
+- An address such as `www.example.com`, without `http://` or `https://`, stays plain text.
+- Punctuation right after the address is not part of the link. This covers a period, comma, colon, semicolon, question mark and exclamation mark. It also covers an apostrophe, quotation mark, asterisk, underscore and tilde. A closing parenthesis right after it is left out too, unless the address also contains an opening parenthesis, as in `https://example.com/page_(info)`.
 
 ## Senders whose images always load
 

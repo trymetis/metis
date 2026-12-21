@@ -407,7 +407,7 @@ export async function buildDataExport(userId: string): Promise<DataExport> {
         return slug ? [slug] : [];
       }),
       mailRemoteContent: prefs?.mailRemoteContent ?? "block",
-      mailCleanLinks: prefs?.mailCleanLinks ?? true,
+      cleanLinks: prefs?.cleanLinks ?? true,
       signInAlerts: prefs?.signInAlerts ?? true,
       remoteContentAllowed: allowed.map((row) => ({
         kind: row.kind,

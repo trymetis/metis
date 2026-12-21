@@ -18,20 +18,38 @@ The details show, from top to bottom:
 - The date, such as "Thursday, 8 October". For an event with a set time, the start and end times follow the date. An all-day event shows only the date.
 - "Repeats", if the event is part of a repeating series.
 - The online meeting, if the event has a meeting link. The link reads "Join with" and the name of the service, such as "Join with Google Meet", "Join with Zoom" or "Join with Microsoft Teams". If Metis Suite does not know the service, it reads "Join the meeting". The link opens the meeting in a new tab.
-- **Copy meeting link**, the copy button right after the meeting link. Click it to copy the link. Its icon turns into a check mark for a moment.
-- The meeting address under the link (the link without "https://"). Below it you may see "Meeting ID:" and "Passcode:" with their values, when the calendar provides them. The meeting ID is left out when it is already part of the link.
+- **Copy meeting link**, the copy button right after the meeting link. Click it to copy the link. Its icon turns into a check mark for a moment. If copying does not work, you see "Could not copy".
+- The meeting address under the link: the link as it was written, without "https://" or "http://" and without a "/" at the end. Below it you may see "Meeting ID:" and "Passcode:" with their values, when the calendar provides them. The meeting ID is left out when it is already part of the link.
 - Dial-in numbers (phone numbers you call to join the meeting by phone), when the calendar provides them. Up to four numbers appear. Click a number to call it. On most phones, the call also dials the PIN for you. Under each number you may see its label, its PIN ("PIN:" and the number), or both.
-- The location.
+- The location. When the whole location is one web address, it shows as a link. A copy button, **Copy location link**, comes right after it. It works like **Copy meeting link**. When the location has other words around a web address, only the address is a link. There is no copy button then.
 - "Organized by" and the name of the person who organized the event. When there is no name, the email address shows instead.
 - The number of guests and up to eight of their names. A check mark shows who has accepted.
-- The description. A long description is cut short after 600 characters.
+- The whole description, with its line breaks. A web address in it is a link that opens in a new tab. A description written with formatting shows as plain text. See [Descriptions with formatting](#descriptions-with-formatting).
 - The calendar the event belongs to. If the calendar's name is not known, you see the [account's name](/guide/calendar/views-and-navigation#how-calendar-accounts-are-named) instead.
 
-Which of these details appear depends on your calendar. Google Calendar can show all of them. Outlook Calendar shows the name of the meeting service, the dial-in numbers with their PIN, and the organizer's name, but no meeting ID or passcode. Zoho Calendar shows the meeting link, the meeting ID and the organizer's email address, but no passcode or dial-in numbers. CalDAV calendars show the meeting link, dial-in numbers and organizer's name that the event includes. When the event has no meeting link of its own, Metis Suite looks in the event's web address, location and notes. It picks up a Google Meet, Zoom, Microsoft Teams, Whereby, Webex or Zoho Meeting link that starts with "https://".
+Which of these details appear depends on your calendar. Google Calendar can show all of them. Outlook Calendar shows the name of the meeting service, the dial-in numbers with their PIN, and the organizer's name, but no meeting ID or passcode. Zoho Calendar shows the meeting link, the meeting ID and the organizer's email address, but no passcode or dial-in numbers. CalDAV calendars show the meeting link, dial-in numbers and organizer's name that the event includes. When a CalDAV event has no meeting link of its own, Metis Suite looks in the event's web address, location and description. It picks up a Google Meet, Zoom, Microsoft Teams, Whereby, Webex or Zoho Meeting link that starts with "https://".
 
 The buttons at the top right are **Edit event** (pencil), **More actions** (three dots) and **Close** (X). **More actions** opens a menu with **Delete event**. While Metis Suite sends your answer to an invitation or deletes the event, **More actions** is greyed out.
 
 If an event has a lot of details, scroll inside the window to see them all.
+
+### Descriptions with formatting
+
+In Google Calendar, Outlook Calendar and Zoho Calendar, a description can be written with formatting, such as bold text, lists or links. Metis Suite shows it as plain text:
+
+- Each paragraph, heading, list item and table row starts on a new line.
+- A numbered list item starts with its number, such as "1.". A bulleted list item starts with "•".
+- The cells of a table row are separated by a space.
+- Bold, italics, colors and fonts are not shown.
+- When a link's text does not include its web address, the address follows the text in parentheses. For example, a link on "the agenda" shows as "the agenda (https://example.com/agenda)". This applies only to web addresses. An email link shows only its text.
+
+A description written without formatting shows its words and line breaks as written.
+
+### Links in an event
+
+Which web addresses become links is explained in [Web addresses in events, contacts and search](/guide/account/privacy-settings#web-addresses-in-events-contacts-and-search).
+
+When **Clean tracking from links** is on, the meeting link and the links in the location and description open with their tracking codes removed. Both copy buttons copy the link without them. See [Clean tracking from links](/guide/account/privacy-settings#clean-tracking-from-links).
 
 ## Edit an event
 
@@ -49,6 +67,14 @@ If an event has a lot of details, scroll inside the window to see them all.
 If the event cannot be saved, the dialog stays open and shows a message, such as "Couldn't update that event. Try again." For the other messages, see [If the event does not save](/guide/calendar/create-an-event#if-the-event-does-not-save).
 
 To change only the time or day, you can also [drag the event](/guide/calendar/move-and-resize-events) in Day or Week view.
+
+### Edit the description
+
+The description field in the **Edit event** dialog holds the description as plain text, the same text the details show. When the event has no description, the field reads **Add description**.
+
+- If you leave the description as it is, it stays as it is at your calendar provider, formatting included.
+- If you change the description, it is saved as the plain text in the field. Any formatting it had at your provider, such as bold text or links on words, is lost.
+- If you empty the field and click **Save**, the old description is kept. To remove a description, use your calendar provider's own app.
 
 ### Repeating events
 

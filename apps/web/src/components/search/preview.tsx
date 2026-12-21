@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { parseUIMessages } from "@/ai/messages";
+import { LinkedText } from "@/components/linked-text";
 import { MemberDetails } from "@/components/members/member-details";
 import { ACCOUNT_PROVIDER_META } from "@/components/provider-meta";
 import { orpc, rpc } from "@/lib/orpc";
@@ -102,7 +103,7 @@ function MailPreview({ workspaceSlug, hit }: { workspaceSlug: string; hit: MailS
         <Loader2 className="size-4 animate-spin text-faint" />
       ) : (
         <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-muted-foreground">
-          {body.trim().slice(0, 4000)}
+          {body.trim()}
         </p>
       )}
     </div>
@@ -117,7 +118,7 @@ function EventPreview({ hit }: { hit: EventSearchHitDto }) {
         <Field label="When">
           {hit.allDay ? stamp(hit.start, "PP") : `${stamp(hit.start)} to ${stamp(hit.end, "p")}`}
         </Field>
-        <Field label="Where">{hit.location}</Field>
+        <Field label="Where">{hit.location ? <LinkedText text={hit.location} /> : null}</Field>
         <Field label="Calendar">
           {[hit.calendarName, hit.accountName ?? hit.accountEmail].filter(Boolean).join(" · ")}
         </Field>
@@ -126,11 +127,13 @@ function EventPreview({ hit }: { hit: EventSearchHitDto }) {
           {(hit.attendees ?? []).map((a) => a.name || a.email).join(", ")}
         </Field>
         <Field label="Your answer">{hit.myResponse}</Field>
-        <Field label="Meeting">{hit.meetingUrl}</Field>
+        <Field label="Meeting">
+          {hit.meetingUrl ? <LinkedText text={hit.meetingUrl} /> : null}
+        </Field>
       </dl>
       {hit.description && (
         <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-muted-foreground">
-          {hit.description.slice(0, 4000)}
+          <LinkedText text={hit.description} />
         </p>
       )}
     </div>

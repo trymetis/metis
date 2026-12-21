@@ -35,14 +35,14 @@ import {
 const DEFAULT_PREFS: UserPreferences = {
   workspaceOrder: [],
   mailRemoteContent: "block",
-  mailCleanLinks: true,
+  cleanLinks: true,
   signInAlerts: true,
 };
 
 const PREF_COLUMNS = {
   workspaceOrder: userPrefs.workspaceOrder,
   mailRemoteContent: userPrefs.mailRemoteContent,
-  mailCleanLinks: userPrefs.mailCleanLinks,
+  cleanLinks: userPrefs.cleanLinks,
   signInAlerts: userPrefs.signInAlerts,
 };
 
@@ -138,8 +138,8 @@ export const userRouter = {
         ...(input.mailRemoteContent !== undefined && {
           mailRemoteContent: input.mailRemoteContent,
         }),
-        ...(input.mailCleanLinks !== undefined && {
-          mailCleanLinks: input.mailCleanLinks,
+        ...(input.cleanLinks !== undefined && {
+          cleanLinks: input.cleanLinks,
         }),
         ...(input.signInAlerts !== undefined && {
           signInAlerts: input.signInAlerts,

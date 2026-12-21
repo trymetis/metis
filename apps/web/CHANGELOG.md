@@ -6,12 +6,25 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Upgrade notes
+
+- One migration renames the **Clean tracking from links** preference's column, keeping each user's choice; preflight applies it on upgrade.
+
+### Added
+
+- Web links in a calendar event's location and description, a contact's website and notes, and the search preview open in a new tab. A location that is only a link gets a copy button.
+
 ### Changed
 
+- **Clean tracking from links** in Settings › Privacy also cleans links in calendar events, contacts and the search preview, not only in mail.
+- The event popover and the search preview show an event's whole description, and the search preview shows a message's whole text, instead of cutting them off.
+- In your account data export, the link-cleaning preference is named `cleanLinks` instead of `mailCleanLinks`.
 - Adding a passkey on the Security page asks for your account password, like setting up an authenticator app, instead of a code or an existing passkey.
 
 ### Fixed
 
+- Outlook calendar events show their whole description instead of only its first lines, and editing one no longer saves the shortened text back to Outlook.
+- Google Calendar and Zoho Calendar descriptions written with formatting show as text with their line breaks and links instead of raw HTML tags.
 - Outlook and Microsoft 365 folders load past their first 50 messages, and the Starred folder lists flagged mail.
 - Opening a conversation in an Outlook or Microsoft 365 mailbox no longer fails with "Couldn't load that conversation", and long conversations show every message instead of the first 50.
 - Outlook and Microsoft 365 folder lists, search results and conversations load faster, because they no longer download every message's full body.

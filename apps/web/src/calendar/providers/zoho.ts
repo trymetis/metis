@@ -22,6 +22,7 @@ import type {
 
 import type { CalendarAdapter } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
+import { eventDescription } from "../description";
 import { textEventSearch } from "../text-search";
 
 export function zohoCalendar(accessToken: string, selfEmail: string): CalendarAdapter {
@@ -357,7 +358,7 @@ function toEvent(
     calendarId,
     calendarName,
     title: raw.title || "(no title)",
-    description: raw.description || undefined,
+    description: eventDescription(raw.description),
     location: raw.location || undefined,
     start: fromZohoTime(start),
     end: fromZohoTime(end),

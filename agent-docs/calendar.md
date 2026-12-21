@@ -53,6 +53,8 @@ The calendar resource, per-workspace visibility, `CalendarAdapter` and its Googl
 - **A failed delete from the popover shows its error in a toast** (`run` in `event-popover.tsx`).
 - **Zoho event times come from `dateandtime.start`/`end`** (`20261024T093000+0530`, with `dateandtime.timezone`); the top-level `start`/`end` carry no offset and are only a fallback.
 - **The event popover renders an event whose start or end does not parse without its date line** instead of throwing, so one provider bug cannot break the calendar page.
+- **The popover shows an event's whole description and links the URLs in its location and description through `LinkedText`**, cleaned under the one link-cleaning switch ([mail-rendering.md](mail-rendering.md)); a location that is only a URL gets a copy button.
+- **Every provider hands the UI a plain-text description** (`src/calendar/description.ts`): Outlook's full `body` (never the cut-off `bodyPreview`), and Google and Zoho HTML descriptions, go through `htmlToPlainText`, which keeps line breaks and appends a link's URL after its text so `LinkedText` can link it.
 - **Procedures take `{ accountId?, calendarId, eventId }` as separate fields**, with no composite ids, because no table is keyed by an event id.
 - **Everything renders in the viewer's timezone.** All-day events are parsed date-only so they cannot slide a day across zones, and writes send the viewer's IANA zone (`viewerTimeZone`).
 - **The calendar shell is client-only** (`CalendarShellClient`, `next/dynamic` with `ssr: false`): every label comes from `new Date()` and the local zone, so a server render in the server's zone cannot hydrate in the viewer's.

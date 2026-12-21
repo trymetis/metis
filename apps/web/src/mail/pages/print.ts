@@ -1,5 +1,6 @@
 import "server-only";
-import { CLEARURLS_PROVIDERS } from "../render/clearurls";
+import { CLEARURLS_PROVIDERS } from "@/links/clearurls";
+
 import { proxiedImageUrl } from "../render/frame";
 import { renderEmailHtml } from "../render/pipeline";
 import { compilePrivacyRules, type PrivacyRules } from "../render/rules";

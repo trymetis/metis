@@ -17,6 +17,7 @@ import type {
 
 import type { CalendarAdapter, CalendarChangeSignal } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
+import { eventDescription } from "../description";
 import { textEventSearch } from "../text-search";
 
 export function googleCalendar(accessToken: string, selfEmail: string): CalendarAdapter {
@@ -131,7 +132,7 @@ function toEvent(
     calendarId,
     calendarName,
     title: raw.summary || "(no title)",
-    description: raw.description ?? undefined,
+    description: eventDescription(raw.description),
     location: raw.location ?? undefined,
     start,
     end,

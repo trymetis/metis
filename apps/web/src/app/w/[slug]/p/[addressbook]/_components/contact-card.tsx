@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import { downloadVcard } from "@/components/contacts/download-vcard";
 import { CopyButton } from "@/components/copy-button";
 import { IconButton } from "@/components/icon-button";
+import { LinkedText } from "@/components/linked-text";
 import { MemberActivity } from "@/components/members/member-activity";
 import { PersonAvatar } from "@/components/person-avatar";
 import { composeMail, newEventWith } from "@/components/search/navigate";
@@ -272,11 +273,13 @@ export function ContactCard() {
           <Field label="Birthday">{contact.birthday}</Field>
           {contact.urls.map((u) => (
             <Field key={`url:${u.value}`} label="Website">
-              {labelled(u.value, u.label)}
+              <LinkedText text={labelled(u.value, u.label)} />
             </Field>
           ))}
           <Field label="Notes">
-            {contact.notes ? <span className="whitespace-pre-wrap">{contact.notes}</span> : null}
+            {contact.notes ? (
+              <LinkedText text={contact.notes} className="whitespace-pre-wrap" />
+            ) : null}
           </Field>
           <Field label="Address book">
             {[contact.bookName, contact.accountName].filter(Boolean).join(" · ")}

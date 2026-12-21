@@ -1,5 +1,6 @@
+import { requiredLiteral } from "@/links/literal-hint";
+
 import { declaredValues } from "./css";
-import { requiredLiteral } from "./literal-hint";
 import type { TrackerVendor } from "./types";
 
 export interface CompiledVendor {

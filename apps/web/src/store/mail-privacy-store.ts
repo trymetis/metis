@@ -2,11 +2,11 @@ import { create } from "zustand";
 
 import { orpc, rpc } from "@/lib/orpc";
 import { getQueryClient } from "@/lib/query-client";
-import { compilePrivacyRules, type PrivacyRules } from "@/mail/render/rules";
+import { compileTrackers, type TrackerRules } from "@/mail/render/detect";
 import type { RemoteAllowEntry, RemoteAllowInput } from "@/server/schema";
 
 interface MailPrivacyState {
-  rules: PrivacyRules | null;
+  trackers: TrackerRules | null;
   loadedOnce: ReadonlySet<string>;
   ensureLoaded: () => void;
   allowRemote: (input: RemoteAllowInput) => Promise<void>;
@@ -16,22 +16,20 @@ interface MailPrivacyState {
 
 export const remoteAllowQuery = rpc.user.listRemoteAllow.queryOptions({ staleTime: Infinity });
 
-let rulesRequested = false;
+let trackersRequested = false;
 
 export const useMailPrivacyStore = create<MailPrivacyState>((set) => ({
-  rules: null,
+  trackers: null,
   loadedOnce: new Set(),
 
   ensureLoaded: () => {
-    if (!rulesRequested) {
-      rulesRequested = true;
-      Promise.all([import("@/mail/render/trackers"), import("@/mail/render/clearurls")])
-        .then(([t, c]) =>
-          set({ rules: compilePrivacyRules(t.TRACKER_VENDORS, c.CLEARURLS_PROVIDERS) }),
-        )
+    if (!trackersRequested) {
+      trackersRequested = true;
+      import("@/mail/render/trackers")
+        .then((t) => set({ trackers: compileTrackers(t.TRACKER_VENDORS) }))
         .catch((err) => {
-          console.error("[mail-privacy] rules failed to load", err);
-          set({ rules: compilePrivacyRules([], []) });
+          console.error("[mail-privacy] tracker rules failed to load", err);
+          set({ trackers: compileTrackers([]) });
         });
     }
   },

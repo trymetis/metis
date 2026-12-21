@@ -20,6 +20,7 @@ import type {
 
 import type { CalendarAdapter, CalendarChangeSignal } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
+import { htmlToPlainText } from "../description";
 import { textEventSearch } from "../text-search";
 
 export function microsoftCalendar(accessToken: string): CalendarAdapter {
@@ -134,6 +135,13 @@ function withZone(value: string | undefined | null, zone: string | undefined | n
   return zone === "UTC" || zone === undefined || zone === null ? `${value}Z` : value;
 }
 
+function graphDescription(raw: GraphEvent): string | undefined {
+  const content = raw.body?.content;
+  if (!content) return raw.bodyPreview || undefined;
+  if (raw.body?.contentType === "text") return content.trim() || undefined;
+  return htmlToPlainText(content) || undefined;
+}
+
 function toEvent(raw: GraphEvent, calendarId: string, calendarName?: string): CalendarEvent {
   const meetingUrl = raw.onlineMeeting?.joinUrl ?? raw.onlineMeetingUrl ?? undefined;
   return {
@@ -141,7 +149,7 @@ function toEvent(raw: GraphEvent, calendarId: string, calendarName?: string): Ca
     calendarId,
     calendarName,
     title: raw.subject || "(no title)",
-    description: raw.bodyPreview ?? raw.body?.content ?? undefined,
+    description: graphDescription(raw),
     location: raw.location?.displayName ?? undefined,
     start: withZone(raw.start?.dateTime, raw.start?.timeZone),
     end: withZone(raw.end?.dateTime, raw.end?.timeZone),

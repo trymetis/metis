@@ -145,7 +145,10 @@ export function EventDialog() {
         accountId,
         calendarId,
         title: title.trim(),
-        description: description.trim() || undefined,
+        description:
+          editing && description === (editing.description ?? "")
+            ? undefined
+            : description.trim() || undefined,
         location: location.trim() || undefined,
         start: startIso,
         end: endIso,

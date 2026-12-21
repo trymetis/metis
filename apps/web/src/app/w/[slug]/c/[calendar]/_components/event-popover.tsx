@@ -40,9 +40,12 @@ import { toast } from "sonner";
 import { meetingAddress } from "@/calendar/conference";
 import { eventEnd, eventStart, formatEventTime } from "@/calendar/layout";
 import { CopyButton } from "@/components/copy-button";
+import { LINK_CLASS, LinkedText } from "@/components/linked-text";
+import { useLinkCleaner } from "@/hooks/use-link-cleaner";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import { getInitials } from "@/lib/utils";
+import { soleUrl } from "@/links/linkify";
 import type { AttendeeResponse, ConferencePhone } from "@/types/calendar";
 
 import { useCalendar } from "./calendar-context";
@@ -60,6 +63,7 @@ export function EventPopover() {
   const colorFor = useEventColor();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const links = useLinkCleaner();
 
   if (!selected) return null;
 
@@ -67,6 +71,8 @@ export function EventPopover() {
   const start = eventStart(event);
   const end = eventEnd(event);
   const conference = event.conference;
+  const meetingHref = event.meetingUrl ? links.clean(event.meetingUrl) : null;
+  const locationUrl = event.location ? soleUrl(event.location) : null;
   const meetingId =
     conference?.meetingId && !event.meetingUrl?.includes(conference.meetingId)
       ? conference.meetingId
@@ -180,20 +186,20 @@ export function EventPopover() {
 
         <div className="min-h-0 flex-1 overflow-y-auto pt-4 pr-5 pb-5 pl-11">
           <div className="flex flex-col gap-3">
-            {event.meetingUrl && (
+            {event.meetingUrl && meetingHref && (
               <Row icon={Video}>
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex min-w-0 items-center gap-1">
                     <a
-                      href={event.meetingUrl}
+                      href={meetingHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="truncate text-[13px] text-primary underline-offset-2 hover:underline"
+                      className={cn("truncate text-[13px]", LINK_CLASS)}
                     >
                       {conference?.name ? `Join with ${conference.name}` : "Join the meeting"}
                     </a>
                     <CopyButton
-                      value={event.meetingUrl}
+                      value={meetingHref}
                       label="Copy meeting link"
                       className="-my-1 size-6 shrink-0"
                     />
@@ -244,9 +250,28 @@ export function EventPopover() {
 
             {event.location && (
               <Row icon={MapPin}>
-                <span className="wrap-break-word text-[13px] text-muted-foreground">
-                  {event.location}
-                </span>
+                {locationUrl && links.ready ? (
+                  <div className="flex min-w-0 items-center gap-1">
+                    <a
+                      href={links.clean(locationUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cn("truncate text-[13px]", LINK_CLASS)}
+                    >
+                      {locationUrl}
+                    </a>
+                    <CopyButton
+                      value={links.clean(locationUrl)}
+                      label="Copy location link"
+                      className="-my-1 size-6 shrink-0"
+                    />
+                  </div>
+                ) : (
+                  <LinkedText
+                    text={event.location}
+                    className="wrap-break-word text-[13px] text-muted-foreground"
+                  />
+                )}
               </Row>
             )}
 
@@ -286,7 +311,7 @@ export function EventPopover() {
 
             {event.description && (
               <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-[13px] text-muted-foreground">
-                {event.description.slice(0, 600)}
+                <LinkedText text={event.description} />
               </p>
             )}
 

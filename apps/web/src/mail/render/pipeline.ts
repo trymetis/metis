@@ -1,4 +1,5 @@
 import { sanitizeEmailHtml } from "@/lib/sanitize-html";
+import { cleanLink, type LinkRules } from "@/links/clean";
 
 import { rewriteDeclarations, rewriteStylesheet, rewriteValue, type StyleFacts } from "./css";
 import {
@@ -10,7 +11,6 @@ import {
   matchVendor,
   type TrackerRules,
 } from "./detect";
-import { cleanLink, type LinkRules } from "./links";
 import { BLOCKED_SRC_ATTR, declaredSize, placeholderImage } from "./placeholder";
 import type { RemoteImages, TrackerHit, TrackerKind } from "./types";
 import { absoluteRemote, isInlineUrl, parseSrcset, serializeSrcset, type UrlMapper } from "./urls";

@@ -10,7 +10,7 @@ interface Match {
 }
 
 export default function contactSpecs() {
-  test("create, edit and delete a contact from the Contacts section", async ({
+  test("create, edit and delete a contact from the Contacts section, with its website and notes links cleaned", async ({
     page,
     account,
   }, testInfo) => {
@@ -31,9 +31,27 @@ export default function contactSpecs() {
     await card.getByRole("button", { name: "Edit contact", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Edit contact" });
     await edit.getByRole("textbox", { name: "Organization" }).fill("Harbour Hall Venues");
+    await edit
+      .getByRole("textbox", { name: "Website" })
+      .fill("https://harbourhall.example/?utm_source=newsletter");
+    await edit
+      .getByRole("textbox", { name: "Notes" })
+      .fill("Book through https://harbourhall.example/book?utm_campaign=spring&id=7.");
     await edit.getByRole("button", { name: "Save", exact: true }).click();
     await expect(edit).toBeHidden();
     await expect(card.getByText("Harbour Hall Venues").first()).toBeVisible();
+    const website = card.getByRole("link", {
+      name: "https://harbourhall.example/?utm_source=newsletter",
+      exact: true,
+    });
+    await expect(website).toHaveAttribute("href", "https://harbourhall.example/");
+    await expect(website).toHaveAttribute("target", "_blank");
+    await expect(
+      card.getByRole("link", {
+        name: "https://harbourhall.example/book?utm_campaign=spring&id=7",
+        exact: true,
+      }),
+    ).toHaveAttribute("href", "https://harbourhall.example/book?id=7");
 
     await card.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Delete contact", exact: true }).click();

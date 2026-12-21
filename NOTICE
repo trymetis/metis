@@ -122,11 +122,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ClearURLs Rules (https://github.com/ClearURLs/Rules)
 
-The URL cleaning rules in apps/web/src/mail/render/clearurls.ts are generated
+The URL cleaning rules in apps/web/src/links/clearurls.ts are generated
 from the published ClearURLs rule set (https://rules2.clearurls.xyz/) by
 apps/web/scripts/update-privacy-rules.ts. The rules are licensed under the
 GNU Lesser General Public License, version 3; its text is kept beside the data
-in apps/web/src/mail/render/clearurls.LICENSE.
+in apps/web/src/links/clearurls.LICENSE.
 
 ---
 

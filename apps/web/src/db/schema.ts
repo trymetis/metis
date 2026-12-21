@@ -980,7 +980,7 @@ export const userPrefs = sqliteTable("user_prefs", {
   })
     .notNull()
     .default("block"),
-  mailCleanLinks: bool("mail_clean_links").notNull().default(true),
+  cleanLinks: bool("clean_links").notNull().default(true),
   signInAlerts: bool("sign_in_alerts").notNull().default(true),
   updatedAt: timestamp("updated_at").notNull(),
 });

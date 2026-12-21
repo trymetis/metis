@@ -127,19 +127,19 @@ export function PrivacySettings({ imageProxy }: { imageProxy: boolean }) {
               title="Clean tracking from links"
               details={[
                 "Removes tracking parameters and unwraps redirect links when the destination is readable from the link itself, without visiting it.",
-                "Links that can't be unwrapped are marked as tracked when you hover them.",
+                "In mail, links that can't be unwrapped are marked as tracked when you hover them.",
                 "Turn this off if a cleaned link stops working.",
               ]}
             />
             <p className="mt-1 truncate text-[12px] text-faint">
-              Strips tracking parameters and redirects from links in mail.
+              Strips tracking parameters and redirects from links in mail, events and contacts.
             </p>
           </div>
           <Switch
             aria-label="Clean tracking from links"
-            checked={prefs.mailCleanLinks}
+            checked={prefs.cleanLinks}
             disabled={saving}
-            onCheckedChange={(checked) => update({ mailCleanLinks: checked })}
+            onCheckedChange={(checked) => update({ cleanLinks: checked })}
           />
         </section>
 
