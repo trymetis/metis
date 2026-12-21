@@ -6,6 +6,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { orpc } from "@/lib/orpc";
 import { refreshQuery } from "@/lib/query-client";
 import type {
@@ -66,6 +67,7 @@ const STATUS_BADGE: Record<SystemCheckStatus, { tone: SystemTone; label: string 
 };
 
 export function CheckResults({ check }: { check: DashboardSystemCheck }) {
+  const { hour12 } = useTimeFormat();
   return (
     <div className="divide-y divide-border">
       {check.results.map((result) => {
@@ -89,7 +91,7 @@ export function CheckResults({ check }: { check: DashboardSystemCheck }) {
         );
       })}
       <p className="pt-2 text-[11px] text-faint">
-        Checked {new Date(check.checkedAt).toLocaleTimeString()}
+        Checked {new Date(check.checkedAt).toLocaleTimeString(undefined, { hour12 })}
       </p>
     </div>
   );

@@ -17,13 +17,16 @@ You can write a message now and have Metis Suite send it later. Scheduled messag
   </Step>
   <Step title="Pick a time">
     Choose **In 1 hour**, **Tonight (8 PM)**, **Tomorrow 9 AM**, **Monday 9 AM**, or **Pick date &
-    time…** to choose your own.
+    time…** to choose your own. The times in this menu follow your [time
+    format](/guide/account/time-format). With 24-hour times, they read **Tonight (20:00)**,
+    **Tomorrow 09:00** and **Monday 09:00**.
   </Step>
   <Step title="Click Send">
-    The button now shows the day and time, for example **Send Mon 9:00 AM**. Click it to schedule
-    the message. A notice says "Scheduled to send" with the date. If a workflow added a BCC address,
-    the notice also shows it, for example "A workflow added Bcc: archive@example.com". The composer
-    closes. A draft that was saved while you wrote stays in **Drafts**.
+    The button now shows the day and time, for example **Send Mon 9:00 AM**, or **Send Mon 09:00**
+    with 24-hour times. Click it to schedule the message. A notice says "Scheduled to send" with the
+    date. If a workflow added a BCC address, the notice also shows it, for example "A workflow added
+    Bcc: archive@example.com". The composer closes. A draft that was saved while you wrote stays in
+    **Drafts**.
   </Step>
 </Steps>
 
@@ -34,7 +37,7 @@ If your workspace has a mail footer, it is added when you schedule the message. 
 Changed your mind before clicking **Send**? Click **Cancel schedule** to go back to sending right away.
 
 :::note
-**Tonight (8 PM)** always means 8 PM today. If it is already past 8 PM, that time has passed and the message is not scheduled. Pick another time.
+**Tonight (8 PM)** (or **Tonight (20:00)**) always means 8 PM today. If it is already past 8 PM, that time has passed and the message is not scheduled. Pick another time.
 :::
 
 ### Pick your own date and time
@@ -61,7 +64,7 @@ Open **Scheduled** in the sidebar. The badge next to it counts the messages stil
 
 <Shot name="mail/scheduled-folder" alt="The Scheduled folder with one pending message" />
 
-Each row shows the status, the scheduled date, the subject and the **To:** recipients. If something went wrong, the error is shown under it. If someone else in your workspace scheduled the message, the row says **Scheduled by** and their name.
+Each row shows the status, the scheduled date and time in your time format, the subject and the **To:** recipients. If something went wrong, the error is shown under it. If someone else in your workspace scheduled the message, the row says **Scheduled by** and their name.
 
 Everyone who can see the sending mailbox sees its scheduled messages, and can cancel, retry or resolve them.
 

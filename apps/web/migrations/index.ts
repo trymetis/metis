@@ -18,6 +18,7 @@ import workflowSpool from "./0014_workflow_spool";
 import workflowRecords from "./0015_workflow_records";
 import gatewayServers from "./0016_gateway_servers";
 import cleanLinks from "./0017_clean_links";
+import timeFormat from "./0018_time_format";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -38,4 +39,5 @@ export const MIGRATIONS: readonly Migration[] = [
   workflowRecords,
   gatewayServers,
   cleanLinks,
+  timeFormat,
 ];

@@ -8,10 +8,12 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
+- One migration adds the **Time format** preference (Automatic for everyone); preflight applies it on upgrade.
 - One migration renames the **Clean tracking from links** preference's column, keeping each user's choice; preflight applies it on upgrade.
 
 ### Added
 
+- **Time format** in Settings › Account › Date and time shows every time in 12-hour or 24-hour form, or follows your browser's language (Automatic), across the calendar, the event editor, mail, search, summary cards, workflows, the dashboard, printed messages and sign-in alert emails.
 - Web links in a calendar event's location and description, a contact's website and notes, and the search preview open in a new tab. A location that is only a link gets a copy button.
 
 ### Changed

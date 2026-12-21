@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { useNow } from "@/hooks/use-now";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -38,6 +39,7 @@ const KINDS = {
 } satisfies Record<SharedDocumentProps["kind"], unknown>;
 
 export function SharedDocumentCard({ props }: { props: SharedDocumentProps }) {
+  const { twelveHour } = useTimeFormat();
   const kind = KINDS[props.kind];
   const due = parseWhen(props.dueDate);
   const now = useNow();
@@ -68,7 +70,7 @@ export function SharedDocumentCard({ props }: { props: SharedDocumentProps }) {
         )}
         {props.dueDate && (
           <Detail icon={CalendarClock} label="Due">
-            {formatWhen(props.dueDate)}
+            {formatWhen(props.dueDate, twelveHour)}
           </Detail>
         )}
         {props.message && (
@@ -82,6 +84,7 @@ export function SharedDocumentCard({ props }: { props: SharedDocumentProps }) {
 }
 
 export function SharedDocumentCompact({ props }: { props: SharedDocumentProps }) {
+  const { twelveHour } = useTimeFormat();
   const kind = KINDS[props.kind];
   const due = parseWhen(props.dueDate);
   const now = useNow();
@@ -104,7 +107,7 @@ export function SharedDocumentCompact({ props }: { props: SharedDocumentProps })
         <CompactOptional from="sm">
           <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
             <CalendarClock aria-hidden className="size-3 shrink-0" />
-            <span className="truncate">{formatWhen(props.dueDate)}</span>
+            <span className="truncate">{formatWhen(props.dueDate, twelveHour)}</span>
           </span>
         </CompactOptional>
       )}

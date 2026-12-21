@@ -59,6 +59,11 @@ What a workspace is, how it borrows mailboxes, calendars, drives and address boo
 - **The URL slug is the source of truth for the current workspace**, so switching workspace is a navigation.
 - **`user.default_workspace_slug` can go stale**, so `resolveDefaultWorkspaceSlug` re-checks membership on read.
 - **User preferences live in `user_prefs`**, with no row until the first write. The one exception is `default_workspace_slug`, a Better Auth `additionalFields` entry so it rides in the session.
+- **Every clock time the app shows a user follows `user_prefs.time_format` (`auto`, `12h`, `24h`; `src/lib/time-format.ts`), set under Settings › Account › Date and time.**
+  - Components read it through `useTimeFormat()` (`src/hooks/use-time-format.ts`): date-fns patterns come from `timePattern` / `hourPattern` / `dateTimePattern`, `Intl` formatters get `hour12` (`useDateTimeFormat`), and helpers take the resolved `twelveHour` as an argument.
+  - `auto` resolves from the browser's language (`localeUsesTwelveHour`), so en-US reads 12-hour and the e2e browser keeps today's labels.
+  - The server applies it where it writes a time for the user: the print page gets the resolved clock as `clock=12h|24h` beside `tz`, and the sign-in alert reads the row (`auto` stays en-GB 24-hour there).
+  - Machine-facing times stay 24-hour on purpose: workflow schedule summaries (`describeSchedule`), workflow expressions, search date parsing and what agents and MCP tools read.
 
 ### Data scope
 

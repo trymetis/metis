@@ -5,6 +5,8 @@ description: Instance roles and every page of the owner dashboard, from usage st
 
 The owner dashboard shows what your instance is carrying and holds its settings. Only the owner, admins and observers can open it. For users, the dashboard does not exist.
 
+Times in the dashboard show in the 12-hour or 24-hour form your **Time format** account setting picks. See [Choose how times show](/guide/account/time-format).
+
 ## Instance roles
 
 An instance role decides what someone can do in the dashboard. Every account has one of four roles. Three of them open the dashboard:
@@ -565,7 +567,7 @@ The ⓘ next to **Exports** says: "Newest first. The metis CLI records each expo
 
 Each export is one row, newest first. A row has two lines:
 
-- **First line:** when the export was made, in your browser's date format and time zone, then the release the instance ran (such as `1.4.0`) and the size of the archive. An archive loads only on that release or a newer one.
+- **First line:** when the export was made, in your browser's date format and time zone. Then the release the instance ran (such as `1.4.0`) and the size of the archive. An archive loads only on that release or a newer one.
 - **Second line:** the archive's file name, then where it was written: **On the server** for `sudo metis db export`, **On a computer** for `metis db export --env-file`, or **In S3**. An archive written to more than one kind of place lists each kind once, separated by commas, for example **On the server, In S3**.
 
 Click a row, or the arrow at its end, to open its details. Each line has a copy button, except **Maintenance since**:

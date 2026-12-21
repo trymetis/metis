@@ -8,6 +8,7 @@ export default defineMeta({
     "two-factor-authentication",
     "change-or-reset-your-password",
     "signed-in-devices",
+    "time-format",
     "sign-in-alerts",
     "security-activity",
     "privacy-settings",

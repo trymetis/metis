@@ -1,6 +1,7 @@
 import { Badge } from "@metis/ui/components/badge";
 import { CalendarClock, Repeat, Settings2 } from "lucide-react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -37,6 +38,7 @@ const REMINDABLE = new Set<SubscriptionProps["event"]>([
 ]);
 
 export function SubscriptionCard({ props }: { props: SubscriptionProps }) {
+  const { twelveHour } = useTimeFormat();
   const event = EVENTS[props.event];
   const amount = formatMoney(props.amount);
   const previous = formatMoney(props.previousAmount);
@@ -75,7 +77,7 @@ export function SubscriptionCard({ props }: { props: SubscriptionProps }) {
       {props.date && (
         <Details>
           <Detail icon={CalendarClock} label={event.dateLabel}>
-            {formatWhen(props.date)}
+            {formatWhen(props.date, twelveHour)}
           </Detail>
         </Details>
       )}
@@ -84,6 +86,7 @@ export function SubscriptionCard({ props }: { props: SubscriptionProps }) {
 }
 
 export function SubscriptionCompact({ props }: { props: SubscriptionProps }) {
+  const { twelveHour } = useTimeFormat();
   const event = EVENTS[props.event];
   const amount = formatMoney(props.amount);
   const previous = formatMoney(props.previousAmount);
@@ -100,7 +103,7 @@ export function SubscriptionCompact({ props }: { props: SubscriptionProps }) {
             <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
               <CalendarClock aria-hidden className="size-3 shrink-0" />
               <span className="truncate">
-                {event.dateLabel} {formatWhen(props.date)}
+                {event.dateLabel} {formatWhen(props.date, twelveHour)}
               </span>
             </span>
           </CompactOptional>

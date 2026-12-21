@@ -22,6 +22,7 @@ import { CheckCircle2, Loader2, ShieldQuestion } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { isOneOf } from "@/lib/guards";
 import type { SendCloseReason } from "@/server/schema";
 import { SEND_CLOSE_REASONS } from "@/workflow/schema";
@@ -168,6 +169,7 @@ export function ResolveDispatchDialog({
   submit: (stepRunId: string, decision: ResolveDecision) => Promise<{ message: string }>;
   onDone: () => void;
 }) {
+  const { hour12 } = useTimeFormat();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<ResolveView | null>(null);
   const [loading, setLoading] = useState(false);
@@ -286,7 +288,8 @@ export function ResolveDispatchDialog({
                               </div>
                               <div className="truncate text-[11px] text-faint">
                                 {candidate.subtitle}
-                                {candidate.at && ` · ${new Date(candidate.at).toLocaleString()}`}
+                                {candidate.at &&
+                                  ` · ${new Date(candidate.at).toLocaleString(undefined, { hour12 })}`}
                               </div>
                             </div>
                             <Button

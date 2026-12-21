@@ -5,12 +5,14 @@ import { format, isToday } from "date-fns";
 import { useMemo } from "react";
 
 import { formatEventTime, isPast, scheduleGroups } from "@/calendar/layout";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 import { useCalendar } from "../calendar-context";
 import { useEventColor } from "../event-colors";
 
 export function ScheduleView() {
   const { events, range, setSelected, accountName } = useCalendar();
+  const { twelveHour } = useTimeFormat();
   const colorFor = useEventColor();
 
   const groups = useMemo(() => scheduleGroups(events, range), [events, range]);
@@ -60,7 +62,7 @@ export function ScheduleView() {
                 )}
               >
                 <span className="shrink-0 text-[12px] text-muted-foreground md:w-28">
-                  {formatEventTime(event)}
+                  {formatEventTime(event, twelveHour)}
                 </span>
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"

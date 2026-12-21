@@ -14,17 +14,18 @@ import { Loader2 } from "lucide-react";
 
 import { ScrollTable } from "@/components/dashboard/scroll-table";
 import { useSystemData } from "@/components/dashboard/system-client";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { rpc } from "@/lib/orpc";
 import type { DashboardAutomation, DashboardRunner, DashboardRunnerStatus } from "@/server/schema";
 
 const number = new Intl.NumberFormat("en-US");
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 function StatRow({
   cards,
@@ -144,6 +145,7 @@ function Fact({
 }
 
 function RunnerHealth({ runner }: { runner: DashboardRunner | undefined }) {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   if (!runner) {
     return (
       <section className="rounded-xl border border-border bg-surface p-4">
@@ -231,6 +233,7 @@ function RunnerHealth({ runner }: { runner: DashboardRunner | undefined }) {
 }
 
 export function AutomationView() {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   const data: DashboardAutomation | null = useSystemData(
     rpc.dashboard.automation.queryOptions(),
     "Could not load automation",

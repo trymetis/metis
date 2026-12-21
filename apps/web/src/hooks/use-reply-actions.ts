@@ -9,6 +9,7 @@ import type { Email } from "@/types/mail";
 import { bodyAsHtml, bodyFrom } from "./use-email-detail";
 import { useMailPrivacy } from "./use-mail-privacy";
 import { useMailboxEmails } from "./use-mailbox-emails";
+import { useTimeFormat } from "./use-time-format";
 import { useMailboxScope } from "./use-workspace-path";
 
 function senderName(target: Email): string {
@@ -25,6 +26,7 @@ function replyRecipients(target: Email, own: Set<string>): string[] {
 }
 
 export function useReplyActions(email: Email | null) {
+  const { hour12 } = useTimeFormat();
   const privacy = useMailPrivacy();
   const mailboxEmails = useMailboxEmails();
   const scope = useMailboxScope();
@@ -49,7 +51,7 @@ export function useReplyActions(email: Email | null) {
   function replyInitial(target: Email, replyHtml?: string): ComposeInitial {
     const name = senderName(target);
     const who = name !== target.from ? `${name} <${target.from}>` : target.from;
-    const when = new Date(target.date).toLocaleString();
+    const when = new Date(target.date).toLocaleString(undefined, { hour12 });
     const quotedHtml = `<p>On ${escapeText(when)}, ${escapeText(who)} wrote:</p><blockquote style="border-left:2px solid #cccccc;margin:0;padding-left:1ex">${quoteHtml(target)}</blockquote>`;
     const references = [target.references, target.messageIdHeader].filter(Boolean).join(" ");
     return {
@@ -94,7 +96,7 @@ export function useReplyActions(email: Email | null) {
     const lines = [
       "---------- Forwarded message ----------",
       `From: ${senderName(email)} <${email.from}>`,
-      `Date: ${new Date(email.date).toLocaleString()}`,
+      `Date: ${new Date(email.date).toLocaleString(undefined, { hour12 })}`,
       `Subject: ${email.subject}`,
       `To: ${email.to.join(", ")}`,
     ];

@@ -5,6 +5,8 @@ import { BellRing } from "lucide-react";
 import { toast } from "sonner";
 
 import { useNow } from "@/hooks/use-now";
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { timePattern } from "@/lib/time-format";
 
 import { CardAction, type CardActionIntent } from "./card-parts";
 import { DATE_ONLY, parseWhen } from "./format";
@@ -31,6 +33,7 @@ export function RemindButton({
   daysBefore?: number;
   intent?: CardActionIntent;
 }) {
+  const { twelveHour } = useTimeFormat();
   const actions = useSummaryActions();
   const now = useNow();
   const wakeAt = date ? wakeTime(date, daysBefore) : null;
@@ -42,7 +45,9 @@ export function RemindButton({
       icon={BellRing}
       onClick={() => {
         actions.snooze(wakeAt);
-        toast.success(`This email comes back ${format(wakeAt, "EEE, MMM d 'at' h:mm a")}`);
+        toast.success(
+          `This email comes back ${format(wakeAt, `EEE, MMM d 'at' ${timePattern(twelveHour)}`)}`,
+        );
       }}
     >
       Remind me {format(wakeAt, "MMM d")}

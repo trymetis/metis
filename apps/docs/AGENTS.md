@@ -28,9 +28,9 @@ Blume owns the Astro layer: `content/`, `pages/` and `blume.config.ts` are the a
   - Cloud pages say only what differs on Cloud and link to the User Guide or the Self-Hosting Guide for the rest. The Self-Hosting Guide mentions Cloud only where Cloud changes a fact on the page, never as an advert; the User Guide never mentions it.
 - **`.md` for prose, `.mdx` only when a page uses a Blume component** (`Steps`, `Card`, `CardGroup`, `Tabs`, `Accordion`) **or a `:::` callout**, which Blume renders only in `.mdx`, **or a screenshot** (`<Shot>`). Components resolve without imports.
 - **Frontmatter follows Blume's schema** (`node_modules/blume/docs/reference/frontmatter.mdx`).
-- **Images are screenshots of the real app, never mockups.** Each one comes from an entry in `packages/screenshots/lists/pages/<area>.json` with `"target": "docs"` (or `"all"` when www shows the page too); a page names only screenshots in the bucket's `manifest.json`, so a new entry can be used once CI has published it.
+- **Images are screenshots of the real app, never mockups.** Each one comes from an entry in `packages/screenshots/lists/pages/<area>.json` with `"target": "docs"` (or `"all"` when www shows the page too); a page names only screenshots in the bucket's `manifest.json` or in a list entry the same commit adds, since the deploy runs after that commit's screenshots are published (below).
 - **Every screenshot is one `<Shot name="<area>/<name>" alt="…" />`, never a Markdown image or an `<img>`.** It renders the light image and the `-dark` one from `images.docs.trymetis.email` as two tags with `dark:hidden` and `hidden dark:block`, which Blume's `dark:` variant switches on its `data-theme` toggle.
-  - A name missing from the manifest fails the build, and the agent-facing Markdown shows the alt text, since a serializer cannot read the manifest.
+  - A name missing from the manifest fails the build, so a local build of a page with a new entry fails until that entry is published; the deploy never does. The agent-facing Markdown shows the alt text, since a serializer cannot read the manifest.
 
 - **The changelog page has no content of its own: it shows the release files in the root `releases/` folder as written.**
   - A release appears on the next docs build after its file (such as `releases/app-v0.2.3.md`) lands; `## Unreleased` in the changelogs never shows.

@@ -1,5 +1,6 @@
 import { Clock, MapPin, MonitorSmartphone, Network, ShieldAlert } from "lucide-react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -14,6 +15,7 @@ import {
 import { formatWhen } from "./format";
 
 export function SecurityAlertCard({ props }: { props: SummaryCardProps<"SecurityAlert"> }) {
+  const { twelveHour } = useTimeFormat();
   return (
     <CardShell
       icon={ShieldAlert}
@@ -30,7 +32,7 @@ export function SecurityAlertCard({ props }: { props: SummaryCardProps<"Security
       <Details columns="two">
         {props.occurredAt && (
           <Detail icon={Clock} label="When">
-            {formatWhen(props.occurredAt)}
+            {formatWhen(props.occurredAt, twelveHour)}
           </Detail>
         )}
         {props.device && (
@@ -54,6 +56,7 @@ export function SecurityAlertCard({ props }: { props: SummaryCardProps<"Security
 }
 
 export function SecurityAlertCompact({ props }: { props: SummaryCardProps<"SecurityAlert"> }) {
+  const { twelveHour } = useTimeFormat();
   return (
     <CompactShell>
       <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-destructive-text" />
@@ -84,7 +87,9 @@ export function SecurityAlertCompact({ props }: { props: SummaryCardProps<"Secur
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {props.occurredAt && (
           <CompactOptional from="sm">
-            <span className="text-[12px] text-faint">{formatWhen(props.occurredAt)}</span>
+            <span className="text-[12px] text-faint">
+              {formatWhen(props.occurredAt, twelveHour)}
+            </span>
           </CompactOptional>
         )}
         {props.reviewUrl && (

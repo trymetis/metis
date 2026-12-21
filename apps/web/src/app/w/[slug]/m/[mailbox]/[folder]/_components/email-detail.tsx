@@ -92,9 +92,11 @@ import {
 } from "@/hooks/use-email-detail";
 import { type MailPrivacy, useMailPrivacy, useRenderedEmail } from "@/hooks/use-mail-privacy";
 import { useReplyActions } from "@/hooks/use-reply-actions";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { inOrder } from "@/lib/in-order";
 import { orpc, rpc } from "@/lib/orpc";
+import { hourLabel } from "@/lib/time-format";
 import { formatBytes, formatRelativeDate } from "@/lib/utils";
 import { reportFailedAction } from "@/mail/failed-action";
 import { customLabelMark, LABEL_OPTIONS } from "@/mail/label-meta";
@@ -125,13 +127,13 @@ import { TrackerBadge } from "./tracker-badge";
 
 const SKELETON_WIDTHS = [92, 78, 97, 64, 85];
 
-const SNOOZE_PRESETS: { label: string; when: () => Date }[] = [
+const SNOOZE_PRESETS: { label: (twelveHour: boolean) => string; when: () => Date }[] = [
   {
-    label: "Later today (+3 hrs)",
+    label: () => "Later today (+3 hrs)",
     when: () => new Date(Date.now() + 3 * 60 * 60 * 1000),
   },
   {
-    label: "Tomorrow 9 AM",
+    label: (twelveHour) => `Tomorrow ${hourLabel(9, twelveHour)}`,
     when: () => {
       const d = new Date();
       d.setDate(d.getDate() + 1);
@@ -140,7 +142,7 @@ const SNOOZE_PRESETS: { label: string; when: () => Date }[] = [
     },
   },
   {
-    label: "This weekend (Sat 9 AM)",
+    label: (twelveHour) => `This weekend (Sat ${hourLabel(9, twelveHour)})`,
     when: () => {
       const d = new Date();
       const diff = (6 - d.getDay() + 7) % 7 || 7;
@@ -150,7 +152,7 @@ const SNOOZE_PRESETS: { label: string; when: () => Date }[] = [
     },
   },
   {
-    label: "Next week (Mon 9 AM)",
+    label: (twelveHour) => `Next week (Mon ${hourLabel(9, twelveHour)})`,
     when: () => {
       const d = new Date();
       const diff = (1 - d.getDay() + 7) % 7 || 7;
@@ -221,6 +223,7 @@ function downloadBase64File(data: string, filename: string, mimeType: string) {
 }
 
 export function EmailDetail() {
+  const { twelveHour } = useTimeFormat();
   const scope = useMailboxScope();
   const {
     selectedEmail,
@@ -801,9 +804,9 @@ export function EmailDetail() {
           <ToolDropdown icon={Clock} text="Snooze" label="Snooze">
             <DropdownMenuContent align="end" className="w-56">
               {SNOOZE_PRESETS.map((p) => (
-                <DropdownMenuItem key={p.label} onClick={() => handleSnooze(p.when())}>
+                <DropdownMenuItem key={p.label(false)} onClick={() => handleSnooze(p.when())}>
                   <Clock className="mr-2 h-3 w-3" strokeWidth={2} />
-                  {p.label}
+                  {p.label(twelveHour)}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
@@ -841,6 +844,7 @@ export function EmailDetail() {
             `?${new URLSearchParams({
               id: selectedEmail.id,
               tz: viewerTimeZone(),
+              clock: twelveHour ? "12h" : "24h",
               ...(images !== "block" && { images: "shown" }),
               ...(!privacy.cleanLinks && { links: "keep" }),
             })}`,

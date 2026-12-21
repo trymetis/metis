@@ -15,6 +15,7 @@ import {
   Utensils,
 } from "lucide-react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -42,7 +43,8 @@ const RESERVATION_ICONS: Record<SummaryCardProps<"Reservation">["kind"], LucideI
 };
 
 export function ReservationCard({ props }: { props: SummaryCardProps<"Reservation"> }) {
-  const when = formatRange(props.start, props.end);
+  const { twelveHour } = useTimeFormat();
+  const when = formatRange(props.start, props.end, twelveHour);
   const directions = directionsUrl(props.kind === "flight" ? null : (props.location ?? props.to));
   return (
     <CardShell
@@ -129,8 +131,9 @@ export function ReservationCard({ props }: { props: SummaryCardProps<"Reservatio
 }
 
 export function ReservationCompact({ props }: { props: SummaryCardProps<"Reservation"> }) {
+  const { twelveHour } = useTimeFormat();
   const Icon = RESERVATION_ICONS[props.kind];
-  const when = formatRange(props.start, props.end);
+  const when = formatRange(props.start, props.end, twelveHour);
   return (
     <CompactShell>
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />

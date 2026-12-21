@@ -12,6 +12,7 @@ import {
 
 import { AI_USAGE_FEATURES } from "@/ai/usage-features";
 import { CONNECTION_PROVIDERS } from "@/connections/types";
+import { TIME_FORMATS } from "@/lib/time-format";
 import type { McpCapabilityPrefs } from "@/mastra/roster/keys";
 import { MCP_PRESET_IDS } from "@/mcp/presets";
 import { DEFAULT_THEME_ID } from "@/theme/system";
@@ -981,6 +982,7 @@ export const userPrefs = sqliteTable("user_prefs", {
     .notNull()
     .default("block"),
   cleanLinks: bool("clean_links").notNull().default(true),
+  timeFormat: text("time_format", { enum: TIME_FORMATS }).notNull().default("auto"),
   signInAlerts: bool("sign_in_alerts").notNull().default(true),
   updatedAt: timestamp("updated_at").notNull(),
 });

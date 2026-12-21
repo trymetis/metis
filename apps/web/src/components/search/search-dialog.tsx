@@ -26,6 +26,7 @@ import { usePlatformPolicy } from "@/components/platform-policy-context";
 import { useWorkspaceAccess } from "@/components/workspace-access";
 import { stashDriveAction } from "@/drive/pending-open";
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspacePath, useWorkspaceSlug } from "@/hooks/use-workspace-path";
 import { switchWorkspaceHref, useWorkspaces } from "@/hooks/use-workspaces";
 import { orpc, rpc } from "@/lib/orpc";
@@ -163,6 +164,7 @@ function Shell({
 }
 
 export function SearchDialog() {
+  const { twelveHour } = useTimeFormat();
   const router = useRouter();
   const pathname = usePathname();
   const path = useWorkspacePath();
@@ -820,7 +822,7 @@ export function SearchDialog() {
             )}
           >
             {page ? (
-              <CommandGroup heading={describe(page).title}>
+              <CommandGroup heading={describe(page, twelveHour).title}>
                 {actions.map((action) => (
                   <CommandItem
                     key={action.id}

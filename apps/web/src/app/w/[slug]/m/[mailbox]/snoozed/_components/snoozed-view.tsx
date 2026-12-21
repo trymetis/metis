@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { MobileAsideTrigger } from "@/components/mobile-aside";
 import { usePollingRefresh } from "@/hooks/use-polling-refresh";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { formatRelativeDate } from "@/lib/utils";
@@ -28,7 +29,7 @@ interface SnoozedEmail {
   error: string | null;
 }
 
-function formatWake(iso: string): string {
+function formatWake(iso: string, hour12: boolean): string {
   const date = new Date(iso);
   const now = new Date();
   const sameDay =
@@ -44,6 +45,7 @@ function formatWake(iso: string): string {
   const time = date.toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
+    hour12,
   });
   if (sameDay) return `Today at ${time}`;
   if (isTomorrow) return `Tomorrow at ${time}`;
@@ -51,6 +53,7 @@ function formatWake(iso: string): string {
 }
 
 export function SnoozedView() {
+  const { hour12 } = useTimeFormat();
   const scope = useMailboxScope();
   const queryClient = useQueryClient();
   const snoozed = rpc.mail.messages.listSnoozed;
@@ -145,7 +148,7 @@ export function SnoozedView() {
                     <div className="mt-2 flex items-center gap-1.5 text-[11px] text-primary">
                       <Moon className="h-3 w-3" strokeWidth={2} />
                       {e.status === "pending"
-                        ? `Returns ${formatWake(e.wakeAt)}`
+                        ? `Returns ${formatWake(e.wakeAt, hour12)}`
                         : `Wake-up ${e.status}`}
                     </div>
                     {e.error && (

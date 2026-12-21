@@ -1,5 +1,6 @@
 import { format, parseISO } from "date-fns";
 
+import { timePattern } from "@/lib/time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 type Money = NonNullable<SummaryCardProps<"Order">["total"]>;
@@ -12,20 +13,22 @@ export function parseWhen(value: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function formatWhen(value: string | null | undefined): string | null {
+export function formatWhen(value: string | null | undefined, twelveHour: boolean): string | null {
   const date = parseWhen(value);
   if (!date || !value) return null;
-  return DATE_ONLY.test(value) ? format(date, "EEE, MMM d") : format(date, "EEE, MMM d · h:mm a");
+  return DATE_ONLY.test(value)
+    ? format(date, "EEE, MMM d")
+    : format(date, `EEE, MMM d · ${timePattern(twelveHour)}`);
 }
 
-export function formatRange(start: string, end: string | null): string | null {
-  const from = formatWhen(start);
+export function formatRange(start: string, end: string | null, twelveHour: boolean): string | null {
+  const from = formatWhen(start, twelveHour);
   if (!from) return null;
   const startDate = parseWhen(start);
   const endDate = parseWhen(end);
   if (!endDate || !startDate || DATE_ONLY.test(start)) return from;
   const sameDay = format(startDate, "yyyy-MM-dd") === format(endDate, "yyyy-MM-dd");
-  return `${from} – ${sameDay ? format(endDate, "h:mm a") : formatWhen(end)}`;
+  return `${from} – ${sameDay ? format(endDate, timePattern(twelveHour)) : formatWhen(end, twelveHour)}`;
 }
 
 export function formatMoney(money: Money | null | undefined): string | null {

@@ -36,6 +36,7 @@ const DEFAULT_PREFS: UserPreferences = {
   workspaceOrder: [],
   mailRemoteContent: "block",
   cleanLinks: true,
+  timeFormat: "auto",
   signInAlerts: true,
 };
 
@@ -43,6 +44,7 @@ const PREF_COLUMNS = {
   workspaceOrder: userPrefs.workspaceOrder,
   mailRemoteContent: userPrefs.mailRemoteContent,
   cleanLinks: userPrefs.cleanLinks,
+  timeFormat: userPrefs.timeFormat,
   signInAlerts: userPrefs.signInAlerts,
 };
 
@@ -140,6 +142,9 @@ export const userRouter = {
         }),
         ...(input.cleanLinks !== undefined && {
           cleanLinks: input.cleanLinks,
+        }),
+        ...(input.timeFormat !== undefined && {
+          timeFormat: input.timeFormat,
         }),
         ...(input.signInAlerts !== undefined && {
           signInAlerts: input.signInAlerts,

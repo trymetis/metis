@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { timePattern } from "@/lib/time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -57,11 +59,12 @@ function Hint({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode 
 }
 
 export function ActionLinkCard({ props }: { props: ActionLinkProps }) {
+  const { twelveHour } = useTimeFormat();
   const expiry = useExpiry(props.issuedAt, props.validForMinutes);
   const purpose = PURPOSES[props.purpose];
   const showEmail = useSummaryActions()?.showEmail ?? null;
   const host = props.url ? hostOf(props.url) : null;
-  const sent = formatWhen(props.issuedAt);
+  const sent = formatWhen(props.issuedAt, twelveHour);
 
   return (
     <CardShell
@@ -115,7 +118,7 @@ export function ActionLinkCard({ props }: { props: ActionLinkProps }) {
             icon={expiry.expired ? TimerOff : Timer}
             label={expiry.expired ? "Expired" : "Expires"}
           >
-            {format(expiry.expiresAt, "EEE, MMM d · h:mm a")}
+            {format(expiry.expiresAt, `EEE, MMM d · ${timePattern(twelveHour)}`)}
           </Detail>
         )}
         {props.ifIgnored && (

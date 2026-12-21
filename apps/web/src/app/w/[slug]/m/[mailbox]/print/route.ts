@@ -19,5 +19,6 @@ export async function GET(
     cleanLinks: url.searchParams.get("links") !== "keep",
     origin: new URL(config.auth.url).origin,
     timeZone: url.searchParams.get("tz"),
+    hour12: { "12h": true, "24h": false }[url.searchParams.get("clock") ?? ""],
   });
 }

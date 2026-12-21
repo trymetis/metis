@@ -20,6 +20,7 @@ import { ScrollTable } from "@/components/dashboard/scroll-table";
 import { CheckResults, Loading, useSystemResource } from "@/components/dashboard/system-client";
 import { Mono, Section, Sections, ToneBadge } from "@/components/dashboard/system-ui";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { isOneOf } from "@/lib/guards";
 import { orpc, rpc } from "@/lib/orpc";
 import type {
@@ -36,12 +37,12 @@ import {
 
 const load = rpc.dashboard.system.history.queryOptions();
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 const KIND_BADGE: Record<InstanceConfigKind, { label: string; tone: SystemTone }> = {
   seed: { label: "Seed", tone: "neutral" },
@@ -172,6 +173,7 @@ function DiffSection({
 }
 
 export function HistoryView() {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   const { canOperate } = useDashboardRole();
   const [history, reload] = useSystemResource(load);
   const [pair, setPair] = useState<{ from: number; to: number } | null>(null);

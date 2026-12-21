@@ -13,8 +13,10 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 
 import { ApprovalActions } from "@/components/workflow-history/approval-actions";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { rpc } from "@/lib/orpc";
+import { dateTimePattern } from "@/lib/time-format";
 import { workflowRunPath } from "@/workspace/path";
 
 export function ApprovalsSheet({
@@ -24,6 +26,7 @@ export function ApprovalsSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { twelveHour } = useTimeFormat();
   const scope = useWorkspaceScope();
   const query = useQuery({
     ...rpc.workflows.approvals.queryOptions({ input: scope }),
@@ -69,7 +72,7 @@ export function ApprovalsSheet({
                 </p>
                 {approval.deadlineAt && (
                   <p className="text-[11px] text-faint">
-                    Times out {format(new Date(approval.deadlineAt), "PPp")}
+                    Times out {format(new Date(approval.deadlineAt), dateTimePattern(twelveHour))}
                   </p>
                 )}
                 <ApprovalActions waitId={approval.id} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { rpc } from "@/lib/orpc";
 import type { DashboardSystemRunner, SystemTone } from "@/server/schema";
 
@@ -21,11 +22,12 @@ const STATUS: Record<
   idle: { tone: "ok", label: "Idle" },
 };
 
-function when(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "never";
+function when(value: string | null, hour12: boolean): string {
+  return value ? new Date(value).toLocaleString(undefined, { hour12 }) : "never";
 }
 
 export function RunnerView() {
+  const { hour12 } = useTimeFormat();
   const [runner, reload] = useSystemResource(load);
   if (!runner) return <Loading />;
 
@@ -46,10 +48,10 @@ export function RunnerView() {
       >
         <Rows>
           <Row label="Last tick">
-            <Mono>{when(status.lastTickAt)}</Mono>
+            <Mono>{when(status.lastTickAt, hour12)}</Mono>
           </Row>
           <Row label="Last success">
-            <Mono>{when(status.lastSuccessAt)}</Mono>
+            <Mono>{when(status.lastSuccessAt, hour12)}</Mono>
           </Row>
           {status.lastError && (
             <Row label="Last error">

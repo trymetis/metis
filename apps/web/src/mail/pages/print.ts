@@ -14,6 +14,7 @@ export interface PrintOptions {
   cleanLinks: boolean;
   origin: string;
   timeZone: string | null;
+  hour12?: boolean;
 }
 
 export interface PrintableMessage {
@@ -31,12 +32,16 @@ function privacyRules(): PrivacyRules {
   return rules;
 }
 
-function formatDate(value: string | undefined, timeZone: string | null): string {
+function formatDate(
+  value: string | undefined,
+  timeZone: string | null,
+  hour12: boolean | undefined,
+): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const format = (zone: string) =>
-    date.toLocaleString("en-US", { timeZone: zone, timeZoneName: "short" });
+    date.toLocaleString("en-US", { timeZone: zone, timeZoneName: "short", hour12 });
   try {
     return format(timeZone ?? "UTC");
   } catch {
@@ -67,7 +72,7 @@ export async function printableMessage(
     subject: email.subject || "(no subject)",
     from: formatAddresses(email.from),
     to: formatAddresses(email.to),
-    date: formatDate(email.date, options.timeZone),
+    date: formatDate(email.date, options.timeZone, options.hour12),
     bodyHtml,
   };
 }

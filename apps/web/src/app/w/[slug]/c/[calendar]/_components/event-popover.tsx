@@ -42,6 +42,7 @@ import { eventEnd, eventStart, formatEventTime } from "@/calendar/layout";
 import { CopyButton } from "@/components/copy-button";
 import { LINK_CLASS, LinkedText } from "@/components/linked-text";
 import { useLinkCleaner } from "@/hooks/use-link-cleaner";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import { getInitials } from "@/lib/utils";
@@ -64,6 +65,7 @@ export function EventPopover() {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const links = useLinkCleaner();
+  const { twelveHour } = useTimeFormat();
 
   if (!selected) return null;
 
@@ -141,7 +143,7 @@ export function EventPopover() {
             {isValid(start) && (
               <p className="mt-1 text-[13px] text-muted-foreground">
                 {format(start, "EEEE, d MMMM")}
-                {!event.allDay && isValid(end) && ` · ${formatEventTime(event)}`}
+                {!event.allDay && isValid(end) && ` · ${formatEventTime(event, twelveHour)}`}
               </p>
             )}
             {event.recurring && <p className="text-[12px] text-faint">Repeats</p>}

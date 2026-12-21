@@ -2,6 +2,7 @@ import { Badge } from "@metis/ui/components/badge";
 import { ShoppingCart, TicketPercent } from "lucide-react";
 
 import { useNow } from "@/hooks/use-now";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -15,6 +16,7 @@ import {
 import { formatWhen, parseWhen } from "./format";
 
 export function OfferCard({ props }: { props: SummaryCardProps<"Offer"> }) {
+  const { twelveHour } = useTimeFormat();
   const expires = parseWhen(props.expiresAt);
   const now = useNow();
   const expired = expires !== null && expires < now;
@@ -26,7 +28,7 @@ export function OfferCard({ props }: { props: SummaryCardProps<"Offer"> }) {
         <>
           {props.expiresAt && (
             <Badge variant={expired ? "destructive" : "outline"}>
-              {expired ? "Expired" : `Until ${formatWhen(props.expiresAt)}`}
+              {expired ? "Expired" : `Until ${formatWhen(props.expiresAt, twelveHour)}`}
             </Badge>
           )}
           {props.shopUrl && !expired && (
@@ -57,6 +59,7 @@ export function OfferCard({ props }: { props: SummaryCardProps<"Offer"> }) {
 }
 
 export function OfferCompact({ props }: { props: SummaryCardProps<"Offer"> }) {
+  const { twelveHour } = useTimeFormat();
   const expires = parseWhen(props.expiresAt);
   const now = useNow();
   const expired = expires !== null && expires < now;
@@ -84,7 +87,7 @@ export function OfferCompact({ props }: { props: SummaryCardProps<"Offer"> }) {
         {props.expiresAt && (
           <CompactOptional from="sm" keep={expired}>
             <Badge variant={expired ? "destructive" : "outline"}>
-              {expired ? "Expired" : `Until ${formatWhen(props.expiresAt)}`}
+              {expired ? "Expired" : `Until ${formatWhen(props.expiresAt, twelveHour)}`}
             </Badge>
           </CompactOptional>
         )}

@@ -12,6 +12,7 @@ import { useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Loading, useSystemData } from "@/components/dashboard/system-client";
 import { Note, Section, Sections } from "@/components/dashboard/system-ui";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { rpc } from "@/lib/orpc";
 import { formatBytes } from "@/lib/utils";
 import type { DashboardExport } from "@/server/schema";
@@ -23,8 +24,8 @@ const LOCATION_LABEL: Record<ExportLocationKind, string> = {
   s3: "In S3",
 };
 
-function when(value: string | null): string | null {
-  return value ? new Date(value).toLocaleString() : null;
+function when(value: string | null, hour12: boolean): string | null {
+  return value ? new Date(value).toLocaleString(undefined, { hour12 }) : null;
 }
 
 function Detail({
@@ -58,6 +59,7 @@ function Detail({
 }
 
 function ExportRow({ entry }: { entry: DashboardExport }) {
+  const { hour12 } = useTimeFormat();
   const [open, setOpen] = useState(false);
   const where = [...new Set(entry.locations.map((location) => LOCATION_LABEL[location.kind]))];
   return (
@@ -69,7 +71,7 @@ function ExportRow({ entry }: { entry: DashboardExport }) {
       <CollapsibleTrigger className="flex w-full items-center gap-3 rounded-md px-1 py-2.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/50">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[13px] text-foreground">
-            {new Date(entry.createdAt).toLocaleString()} · {entry.appVersion} ·{" "}
+            {new Date(entry.createdAt).toLocaleString(undefined, { hour12 })} · {entry.appVersion} ·{" "}
             {formatBytes(entry.size)}
           </span>
           <span className="truncate text-[12px] text-faint">
@@ -86,7 +88,7 @@ function ExportRow({ entry }: { entry: DashboardExport }) {
           <Detail label="SHA-256" value={entry.sha256} copy />
           <Detail label="Migration" value={entry.migration} copy />
           <Detail label="From" value={entry.instanceUrl} copy />
-          <Detail label="Maintenance since" value={when(entry.maintenanceSince)} />
+          <Detail label="Maintenance since" value={when(entry.maintenanceSince, hour12)} />
           {entry.locations.map((location) => (
             <div key={`${location.kind}:${location.location}`}>
               <Detail label={LOCATION_LABEL[location.kind]} value={location.location} copy />

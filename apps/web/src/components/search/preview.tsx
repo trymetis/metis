@@ -9,7 +9,9 @@ import { parseUIMessages } from "@/ai/messages";
 import { LinkedText } from "@/components/linked-text";
 import { MemberDetails } from "@/components/members/member-details";
 import { ACCOUNT_PROVIDER_META } from "@/components/provider-meta";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { orpc, rpc } from "@/lib/orpc";
+import { dateTimePattern, timePattern } from "@/lib/time-format";
 import type {
   EventSearchHitDto,
   FileSearchHitDto,
@@ -21,7 +23,11 @@ import { ALL_MAILBOXES_SLUG } from "@/workspace/path";
 import type { SearchItem } from "./items";
 import { bareMailId } from "./navigate";
 
-function stamp(value: string | null | undefined, pattern = "PPp"): string {
+function stamp(
+  value: string | null | undefined,
+  twelveHour: boolean,
+  pattern = dateTimePattern(twelveHour),
+): string {
   if (!value) return "";
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? format(date, pattern) : "";
@@ -68,6 +74,7 @@ function htmlText(html: string): string {
 }
 
 function MailPreview({ workspaceSlug, hit }: { workspaceSlug: string; hit: MailSearchHitDto }) {
+  const { twelveHour } = useTimeFormat();
   const scheduled = hit.states?.includes("scheduled");
   const query = useQuery(
     rpc.mail.messages.get.queryOptions({
@@ -95,8 +102,10 @@ function MailPreview({ workspaceSlug, hit }: { workspaceSlug: string; hit: MailS
       <dl className="flex flex-col gap-1.5">
         <Field label="From">{hit.fromName ? `${hit.fromName} <${hit.from}>` : hit.from}</Field>
         <Field label="To">{hit.to.join(", ")}</Field>
-        <Field label={scheduled ? "Sends" : "Date"}>{stamp(hit.scheduledFor ?? hit.date)}</Field>
-        {hit.wakeAt && <Field label="Snoozed until">{stamp(hit.wakeAt)}</Field>}
+        <Field label={scheduled ? "Sends" : "Date"}>
+          {stamp(hit.scheduledFor ?? hit.date, twelveHour)}
+        </Field>
+        {hit.wakeAt && <Field label="Snoozed until">{stamp(hit.wakeAt, twelveHour)}</Field>}
         <Field label="Mailbox">{hit.mailboxEmail}</Field>
       </dl>
       {body === null ? (
@@ -111,12 +120,15 @@ function MailPreview({ workspaceSlug, hit }: { workspaceSlug: string; hit: MailS
 }
 
 function EventPreview({ hit }: { hit: EventSearchHitDto }) {
+  const { twelveHour } = useTimeFormat();
   return (
     <div className="flex flex-col gap-4">
       <Title>{hit.title || "(untitled event)"}</Title>
       <dl className="flex flex-col gap-1.5">
         <Field label="When">
-          {hit.allDay ? stamp(hit.start, "PP") : `${stamp(hit.start)} to ${stamp(hit.end, "p")}`}
+          {hit.allDay
+            ? stamp(hit.start, twelveHour, "PP")
+            : `${stamp(hit.start, twelveHour)} to ${stamp(hit.end, twelveHour, timePattern(twelveHour))}`}
         </Field>
         <Field label="Where">{hit.location ? <LinkedText text={hit.location} /> : null}</Field>
         <Field label="Calendar">
@@ -141,13 +153,14 @@ function EventPreview({ hit }: { hit: EventSearchHitDto }) {
 }
 
 function FilePreview({ hit }: { hit: FileSearchHitDto }) {
+  const { twelveHour } = useTimeFormat();
   return (
     <div className="flex flex-col gap-4">
       <Title>{hit.name}</Title>
       <dl className="flex flex-col gap-1.5">
         <Field label="Kind">{hit.kind === "folder" ? "Folder" : hit.mimeType}</Field>
         <Field label="Size">{size(hit.size)}</Field>
-        <Field label="Changed">{stamp(hit.modifiedAt)}</Field>
+        <Field label="Changed">{stamp(hit.modifiedAt, twelveHour)}</Field>
         <Field label="Folder">{hit.parentName}</Field>
         <Field label="Drive">{hit.driveSlug}</Field>
         <Field label="Pinned">{hit.pinned ? "Yes" : ""}</Field>
@@ -211,6 +224,7 @@ function WorkflowPreview({
   workspaceSlug: string;
   hit: Extract<LocalSearchHit, { kind: "workflow" }>;
 }) {
+  const { twelveHour } = useTimeFormat();
   const query = useQuery(
     rpc.workflows.runs.queryOptions({
       input: { workspaceSlug, workflowId: hit.workflowId, limit: 1 },
@@ -218,7 +232,7 @@ function WorkflowPreview({
   );
   const run = query.data?.runs[0];
   const last: string | null | undefined = run
-    ? `${run.status} · ${stamp(run.startedAt ?? run.dueAt)}`
+    ? `${run.status} · ${stamp(run.startedAt ?? run.dueAt, twelveHour)}`
     : query.isPending && !query.isError
       ? undefined
       : null;
@@ -228,7 +242,7 @@ function WorkflowPreview({
       <dl className="flex flex-col gap-1.5">
         <Field label="State">{hit.enabled ? "On" : "Off"}</Field>
         <Field label="Last run">{last === undefined ? "…" : (last ?? "Never run")}</Field>
-        <Field label="Changed">{stamp(hit.date)}</Field>
+        <Field label="Changed">{stamp(hit.date, twelveHour)}</Field>
       </dl>
     </div>
   );
@@ -243,6 +257,7 @@ function LocalPreview({
   hit: LocalSearchHit;
   onNavigate: () => void;
 }) {
+  const { twelveHour } = useTimeFormat();
   switch (hit.kind) {
     case "chat":
       return (
@@ -289,7 +304,7 @@ function LocalPreview({
           <Title>{hit.workflowName}</Title>
           <dl className="flex flex-col gap-1.5">
             <Field label="Status">{hit.status}</Field>
-            <Field label="Started">{stamp(hit.date)}</Field>
+            <Field label="Started">{stamp(hit.date, twelveHour)}</Field>
             <Field label="Error">{hit.error}</Field>
           </dl>
         </div>
@@ -393,7 +408,7 @@ function LocalPreview({
             <Field label="Sender">{hit.senderEmail}</Field>
             <Field label="Messages">{String(hit.count)}</Field>
             <Field label="Latest">{hit.latestSubject}</Field>
-            <Field label="Received">{stamp(hit.latestDate)}</Field>
+            <Field label="Received">{stamp(hit.latestDate, twelveHour)}</Field>
             <Field label="Mailbox">{hit.mailboxEmail}</Field>
           </dl>
         </div>

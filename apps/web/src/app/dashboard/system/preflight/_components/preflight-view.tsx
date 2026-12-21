@@ -9,17 +9,19 @@ import { toast } from "sonner";
 import { useDashboardRole } from "@/components/dashboard/dashboard-role";
 import { Loading } from "@/components/dashboard/system-client";
 import { Count, Note, Section, Sections, ToneBadge } from "@/components/dashboard/system-ui";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { acknowledgePreflight, preflightQuery } from "@/store/preflight-store";
 import { PREFLIGHT_WARNING_KINDS, PREFLIGHT_WARNING_LABELS } from "@/types/preflight";
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 export function PreflightView() {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   const query = useQuery(preflightQuery);
   const data = query.data;
   const acknowledge = acknowledgePreflight;

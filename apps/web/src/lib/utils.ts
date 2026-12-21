@@ -1,10 +1,10 @@
 import { format, formatDistanceToNow, isThisYear, isToday, isYesterday } from "date-fns";
 
-export function formatEmailDate(dateString: string): string {
+export function formatEmailDate(dateString: string, twelveHour: boolean): string {
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return dateString;
 
-  if (isToday(date)) return format(date, "h:mm a");
+  if (isToday(date)) return format(date, timePattern(twelveHour));
   if (isYesterday(date)) return "Yesterday";
   if (isThisYear(date)) return format(date, "MMM d");
   return format(date, "MM/dd/yy");
@@ -97,6 +97,8 @@ export function stripQuotedText(text: string): string {
 }
 
 import type { Email, ThreadGroup } from "@/types/mail";
+
+import { timePattern } from "./time-format";
 
 export function groupByThread(emails: Email[]): ThreadGroup[] {
   const groups = new Map<string, ThreadGroup>();

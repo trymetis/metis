@@ -12,6 +12,7 @@ import {
   monthCells,
   monthEventPositions,
 } from "@/calendar/layout";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { CalendarEvent } from "@/types/calendar";
 
 import { useCalendar } from "../calendar-context";
@@ -32,6 +33,7 @@ function DayCell({
   positions: Record<string, number>;
 }) {
   const { setSelected, setDraft, setDate, setView } = useCalendar();
+  const { twelveHour } = useTimeFormat();
   const colorFor = useEventColor();
   const { setNodeRef, isOver } = useDroppable({
     id: date.toISOString(),
@@ -93,7 +95,7 @@ function DayCell({
               />
             )}
             {!multiDay && (
-              <span className="shrink-0 text-faint">{formatEventStartTime(event)}</span>
+              <span className="shrink-0 text-faint">{formatEventStartTime(event, twelveHour)}</span>
             )}
             <span className={cn("truncate", event.status === "cancelled" && "line-through")}>
               {event.title}

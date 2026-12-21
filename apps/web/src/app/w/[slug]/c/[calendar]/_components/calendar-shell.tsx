@@ -22,8 +22,10 @@ import { useAgentAvailable } from "@/components/agent/use-agent-available";
 import { ChordHint } from "@/components/chord-hint";
 import { ResponsiveAside } from "@/components/mobile-aside";
 import { ShortcutsHelp } from "@/components/shortcuts-help";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspacePath, useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
+import { timePattern } from "@/lib/time-format";
 import { calendarEventSchema } from "@/server/schema";
 import type { CalendarEvent } from "@/types/calendar";
 
@@ -72,6 +74,7 @@ function ViewSurface() {
 }
 
 function Surface({ agentOpen, onToggleAgent }: { agentOpen: boolean; onToggleAgent: () => void }) {
+  const { twelveHour } = useTimeFormat();
   const scope = useWorkspaceScope();
   const agentAvailable = useAgentAvailable();
   const calendarSlug = useWorkspacePath().calendarSlug ?? "all";
@@ -192,7 +195,7 @@ function Surface({ agentOpen, onToggleAgent }: { agentOpen: boolean; onToggleAge
             <CalendarDays className="size-3 shrink-0 text-faint" strokeWidth={1.75} />
             <span className="min-w-0 truncate text-[12px] text-foreground">{dragging.title}</span>
             <span className="shrink-0 text-[11px] text-faint">
-              {format(parseISO(dragging.start), "HH:mm")}
+              {format(parseISO(dragging.start), timePattern(twelveHour))}
             </span>
           </div>
         )}

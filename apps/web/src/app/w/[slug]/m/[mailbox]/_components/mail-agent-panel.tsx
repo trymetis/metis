@@ -8,6 +8,7 @@ import { type AgentEmail, toAgentEmail } from "@/ai/turn";
 import { AgentPanel } from "@/components/agent/agent-panel";
 import { useScopePolicy } from "@/components/scope-policy-context";
 import { useCurrentEmails } from "@/hooks/use-current-emails";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { formatEmailDate } from "@/lib/utils";
 import { refetchMailLists, refreshMessageRowsAfter, refreshReadLaterList } from "@/mail/mail-cache";
@@ -28,8 +29,11 @@ const INBOX_SUGGESTIONS = [
   "Star the latest email",
 ];
 
-function describe(email: AgentEmail) {
-  return { title: email.subject, subtitle: `${email.from} · ${formatEmailDate(email.date)}` };
+function describe(email: AgentEmail, twelveHour: boolean) {
+  return {
+    title: email.subject,
+    subtitle: `${email.from} · ${formatEmailDate(email.date, twelveHour)}`,
+  };
 }
 
 function fromDrag(data: Data | undefined): AgentEmail | null {
@@ -38,6 +42,7 @@ function fromDrag(data: Data | undefined): AgentEmail | null {
 }
 
 export function MailAgentPanel() {
+  const { twelveHour } = useTimeFormat();
   const scope = useMailboxScope();
   const { setAgentOpen, selectedEmail, setSelectedEmail, selectedFolder } = useMailStore();
   const emails = useCurrentEmails();
@@ -63,7 +68,7 @@ export function MailAgentPanel() {
       }
       open={open}
       candidates={candidates}
-      describe={describe}
+      describe={(email) => describe(email, twelveHour)}
       picker={{
         title: "Attach an email",
         placeholder: "Attach an email…",

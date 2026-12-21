@@ -4,6 +4,8 @@ import { Badge } from "@metis/ui/components/badge";
 import { format } from "date-fns";
 import { Clock } from "lucide-react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { dateTimePattern } from "@/lib/time-format";
 import type { WorkflowRunDetail } from "@/server/schema";
 import { nodeTitle } from "@/workflow/steps";
 
@@ -25,14 +27,15 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: "cancelled",
 };
 
-function when(iso: string | null): string | null {
-  return iso ? format(new Date(iso), "PPp") : null;
+function when(iso: string | null, twelveHour: boolean): string | null {
+  return iso ? format(new Date(iso), dateTimePattern(twelveHour)) : null;
 }
 
 function WaitRow({ wait, graph }: { wait: Wait; graph: WorkflowRunDetail["graph"] }) {
+  const { twelveHour } = useTimeFormat();
   const node = graph.nodes.find((n) => n.id === wait.nodeId);
-  const wake = when(wait.wakeAt);
-  const deadline = when(wait.deadlineAt);
+  const wake = when(wait.wakeAt, twelveHour);
+  const deadline = when(wait.deadlineAt, twelveHour);
   return (
     <li className="flex flex-col gap-1.5 py-2">
       <div className="flex flex-wrap items-center gap-2 text-[13px]">

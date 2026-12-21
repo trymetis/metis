@@ -24,6 +24,7 @@ import {
   ToneBadge,
 } from "@/components/dashboard/system-ui";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { orpc, rpc } from "@/lib/orpc";
 import type { DashboardUpdates, DashboardUpgrade, SystemTone } from "@/server/schema";
 
@@ -61,8 +62,8 @@ const STATE_BADGE: Record<DashboardUpgrade["state"], { tone: SystemTone; label: 
 
 type Pending = { kind: "upgrade"; version: string } | { kind: "rollback" };
 
-function when(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "—";
+function when(value: string | null, hour12: boolean): string {
+  return value ? new Date(value).toLocaleString(undefined, { hour12 }) : "—";
 }
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -130,6 +131,7 @@ function UpgradeSection({
   offline: boolean;
   snapshots: boolean;
 }) {
+  const { hour12 } = useTimeFormat();
   const badge = STATE_BADGE[upgrade.state];
   const from = upgrade.fromVersion ?? "unpinned images";
   return (
@@ -140,8 +142,10 @@ function UpgradeSection({
     >
       {upgrade.state === "running" && <Progress upgrade={upgrade} snapshots={snapshots} />}
       <Rows>
-        <Row label="Started">{when(upgrade.startedAt)}</Row>
-        {upgrade.state !== "running" && <Row label="Finished">{when(upgrade.finishedAt)}</Row>}
+        <Row label="Started">{when(upgrade.startedAt, hour12)}</Row>
+        {upgrade.state !== "running" && (
+          <Row label="Finished">{when(upgrade.finishedAt, hour12)}</Row>
+        )}
       </Rows>
       {upgrade.state === "running" && offline && (
         <Note>
@@ -205,6 +209,7 @@ function ReleaseRow({
 }
 
 export function UpdatesView() {
+  const { hour12 } = useTimeFormat();
   const queryClient = useQueryClient();
   const updates = rpc.dashboard.system.updates;
   const query = useQuery(
@@ -317,7 +322,7 @@ export function UpdatesView() {
         {rollbackVersion && (
           <Note>
             Undo returns to {rollbackVersion} and restores the database as it was at{" "}
-            {when(data.rollbackSnapshotAt)}. Everything written since then is lost.
+            {when(data.rollbackSnapshotAt, hour12)}. Everything written since then is lost.
           </Note>
         )}
         {!data.snapshots && (
@@ -375,7 +380,7 @@ export function UpdatesView() {
         body={
           pending?.kind === "upgrade"
             ? "The app restarts on that release. Open pages reconnect once it is ready."
-            : `The app restarts on ${rollbackVersion ?? "the previous release"} with the database as it was at ${when(data.rollbackSnapshotAt)}. Everything written since then is lost, and the upgrade cannot be undone again.`
+            : `The app restarts on ${rollbackVersion ?? "the previous release"} with the database as it was at ${when(data.rollbackSnapshotAt, hour12)}. Everything written since then is lost, and the upgrade cannot be undone again.`
         }
         confirmLabel={pending?.kind === "upgrade" ? "Upgrade" : "Undo"}
         onOpenChange={(open) => {

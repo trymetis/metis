@@ -26,6 +26,7 @@ interface DataExport {
     workspaceOrder: string[];
     mailRemoteContent: string;
     cleanLinks: boolean;
+    timeFormat: string;
     signInAlerts: boolean;
     remoteContentAllowed: { kind: string; value: string }[];
   };

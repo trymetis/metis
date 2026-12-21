@@ -13,6 +13,9 @@ import {
 import { format, isSameDay, setHours, setMinutes, startOfDay } from "date-fns";
 import { useMemo, useState } from "react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { timePattern } from "@/lib/time-format";
+
 const SLOT_MINUTES = 15;
 const SLOTS_PER_DAY = (24 * 60) / SLOT_MINUTES;
 
@@ -63,6 +66,7 @@ export function TimePicker({
   label: string;
   after?: Date;
 }) {
+  const { twelveHour } = useTimeFormat();
   const items = useMemo(() => {
     const base = startOfDay(value);
     const list: { value: string; label: string }[] = [];
@@ -70,14 +74,14 @@ export function TimePicker({
       const minutes = slot * SLOT_MINUTES;
       const at = setMinutes(base, minutes);
       if (after && isSameDay(after, value) && at <= after) continue;
-      list.push({ value: String(minutes), label: format(at, "h:mm a") });
+      list.push({ value: String(minutes), label: format(at, timePattern(twelveHour)) });
     }
     const current = value.getHours() * 60 + value.getMinutes();
     if (!list.some((item) => item.value === String(current))) {
-      list.unshift({ value: String(current), label: format(value, "h:mm a") });
+      list.unshift({ value: String(current), label: format(value, timePattern(twelveHour)) });
     }
     return list;
-  }, [value, after]);
+  }, [value, after, twelveHour]);
 
   return (
     <Select

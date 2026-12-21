@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { MobileAsideTrigger } from "@/components/mobile-aside";
 import { usePollingRefresh } from "@/hooks/use-polling-refresh";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { refreshQuery } from "@/lib/query-client";
@@ -169,6 +170,7 @@ function ScheduledRow({
   onRetry?: () => void;
   onResolved?: () => void;
 }) {
+  const { hour12 } = useTimeFormat();
   const when = new Date(item.scheduledFor);
   const statusPalette = (() => {
     if (item.unconfirmed) {
@@ -269,6 +271,7 @@ function ScheduledRow({
               day: "numeric",
               hour: "numeric",
               minute: "2-digit",
+              hour12,
             })}{" "}
             ({formatRelativeDate(when.toISOString())})
           </span>

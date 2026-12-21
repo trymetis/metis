@@ -2,6 +2,8 @@
 
 import { format } from "date-fns";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
+
 export const HOUR_PX = 64;
 
 export function CalendarTimeline({
@@ -13,6 +15,7 @@ export function CalendarTimeline({
   firstVisibleHour: number;
   lastVisibleHour: number;
 }) {
+  const { twelveHour } = useTimeFormat();
   const minutes = now.getHours() * 60 + now.getMinutes();
   const from = firstVisibleHour * 60;
   const span = (lastVisibleHour - firstVisibleHour) * 60;
@@ -26,7 +29,7 @@ export function CalendarTimeline({
       style={{ top: `${top}%` }}
     >
       <span className="-translate-x-1/2 -translate-y-1/2 absolute left-0 rounded-sm bg-destructive px-1 py-px text-[9px] font-medium text-destructive-foreground">
-        {format(now, "h:mm")}
+        {format(now, twelveHour ? "h:mm" : "HH:mm")}
       </span>
       <span className="h-px w-full bg-destructive" />
     </div>

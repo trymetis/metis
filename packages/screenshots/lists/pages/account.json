@@ -130,7 +130,7 @@
     "target": "docs",
     "viewport": {
       "width": 1060,
-      "height": 540
+      "height": 720
     },
     "path": "/settings/account",
     "steps": [
@@ -138,6 +138,23 @@
         "waitFor": "main :text-is('This device')"
       }
     ]
+  },
+  {
+    "name": "account/time-format",
+    "target": "docs",
+    "path": "/settings/account",
+    "steps": [
+      {
+        "waitFor": "role=combobox[name=\"Time format\"]"
+      },
+      {
+        "click": "role=combobox[name=\"Time format\"]"
+      },
+      {
+        "waitFor": "role=listbox >> role=option[name=\"24-hour (15:30)\"]"
+      }
+    ],
+    "element": ["section:has(h2:text-is('Date and time'))", "role=listbox"]
   },
   {
     "name": "account/data-export",

@@ -28,6 +28,8 @@ import {
 import type { ReactNode } from "react";
 
 import { DriveIcon } from "@/components/drive-icon";
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { timePattern } from "@/lib/time-format";
 import type { SearchMatcher } from "@/search/match";
 
 import type { SearchItem } from "./items";
@@ -39,15 +41,15 @@ export interface RowDescription {
   badges?: string[];
 }
 
-function when(value: string | undefined): string | undefined {
+function when(value: string | undefined, twelveHour: boolean): string | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return undefined;
-  if (isToday(date)) return format(date, "HH:mm");
+  if (isToday(date)) return format(date, timePattern(twelveHour));
   return format(date, isThisYear(date) ? "MMM d" : "MMM d, yyyy");
 }
 
-export function describe(item: SearchItem): RowDescription {
+export function describe(item: SearchItem, twelveHour: boolean): RowDescription {
   switch (item.source) {
     case "mail":
       return {
@@ -55,27 +57,27 @@ export function describe(item: SearchItem): RowDescription {
         subtitle: [item.hit.fromName || item.hit.from, item.hit.snippet]
           .filter(Boolean)
           .join(" · "),
-        date: when(item.hit.scheduledFor ?? item.hit.date),
+        date: when(item.hit.scheduledFor ?? item.hit.date, twelveHour),
         badges: item.hit.states,
       };
     case "event":
       return {
         title: item.hit.title || "(untitled event)",
         subtitle: [item.hit.calendarName, item.hit.location].filter(Boolean).join(" · "),
-        date: when(item.hit.start),
+        date: when(item.hit.start, twelveHour),
       };
     case "file":
       return {
         title: item.hit.name,
         subtitle: [item.hit.parentName, item.hit.driveSlug].filter(Boolean).join(" · "),
-        date: when(item.hit.modifiedAt ?? undefined),
+        date: when(item.hit.modifiedAt ?? undefined, twelveHour),
         badges: item.hit.pinned ? ["pinned"] : undefined,
       };
     case "local":
       return {
         title: item.hit.title,
         subtitle: item.hit.subtitle,
-        date: when(item.hit.date),
+        date: when(item.hit.date, twelveHour),
         badges:
           item.hit.kind === "connection" && item.hit.quarantined
             ? ["needs reconnecting"]
@@ -204,7 +206,8 @@ export function ResultRow({
   onActions?: () => void;
   onRemove?: () => void;
 }) {
-  const row = describe(item);
+  const { twelveHour } = useTimeFormat();
+  const row = describe(item, twelveHour);
   const patterns = patternsFor(matcher, row);
   return (
     <CommandItem

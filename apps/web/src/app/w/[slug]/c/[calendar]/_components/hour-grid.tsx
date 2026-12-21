@@ -16,6 +16,8 @@ import {
   visibleHourRange,
 } from "@/calendar/layout";
 import { useNow } from "@/hooks/use-now";
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { hourPattern, timePattern } from "@/lib/time-format";
 
 import { AllDayRow } from "./all-day-row";
 import { useCalendar } from "./calendar-context";
@@ -40,6 +42,7 @@ function DayColumn({ day, children }: { day: Date; children: React.ReactNode }) 
 export function HourGrid({ days }: { days: Date[] }) {
   const { events, setDraft } = useCalendar();
   const colorFor = useEventColor();
+  const { twelveHour } = useTimeFormat();
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   const now = useNow();
@@ -94,7 +97,7 @@ export function HourGrid({ days }: { days: Date[] }) {
               <div key={hour} className="relative" style={{ height: HOUR_PX }}>
                 {index !== 0 && Math.abs(hour * 60 - nowMinutes) >= 15 && (
                   <span className="absolute -top-2 right-2 text-[10px] text-faint">
-                    {format(setHours(now, hour), "h a")}
+                    {format(setHours(now, hour), hourPattern(twelveHour))}
                   </span>
                 )}
               </div>
@@ -124,7 +127,7 @@ export function HourGrid({ days }: { days: Date[] }) {
                           <button
                             key={minute}
                             type="button"
-                            aria-label={`New event at ${format(new Date().setHours(hour, minute, 0, 0), "h:mm a")}`}
+                            aria-label={`New event at ${format(new Date().setHours(hour, minute, 0, 0), timePattern(twelveHour))}`}
                             onClick={() => {
                               const start = startOfDay(day);
                               start.setHours(hour, minute, 0, 0);

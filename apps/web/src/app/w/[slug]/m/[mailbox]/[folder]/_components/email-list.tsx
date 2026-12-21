@@ -46,6 +46,7 @@ import { useScopePolicy } from "@/components/scope-policy-context";
 import { SearchInput } from "@/components/search-input";
 import { useCustomLabels } from "@/hooks/use-custom-labels";
 import { usePollingRefresh } from "@/hooks/use-polling-refresh";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import { rateLimitWait } from "@/lib/rate-limit-message";
@@ -732,6 +733,7 @@ function EmailRow({
   onStar,
   onCheck,
 }: EmailRowProps) {
+  const { twelveHour } = useTimeFormat();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `email:${email.id}`,
     data: { email },
@@ -848,7 +850,7 @@ function EmailRow({
           <span className="min-w-0 flex-1 truncate text-[12px] text-faint">{email.snippet}</span>
         )}
         <span className="shrink-0 text-[11px] tabular-nums text-faint">
-          {formatEmailDate(email.date)}
+          {formatEmailDate(email.date, twelveHour)}
         </span>
       </div>
     </div>

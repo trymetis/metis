@@ -9,7 +9,9 @@ import { useMemo } from "react";
 
 import { viewerTimeZone } from "@/calendar/layout";
 import { openEvent, openMail } from "@/components/search/navigate";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { rpc } from "@/lib/orpc";
+import { timePattern } from "@/lib/time-format";
 import type { EventSearchHitDto, MailSearchHitDto } from "@/server/schema";
 
 const SHOWN = 5;
@@ -32,6 +34,7 @@ export function MemberActivity({
   email: string;
   onNavigate?: () => void;
 }) {
+  const { twelveHour } = useTimeFormat();
   const router = useRouter();
   const timeZone = useMemo(() => viewerTimeZone(), []);
   const who = quoted(email);
@@ -115,7 +118,7 @@ export function MemberActivity({
                     {e.title || "(untitled event)"}
                   </span>
                   <span className="shrink-0 text-[11px] text-faint">
-                    {safeDate(e.start, "MMM d, HH:mm")}
+                    {safeDate(e.start, `MMM d, ${timePattern(twelveHour)}`)}
                   </span>
                 </Button>
               </li>

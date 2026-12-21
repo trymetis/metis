@@ -71,9 +71,9 @@ With **Every month**, a day after the 28th shows a note such as "Months without 
 
 Under **Time zone**, pick the time zone the times are in. Type part of a name, such as `Berlin` or `New_York`, to search the list. If nothing fits, the list says "No time zone matches". A time zone that is not valid shows the problem "Pick a valid time zone".
 
-**Next runs** shows the next three times the workflow will run, so you can check the schedule before you save. If the schedule can never run, it says "This schedule never fires as written."
+**Next runs** shows the next three times the workflow will run, so you can check the schedule before you save. These times follow your [time format](/guide/account/time-format). If the schedule can never run, it says "This schedule never fires as written."
 
-The card on the canvas sums up the schedule, for example "Weekdays at 09:00" or "Every day at 09:00", with the time zone below it.
+The card on the canvas sums up the schedule, for example "Weekdays at 09:00" or "Every day at 09:00", with the time zone below it. This summary always uses 24-hour times, whatever your time format. The **At** field is your browser's own time picker, so it follows your browser and device, not your time format.
 
 Later steps can read when the run fired (`trigger.firedAt`), the time it was scheduled for (`trigger.scheduledFor`) and whether missed times were combined into it (`trigger.missed`).
 

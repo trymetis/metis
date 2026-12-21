@@ -408,6 +408,7 @@ export async function buildDataExport(userId: string): Promise<DataExport> {
       }),
       mailRemoteContent: prefs?.mailRemoteContent ?? "block",
       cleanLinks: prefs?.cleanLinks ?? true,
+      timeFormat: prefs?.timeFormat ?? "auto",
       signInAlerts: prefs?.signInAlerts ?? true,
       remoteContentAllowed: allowed.map((row) => ({
         kind: row.kind,

@@ -7,7 +7,9 @@ import { useMemo } from "react";
 
 import { type AgentEvent, toAgentEvent } from "@/ai/turn";
 import { AgentPanel } from "@/components/agent/agent-panel";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspacePath, useWorkspaceScope } from "@/hooks/use-workspace-path";
+import { timePattern } from "@/lib/time-format";
 import type { CalendarEvent } from "@/types/calendar";
 
 import { useCalendar } from "./calendar-context";
@@ -19,10 +21,12 @@ const SUGGESTIONS = [
   "Move my 3pm to Thursday",
 ];
 
-function describe(event: AgentEvent) {
+function describe(event: AgentEvent, twelveHour: boolean) {
   return {
     title: event.title,
-    subtitle: event.allDay ? "All day" : format(parseISO(event.start), "EEE d MMM, HH:mm"),
+    subtitle: event.allDay
+      ? "All day"
+      : format(parseISO(event.start), `EEE d MMM, ${timePattern(twelveHour)}`),
   };
 }
 
@@ -32,6 +36,7 @@ function fromDrag(data: Data | undefined): AgentEvent | null {
 }
 
 export function CalendarAgentPanel({ onClose }: { onClose: () => void }) {
+  const { twelveHour } = useTimeFormat();
   const scope = useWorkspaceScope();
   const calendarSlug = useWorkspacePath().calendarSlug ?? "all";
   const { view, range, refresh, events, selected, setSelected, setDate } = useCalendar();
@@ -53,7 +58,7 @@ export function CalendarAgentPanel({ onClose }: { onClose: () => void }) {
       suggestions={() => SUGGESTIONS}
       open={open}
       candidates={candidates}
-      describe={describe}
+      describe={(event) => describe(event, twelveHour)}
       picker={{
         title: "Attach an event",
         placeholder: "Attach an event…",

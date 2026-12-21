@@ -2,6 +2,7 @@ import { Badge } from "@metis/ui/components/badge";
 import { CalendarClock, CreditCard, Hash, Receipt } from "lucide-react";
 
 import { useNow } from "@/hooks/use-now";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -19,6 +20,7 @@ import { formatMoney, formatWhen, humanize, parseWhen } from "./format";
 import { RemindButton } from "./remind-button";
 
 export function BillCard({ props }: { props: SummaryCardProps<"Bill"> }) {
+  const { twelveHour } = useTimeFormat();
   const amount = formatMoney(props.amount);
   const due = parseWhen(props.dueDate);
   const now = useNow();
@@ -53,7 +55,7 @@ export function BillCard({ props }: { props: SummaryCardProps<"Bill"> }) {
       <Details columns="two">
         {due && props.status !== "paid" && (
           <Detail icon={CalendarClock} label="Due">
-            {formatWhen(props.dueDate)}
+            {formatWhen(props.dueDate, twelveHour)}
           </Detail>
         )}
         {props.reference && (
@@ -67,6 +69,7 @@ export function BillCard({ props }: { props: SummaryCardProps<"Bill"> }) {
 }
 
 export function BillCompact({ props }: { props: SummaryCardProps<"Bill"> }) {
+  const { twelveHour } = useTimeFormat();
   const amount = formatMoney(props.amount);
   const due = parseWhen(props.dueDate);
   const now = useNow();
@@ -81,7 +84,7 @@ export function BillCompact({ props }: { props: SummaryCardProps<"Bill"> }) {
           <CompactOptional from="sm">
             <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
               <CalendarClock aria-hidden className="size-3 shrink-0" />
-              <span className="truncate">due {formatWhen(props.dueDate)}</span>
+              <span className="truncate">due {formatWhen(props.dueDate, twelveHour)}</span>
             </span>
           </CompactOptional>
         )}

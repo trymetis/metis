@@ -219,4 +219,30 @@ export default function calendarSpecs() {
       await deleteEvent(href);
     }
   });
+
+  test("the 24-hour time format from Account settings shows in the calendar and goes back to automatic", async ({
+    page,
+    account,
+    rpc,
+  }) => {
+    await page.goto("/settings/account");
+    const timeFormat = page.getByRole("combobox", { name: "Time format" });
+    await expect(timeFormat).toContainText("Automatic (3:30 PM)");
+    try {
+      const saved = page.waitForResponse("**/rpc/user/updatePreferences");
+      await timeFormat.click();
+      await page.getByRole("option", { name: "24-hour (15:30)" }).click();
+      expect((await saved).ok()).toBe(true);
+      await expect(timeFormat).toContainText("24-hour (15:30)");
+
+      await openCalendarWeek(page, calendarPath(account));
+      await expect(timedEvent(page, "Design review 15:00 – 16:00")).toBeVisible();
+      await timedEvent(page, "Design review 15:00 – 16:00").click();
+      await expect(eventPopover(page, "Design review")).toContainText("15:00 – 16:00");
+    } finally {
+      await rpc("user.updatePreferences", { timeFormat: "auto" });
+    }
+    await page.reload();
+    await expect(timedEvent(page, "Design review 3pm – 4pm")).toBeVisible();
+  });
 }

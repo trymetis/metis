@@ -12,6 +12,7 @@ import {
   DRIVE_PROVIDERS,
   MAIL_PROVIDERS,
 } from "@/connections/types";
+import { TIME_FORMATS } from "@/lib/time-format";
 import { SIGNATURE_HTML_MAX, SIGNATURE_NAME_MAX } from "@/mail/signature-markup";
 import { summaryCardSchema, summarySpecSchema } from "@/mail/summary-catalog";
 import type { McpToolKey } from "@/mastra/roster/keys";
@@ -232,6 +233,7 @@ export const preferencesSchema = z.object({
   workspaceOrder: z.array(z.string().min(1)).max(100),
   mailRemoteContent: z.enum(MAIL_REMOTE_CONTENT_MODES),
   cleanLinks: z.boolean(),
+  timeFormat: z.enum(TIME_FORMATS),
   signInAlerts: z.boolean(),
 });
 export const updatePreferencesInputSchema = preferencesSchema.partial();
@@ -510,6 +512,7 @@ export const dataExportSchema = z.object({
     workspaceOrder: z.array(z.string()),
     mailRemoteContent: z.enum(MAIL_REMOTE_CONTENT_MODES),
     cleanLinks: z.boolean(),
+    timeFormat: z.enum(TIME_FORMATS),
     signInAlerts: z.boolean(),
     remoteContentAllowed: z.array(
       z.object({

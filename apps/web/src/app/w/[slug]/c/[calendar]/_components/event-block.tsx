@@ -6,12 +6,14 @@ import { differenceInMinutes } from "date-fns";
 import type { CSSProperties } from "react";
 
 import { eventEnd, eventStart, formatEventTime, isPast } from "@/calendar/layout";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { CalendarEvent } from "@/types/calendar";
 
 import { useCalendar } from "./calendar-context";
 
 export function EventBlock({ event, color }: { event: CalendarEvent; color: string }) {
   const { setSelected } = useCalendar();
+  const { twelveHour } = useTimeFormat();
 
   const {
     attributes: moveAttributes,
@@ -63,7 +65,7 @@ export function EventBlock({ event, color }: { event: CalendarEvent; color: stri
         </span>
         {minutes > 25 && (
           <span className="truncate text-[10px] leading-tight opacity-85">
-            {formatEventTime(event)}
+            {formatEventTime(event, twelveHour)}
           </span>
         )}
       </button>

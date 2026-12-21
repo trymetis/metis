@@ -23,9 +23,11 @@ import { toast } from "sonner";
 import { IconButton } from "@/components/icon-button";
 import type { CardDirectory } from "@/components/workflow-graph/card-context";
 import { usePollingRefresh } from "@/hooks/use-polling-refresh";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { refreshQuery } from "@/lib/query-client";
+import { dateTimePattern } from "@/lib/time-format";
 import type { WorkflowRunDetail } from "@/server/schema";
 import { nodeOutputs, nodeTitle, type StepOutput, stepLabel } from "@/workflow/steps";
 import { workflowRunsPath } from "@/workspace/path";
@@ -63,8 +65,8 @@ function runStatusLabel(status: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function when(iso: string | null): string {
-  return iso ? format(new Date(iso), "PPp") : "—";
+function when(iso: string | null, twelveHour: boolean): string {
+  return iso ? format(new Date(iso), dateTimePattern(twelveHour)) : "—";
 }
 
 function took(start: string | null, end: string | null): string | null {
@@ -82,6 +84,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 function RunFacts({ run }: { run: WorkflowRunDetail }) {
+  const { twelveHour } = useTimeFormat();
   const { trigger } = run;
   const duration = took(run.startedAt, run.finishedAt);
   return (
@@ -95,9 +98,9 @@ function RunFacts({ run }: { run: WorkflowRunDetail }) {
           : SOURCE_LABELS[trigger.source]}
       </Fact>
       {run.startedAt ? (
-        <Fact label="Started">{when(run.startedAt)}</Fact>
+        <Fact label="Started">{when(run.startedAt, twelveHour)}</Fact>
       ) : (
-        <Fact label="Due">{when(run.dueAt)}</Fact>
+        <Fact label="Due">{when(run.dueAt, twelveHour)}</Fact>
       )}
       {duration && <Fact label="Took">{duration}</Fact>}
       {run.attempts > 1 && <Fact label="Attempt">{run.attempts}</Fact>}
@@ -119,6 +122,7 @@ function person(who: WorkflowRunDetail["principal"]): string {
 }
 
 function RunMoreDetails({ run }: { run: WorkflowRunDetail }) {
+  const { twelveHour } = useTimeFormat();
   const { trigger } = run;
   const scheduled = trigger.source === "schedule" || trigger.source === "once";
   return (
@@ -126,7 +130,9 @@ function RunMoreDetails({ run }: { run: WorkflowRunDetail }) {
       <h2 className="font-medium text-[13px] text-muted-foreground">More about this run</h2>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[12px]">
         {scheduled && (
-          <Detail label="Scheduled for">{when(trigger.firedFor ?? trigger.scheduledFor)}</Detail>
+          <Detail label="Scheduled for">
+            {when(trigger.firedFor ?? trigger.scheduledFor, twelveHour)}
+          </Detail>
         )}
         {trigger.missed > 0 && (
           <Detail label="Missed runs">{trigger.missed} merged into this one</Detail>
@@ -137,7 +143,7 @@ function RunMoreDetails({ run }: { run: WorkflowRunDetail }) {
         <Detail label="Runs as">{person(run.principal)}</Detail>
         <Detail label="Revision">
           {run.revision} · saved by {run.revisionAuthor?.name ?? "a former member"},{" "}
-          {when(run.revisionCreatedAt)}
+          {when(run.revisionCreatedAt, twelveHour)}
           {run.currentRevision === null ? (
             <span className="block text-brand-text">Workflow deleted since</span>
           ) : (
@@ -193,6 +199,7 @@ function ItemRow({
   step: string;
   onResolved: () => Promise<void>;
 }) {
+  const { twelveHour } = useTimeFormat();
   const copy = resolveCopyFor(step);
   const duration = took(item.startedAt, item.finishedAt);
   const routed = (item.outputs ?? []).flatMap((handle) => {
@@ -217,7 +224,7 @@ function ItemRow({
           </p>
         )}
         {item.wakeAt && item.status === "waiting" && (
-          <p className="text-[12px] text-faint">wakes {when(item.wakeAt)}</p>
+          <p className="text-[12px] text-faint">wakes {when(item.wakeAt, twelveHour)}</p>
         )}
         {routed.length > 0 ? (
           <p className="truncate text-[12px] text-faint">
@@ -242,7 +249,7 @@ function ItemRow({
               item.resolution.reason &&
               ` (${copy.reasons[item.resolution.reason]})`}
             {item.resolution.note && `: ${item.resolution.note}`} ·{" "}
-            {when(item.resolution.resolvedAt)}
+            {when(item.resolution.resolvedAt, twelveHour)}
           </p>
         )}
         {item.inputs && (
@@ -263,7 +270,7 @@ function ItemRow({
         )}
       </div>
       <span className="ml-auto shrink-0 text-[11px] text-faint">
-        {when(item.startedAt)}
+        {when(item.startedAt, twelveHour)}
         {duration && ` · ${duration}`}
       </span>
       {item.resolvable && <ResolveItem runId={runId} step={step} item={item} onDone={onResolved} />}

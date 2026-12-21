@@ -13,19 +13,21 @@ import { Loader2 } from "lucide-react";
 
 import { ScrollTable } from "@/components/dashboard/scroll-table";
 import { useSystemData } from "@/components/dashboard/system-client";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { rpc } from "@/lib/orpc";
 import type { DashboardMcp } from "@/server/schema";
 
 const number = new Intl.NumberFormat("en-US");
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 export function McpView() {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   const data: DashboardMcp | null = useSystemData(
     rpc.dashboard.mcp.queryOptions(),
     "Could not load MCP clients",

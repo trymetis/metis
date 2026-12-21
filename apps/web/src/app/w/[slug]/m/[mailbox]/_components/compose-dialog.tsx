@@ -59,9 +59,11 @@ import { useContactSuggestions } from "@/hooks/use-contact-suggestions";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useMailPrivacy, useRenderedEmail } from "@/hooks/use-mail-privacy";
 import { useWorkspaceMailboxes } from "@/hooks/use-mailbox-emails";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { refreshQueries } from "@/lib/query-client";
+import { hourLabel } from "@/lib/time-format";
 import { formatBytes } from "@/lib/utils";
 import { mailboxMarkColor } from "@/mail/mailbox-color";
 import {
@@ -279,6 +281,7 @@ function ComposeLoading({ session }: { session: ComposeSession }) {
 }
 
 function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaultFrom: string }) {
+  const { hour12 } = useTimeFormat();
   const scope = useMailboxScope();
   const mailboxes = useWorkspaceMailboxes();
   const update = useComposeStore((s) => s.update);
@@ -811,6 +814,7 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
                     weekday: "short",
                     hour: "numeric",
                     minute: "2-digit",
+                    hour12,
                   })}
                 </>
               ) : (
@@ -843,19 +847,19 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setPendingScheduleTime(presetTime("tonight"))}>
                   <Clock className="mr-2 h-3.5 w-3.5" />
-                  Tonight (8 PM)
+                  Tonight ({hourLabel(20, hour12)})
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setPendingScheduleTime(presetTime("tomorrowMorning"))}
                 >
                   <Clock className="mr-2 h-3.5 w-3.5" />
-                  Tomorrow 9 AM
+                  Tomorrow {hourLabel(9, hour12)}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setPendingScheduleTime(presetTime("mondayMorning"))}
                 >
                   <Clock className="mr-2 h-3.5 w-3.5" />
-                  Monday 9 AM
+                  Monday {hourLabel(9, hour12)}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setCustomScheduleOpen(true)}>

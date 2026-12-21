@@ -21,6 +21,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
@@ -103,8 +104,9 @@ function Rsvp({ event }: { event: CalendarEventDto }) {
 }
 
 export function MeetingCard({ props }: { props: SummaryCardProps<"Meeting"> }) {
+  const { twelveHour } = useTimeFormat();
   const cancelled = props.status === "cancelled";
-  const when = formatRange(props.start, props.end);
+  const when = formatRange(props.start, props.end, twelveHour);
   const match = useCalendarMatch(props);
   const directions = directionsUrl(props.location);
   const conflicts = match?.conflicts ?? [];
@@ -209,8 +211,9 @@ export function MeetingCard({ props }: { props: SummaryCardProps<"Meeting"> }) {
 }
 
 export function MeetingCompact({ props }: { props: SummaryCardProps<"Meeting"> }) {
+  const { twelveHour } = useTimeFormat();
   const cancelled = props.status === "cancelled";
-  const when = formatRange(props.start, props.end);
+  const when = formatRange(props.start, props.end, twelveHour);
   const onCalendar = useCalendarMatch(props)?.event ?? null;
   return (
     <CompactShell>

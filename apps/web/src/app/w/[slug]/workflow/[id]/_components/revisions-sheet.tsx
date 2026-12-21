@@ -13,8 +13,10 @@ import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { rpc } from "@/lib/orpc";
+import { dateTimePattern } from "@/lib/time-format";
 import {
   diffGraphs,
   type FieldChange,
@@ -98,6 +100,7 @@ export function RevisionsSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { twelveHour } = useTimeFormat();
   const scope = useWorkspaceScope();
   const query = useQuery({
     ...rpc.workflows.revisions.queryOptions({ input: { ...scope, id: workflowId, limit: 20 } }),
@@ -160,7 +163,7 @@ export function RevisionsSheet({
                       <span className="flex-1 text-foreground">{entry.label}</span>
                       {entry.when && (
                         <span className="text-[11px] text-faint">
-                          {format(new Date(entry.when), "PPp")}
+                          {format(new Date(entry.when), dateTimePattern(twelveHour))}
                           {entry.author && ` · ${entry.author}`}
                         </span>
                       )}

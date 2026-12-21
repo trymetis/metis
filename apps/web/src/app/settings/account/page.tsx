@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { SessionsSection } from "@/components/sessions-section";
 
 import { DataExportSection } from "./_components/data-export-section";
+import { DateTimeSection } from "./_components/date-time-section";
 
 export default function AccountSettingsPage() {
   const { data: session, isPending } = useSession();
@@ -19,7 +20,7 @@ export default function AccountSettingsPage() {
     <div>
       <PageHeader
         title="Account"
-        description="Your Metis Suite account, signed-in devices and data export."
+        description="Your Metis Suite account, how times show, signed-in devices and data export."
       />
 
       <section className="mt-8 rounded-xl border border-border bg-surface p-4">
@@ -35,6 +36,10 @@ export default function AccountSettingsPage() {
           </div>
         </dl>
       </section>
+
+      <div className="mt-6">
+        <DateTimeSection />
+      </div>
 
       <div className="mt-6">
         <SessionsSection />

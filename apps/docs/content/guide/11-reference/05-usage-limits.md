@@ -44,7 +44,7 @@ Some features have their own limits. Each page below gives the limit, the messag
 - [Upload files](/guide/drive/upload-files#when-an-upload-fails), [Download and open at the provider](/guide/drive/download-and-open#if-a-download-fails) and [Preview files](/guide/drive/preview-files)
 - [Search: who sees what, and limits](/guide/search/limits)
 - [Assistant limits and troubleshooting](/guide/assistant/limits-and-troubleshooting#a-reply-fails), including the [`@` list](/guide/assistant/limits-and-troubleshooting#other-things-to-know)
-- [Export your data](/guide/account/export-your-data#if-the-download-does-not-work), [Privacy settings](/guide/account/privacy-settings#limit-on-changes) and [Sign-in alerts](/guide/account/sign-in-alerts#turn-sign-in-alerts-off-or-on)
+- [Export your data](/guide/account/export-your-data#if-the-download-does-not-work), [Privacy settings](/guide/account/privacy-settings#limit-on-changes), [Sign-in alerts](/guide/account/sign-in-alerts#turn-sign-in-alerts-off-or-on) and [Choose how times show](/guide/account/time-format#if-the-change-is-not-saved)
 - [Desktop app](/guide/apps/desktop-app) and [Mobile app](/guide/apps/mobile-app)
 - [Connect an account](/guide/workspaces/connect-an-account#if-the-connection-fails)
 - [Workflow limits](/guide/workflows/limits) and [Manage MCP clients](/guide/assistant/manage-mcp-clients#common-messages)

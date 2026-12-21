@@ -10,18 +10,19 @@ import { useSystemData } from "@/components/dashboard/system-client";
 import { Section } from "@/components/dashboard/system-ui";
 import { ACCOUNT_PROVIDER_META } from "@/components/provider-meta";
 import { CONNECTION_PROVIDERS } from "@/connections/types";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { isOneOf } from "@/lib/guards";
 import { rpc } from "@/lib/orpc";
 import type { DashboardConnections } from "@/server/schema";
 
 const number = new Intl.NumberFormat("en-US");
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 function Empty({ label }: { label: string }) {
   return <p className="py-6 text-center text-[13px] text-faint">{label}</p>;
@@ -47,6 +48,7 @@ function ProviderCell({ provider }: { provider: string }) {
 }
 
 export function ConnectionsView() {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   const data: DashboardConnections | null = useSystemData(
     rpc.dashboard.connections.queryOptions(),
     "Could not load connections",

@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { formatAuditEvent } from "@/audit/format";
 import { describeUserAgent } from "@/auth/user-agent";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { isOneOf } from "@/lib/guards";
 import type { AuditEvent, AuditEventPage, AuditFilter } from "@/server/schema";
 import {
@@ -32,13 +33,13 @@ const ALL_ACTIONS = "all";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-const dateTime = new Intl.DateTimeFormat(undefined, {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 function viaLabel(event: AuditEvent): string | null {
   if (event.via === "assistant") return "Workspace Assistant";
@@ -143,6 +144,7 @@ export function AuditEventList({
   showWorkspace?: boolean;
   emptyText: string;
 }) {
+  const dateTime = useDateTimeFormat(undefined, DATE_TIME);
   const events: AuditEvent[] | null =
     pages.data?.pages.flatMap((page) => page.events) ?? (pages.isError ? [] : null);
   const error = pages.error ? pages.error.message || "Could not load activity" : null;

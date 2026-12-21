@@ -11,6 +11,7 @@ import {
   Truck,
 } from "lucide-react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -40,10 +41,11 @@ const PROBLEM_STATUSES = new Set<SummaryCardProps<"Shipment">["status"]>([
 ]);
 
 export function ShipmentCard({ props }: { props: SummaryCardProps<"Shipment"> }) {
+  const { twelveHour } = useTimeFormat();
   const step = SHIPMENT_STEPS.indexOf(props.status);
   const problem = PROBLEM_STATUSES.has(props.status);
-  const expected = formatWhen(props.expectedAt);
-  const delivered = formatWhen(props.deliveredAt);
+  const expected = formatWhen(props.expectedAt, twelveHour);
+  const delivered = formatWhen(props.deliveredAt, twelveHour);
   return (
     <CardShell
       icon={Package}
@@ -119,10 +121,11 @@ export function ShipmentCard({ props }: { props: SummaryCardProps<"Shipment"> })
 const STEP_ICONS: LucideIcon[] = [Package, Truck, MapPin, House];
 
 export function ShipmentCompact({ props }: { props: SummaryCardProps<"Shipment"> }) {
+  const { twelveHour } = useTimeFormat();
   const step = SHIPMENT_STEPS.indexOf(props.status);
   const problem = PROBLEM_STATUSES.has(props.status);
-  const expected = formatWhen(props.expectedAt);
-  const delivered = formatWhen(props.deliveredAt);
+  const expected = formatWhen(props.expectedAt, twelveHour);
+  const delivered = formatWhen(props.deliveredAt, twelveHour);
   return (
     <CompactShell>
       <Package aria-hidden className="size-3.5 shrink-0 text-primary" />

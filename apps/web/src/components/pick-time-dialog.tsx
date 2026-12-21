@@ -4,6 +4,8 @@ import { Button } from "@metis/ui/components/button";
 import { Calendar, Check, Clock, X } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
+
 const pad = (n: number) => n.toString().padStart(2, "0");
 
 function localValue(d: Date): string {
@@ -31,6 +33,7 @@ export function PickTimeDialog({
   onClose: () => void;
   onConfirm: (date: Date) => void;
 }) {
+  const { hour12 } = useTimeFormat();
   const inputId = useId();
   const [min] = useState(() => localValue(new Date()));
   const [value, setValue] = useState(nextHourValue);
@@ -135,6 +138,7 @@ export function PickTimeDialog({
                       day: "numeric",
                       hour: "numeric",
                       minute: "2-digit",
+                      hour12,
                     })}
                   </span>
                 </>

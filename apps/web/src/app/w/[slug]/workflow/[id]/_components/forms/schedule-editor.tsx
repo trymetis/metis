@@ -13,6 +13,7 @@ import { Input } from "@metis/ui/components/input";
 import { useMemo, useState } from "react";
 
 import { useNow } from "@/hooks/use-now";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import {
   clockTime,
   nextCronRuns,
@@ -110,6 +111,7 @@ export function ScheduleEditor({
   timezone: string;
   onChange: (cron: string) => void;
 }) {
+  const { hour12 } = useTimeFormat();
   const parsed = parseSchedule(cron);
   const [custom, setCustom] = useState(parsed.mode === "custom");
   const schedule: Schedule = custom ? { mode: "custom", cron } : parsed;
@@ -123,11 +125,12 @@ export function ScheduleEditor({
         dateStyle: "medium",
         timeStyle: "short",
         timeZone: zone,
+        hour12,
       });
     } catch {
       return null;
     }
-  }, [zone]);
+  }, [zone, hour12]);
 
   return (
     <>

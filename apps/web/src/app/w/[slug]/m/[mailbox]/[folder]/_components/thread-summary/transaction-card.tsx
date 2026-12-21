@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
 import {
@@ -42,6 +43,7 @@ const DIRECTIONS: Record<
 };
 
 export function TransactionCard({ props }: { props: TransactionProps }) {
+  const { twelveHour } = useTimeFormat();
   const direction = DIRECTIONS[props.direction];
   const amount = formatMoney(props.amount);
   const balance = formatMoney(props.balance);
@@ -77,7 +79,7 @@ export function TransactionCard({ props }: { props: TransactionProps }) {
       <Details columns="two">
         {props.occurredAt && (
           <Detail icon={Clock} label="When">
-            {formatWhen(props.occurredAt)}
+            {formatWhen(props.occurredAt, twelveHour)}
           </Detail>
         )}
         {(props.account || props.method) && (

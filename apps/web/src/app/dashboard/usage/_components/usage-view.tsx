@@ -19,6 +19,7 @@ import { ScrollTable } from "@/components/dashboard/scroll-table";
 import { useSystemData } from "@/components/dashboard/system-client";
 import { Section } from "@/components/dashboard/system-ui";
 import { PageHeader } from "@/components/page-header";
+import { useDateTimeFormat } from "@/hooks/use-time-format";
 import { rpc } from "@/lib/orpc";
 import type { DashboardUsage, DashboardUsageRange } from "@/server/schema";
 
@@ -32,18 +33,19 @@ const RANGES: { value: DashboardUsageRange; label: string }[] = [
 
 const number = new Intl.NumberFormat("en-US");
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+};
 
 function Empty({ label }: { label: string }) {
   return <p className="py-6 text-center text-[13px] text-faint">{label}</p>;
 }
 
 export function UsageView() {
+  const dateTime = useDateTimeFormat("en-US", DATE_TIME);
   const [range, setRange] = useState<DashboardUsageRange>("30d");
   const usage: DashboardUsage | null = useSystemData(
     rpc.dashboard.usage.queryOptions({ input: { range } }),

@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Clock, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { UndoSendStatus } from "@/types/mail";
 
 interface UndoSendCardProps {
@@ -35,6 +36,7 @@ function UndoSendCard({
   onUndo,
   onDismiss,
 }: UndoSendCardProps) {
+  const { hour12 } = useTimeFormat();
   const [remaining, setRemaining] = useState(holdMs);
   const countKey = `${status} ${holdMs}`;
   const [countFor, setCountFor] = useState(countKey);
@@ -114,6 +116,7 @@ function UndoSendCard({
                   day: "numeric",
                   hour: "numeric",
                   minute: "2-digit",
+                  hour12,
                 })}
               </div>
             )}

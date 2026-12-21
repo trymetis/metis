@@ -357,19 +357,19 @@ export function scheduleGroups(
     .filter((group) => group.events.length > 0);
 }
 
-export function formatEventTime(event: CalendarEvent): string {
-  if (event.allDay) return "All day";
-  const start = eventStart(event);
-  const end = eventEnd(event);
-  const startLabel = format(start, start.getMinutes() === 0 ? "ha" : "h:mma");
-  const endLabel = format(end, end.getMinutes() === 0 ? "ha" : "h:mma");
-  return `${startLabel.toLowerCase()} – ${endLabel.toLowerCase()}`;
+function clockLabel(at: Date, twelveHour: boolean): string {
+  if (!twelveHour) return format(at, "HH:mm");
+  return format(at, at.getMinutes() === 0 ? "ha" : "h:mma").toLowerCase();
 }
 
-export function formatEventStartTime(event: CalendarEvent): string {
+export function formatEventTime(event: CalendarEvent, twelveHour: boolean): string {
   if (event.allDay) return "All day";
-  const start = eventStart(event);
-  return format(start, start.getMinutes() === 0 ? "ha" : "h:mma").toLowerCase();
+  return `${clockLabel(eventStart(event), twelveHour)} – ${clockLabel(eventEnd(event), twelveHour)}`;
+}
+
+export function formatEventStartTime(event: CalendarEvent, twelveHour: boolean): string {
+  if (event.allDay) return "All day";
+  return clockLabel(eventStart(event), twelveHour);
 }
 
 export function isPast(event: CalendarEvent, now: Date = new Date()): boolean {
