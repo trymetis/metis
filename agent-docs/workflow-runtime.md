@@ -60,6 +60,8 @@ See also [AGENTS.md](../AGENTS.md), [workflow-graph.md](workflow-graph.md), [wor
   - A mutation is not started inside the reserve at the end of the budget (`mutationReserve`); the run is re-queued with its attempt restored.
   - A mutation that still overruns settles as `unknown`, never awaited past the host limit or re-queued while possibly in flight ([workflow-runs.md](workflow-runs.md)).
   - Reads that overrun are retried.
+- **A retryable failure is retried after the run's backoff (`backoffMs` in `src/workflow/tick.ts`, up to `MAX_ATTEMPTS`), or after the provider's own wait when that is longer.**
+  - A step that failed on a provider rate limit carries the wait from `providerRetryAfterSec` ([orpc.md](orpc.md)) on the outcome (`retryAfterMs`), so a run that hit Google's per-minute quota is not retried inside that minute; a used-up daily limit (`isProviderDailyLimit`) is not retryable at all and waits for **Retry failed steps**.
 - **A tick failure is recorded as stage + error code only**, because a `DrizzleQueryError` message carries the query's params.
   - `formatTickFailure`'s `"<stage> failed: <code>"` is what `workflow_tick.last_error`, the log line and the cron response carry.
   - `errorCode` walks the `cause` chain for `code`.

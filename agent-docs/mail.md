@@ -49,6 +49,13 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - The workflow archive, restore and delete steps pass the new id downstream, and the agent/MCP `archiveEmail`, `restoreEmail`, `deleteEmails` and `updateDraft` return it (`src/ops/mail.ts`), so a later call never targets a moved message.
   - Trashing one message uses `deleteMessage` and several use `batchDelete`; marking one read uses `markRead` and several `batchMarkRead` (`trash` and `markRead` in `src/ops/mail.ts`).
   - Star and mark read return nothing; the caller holds the state it set.
+- **`getMessage` returns the whole message on every provider: the envelope a list row carries (sender, recipients, subject, date, flags) plus the body**, so the message view, the assistant's and MCP's `getEmail`, the mail cache and every other caller get the same fields.
+  - Gmail builds the envelope from its `format=full` headers, Graph selects `LIST_SELECT` with the body, Zoho reads `/details` beside `/content`; IMAP and the gateways already parse both.
+  - Graph's envelope leaves out `folder`, because a message read by id does not say which well-known folder holds it.
+- **List rows read by id use `getEnvelopes(ids)`, never `getMessage`**, so a label or Read later page downloads no bodies.
+  - Gmail serves them from the envelope cache (`readEnvelopes`); Graph sends one `$batch` of `LIST_SELECT` reads per 20 ids; IMAP fetches each folder's UIDs in one `FETCH`; Zoho reads `/details` per id; the gateways read each message.
+  - An id the provider no longer has is left out, never an error; the aggregate adapter groups ids by mailbox and leaves out a mailbox whose read failed.
+  - IMAP envelopes carry no snippet, as on its folder lists.
 - **`getMessage` returns the attachments its read already fetched**, so reading a message is one provider call: Gmail collects them from its `format=full` payload, IMAP and the gateways from their own parse.
   - Graph and Zoho leave `attachments` out; the `getMessage` operation (`src/ops/mail.ts`) calls `listAttachments` only when the provider left them out and the message does not say it has none, and callers that need no attachments (the message view, the agent's `getEmail`) pass `lookupAttachments: false`.
 - **`changes` is the one optional adapter method: a change cursor over one folder for workflow feeds** ([workflow-graph.md](workflow-graph.md)).
@@ -60,7 +67,14 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - So an IMAP or Outlook message archived and restored keeps its AI label (which the summarizer prompt carries) and its read-later mark.
   - `batchDelete` returns the ids that changed (old → new): IMAP from `COPYUID`, Graph from each batched `move` to Deleted Items (the same move `deleteMessage` makes), Zoho by re-encoding each id with the Trash folder; Gmail and the gateways keep their ids and return none.
   - A failed re-key logs `[mail]` and leaves the move, which already happened at the provider, in place.
-- **A failed IMAP move is an error.** imapflow's `messageMove` returns `false` without throwing, so `moveMessage` throws on it; an archive into a missing folder must not report success.
+- **A failed mail action is reported, never swallowed** (`src/mail/failed-action.ts` → `reportFailedAction`): the row, toolbar, selection bar and shortcut handlers show the server's message as a toast, undo their own optimistic star or read change, and refetch the lists; `removeEmail` and `removeEmails` in the mail store report the request they hold.
+  - Opening a message marks it read quietly, since the reader did not ask for that change and the reading pane already shows a message that is gone.
+- **An IMAP action that changed nothing is an error, never a success** (`src/mail/providers/imap.ts`).
+  - A server answers OK to a `UID MOVE` or `UID STORE` that matches no message, so every move, archive, restore, delete, star and mark read first searches for its UIDs; a single message that is gone throws `MessageGoneError` (`src/mail/gone.ts`, status 404).
+  - imapflow's `messageMove`, `messageFlagsAdd`, `messageFlagsRemove` and `messageDelete` return `false` on a NO without throwing, so each `false` throws.
+  - A batch (`batchDelete`, `batchMarkRead`) acts on the messages still there and then throws `messagesGone` (an `ItemsGoneError`, `src/lib/errors/items-gone.ts`) with the count, carrying the moved ids so `followMoves` still re-keys their rows; `base` answers it as `CONFLICT`, and `sanitizeError` passes its text to agents and workflows. The aggregate adapter sums its mailboxes' counts, and a mailbox that failed for any other reason fails the whole call (`runGrouped`), so the count never claims work a failed mailbox did not do.
+  - Without UIDPLUS there is no `COPYUID`, so a move reads each message's Message-ID first and finds it in the target folder afterwards (`locateMoved`); a single move whose message cannot be found there says so.
+  - Deleting a draft that is already gone is not an error, since the draft is gone either way.
 - **A missing IMAP message is an error**: `getHeaders` throws "Message not found" like `getMessage`, so a stale id is never read as a message without headers.
 - **IMAP decodes each text body by its own charset** (`src/mail/charset.ts` → `decodeBody`), because imapflow's `downloadMany` undoes only base64 and quoted-printable and hands back the part's original bytes.
   - The label comes from the part's MIME headers, else from the body structure; a body with no label, or a label nothing knows, reads as UTF-8 when its bytes are valid UTF-8 and as Windows-1252 otherwise.
@@ -87,7 +101,7 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - `useMailList` pages `messages.list` with `useInfiniteQuery` (staleTime `Infinity`); polling and re-entering a folder fetch the first page and merge it in (`refreshMailListHead`), so loaded pages stay.
   - The list polls every 5 minutes (`MAIL_POLL_MS`), because each tick is a provider list call per mailbox; the header's **Refresh** runs the same refresh at once (a search or a filtered tab refetches its own list) and pushes the next tick back (`markRan`).
   - Other readers of the list (shortcuts, agent panel, detail) observe the cache without fetching (`useCurrentEmails`); `selectedView` tells them whether the folder list or the read-later list is showing.
-- **Read later is its own list, not a filter over a folder's pages.** The `[folder]` route serves `read-later` as `FolderView` with `view="read-later"`, so it keeps the list and reading pane; `mail.readLater.listEmails` (`listReadLaterEmails`) reads each saved id from the provider.
+- **Read later is its own list, not a filter over a folder's pages.** The `[folder]` route serves `read-later` as `FolderView` with `view="read-later"`, so it keeps the list and reading pane; `mail.readLater.listEmails` (`listReadLaterEmails`) reads the saved ids' envelopes from the provider (`readListedEmails`).
   - A saved message shows wherever it was moved: `followMoves` re-keys its read-later row, and the list never pages the folder to find it.
   - The rows are filtered by the read-later id cache, so taking a message off the list hides its row at once and a refresh in flight cannot bring it back.
   - The page has no tab row; muted conversations stay hidden, as in the Inbox.
@@ -95,7 +109,7 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - Unread and Starred run the provider search for `mail-folder:<folder> is:unread|starred` (`mail.messages.listInState` → `src/ops/inbox.ts` → `listMessagesInState` → `listMailInState`), paged like search; IMAP pages a one-folder search by UID ([search.md](search.md)).
   - These lists and the sidebar label list keep their pages (staleTime `Infinity`) and refresh only when the user switches to them (`refreshListOnSwitch` remembers the list last shown).
   - `FolderView` remounts `EmailList` when a message opens or closes; a refetch then would drop the message just opened from **Unread**.
-  - A sidebar label lists the mailbox's `mail_label` rows for that label from every folder, since a label row carries no folder (`mail.labels.listEmails` → `src/ops/labels.ts` → `listLabelledMessages` → `listLabelledEmails`); each page reads its messages from the provider (`readListedEmail`) and skips any that are gone.
+  - A sidebar label lists the mailbox's `mail_label` rows for that label from every folder, since a label row carries no folder (`mail.labels.listEmails` → `src/ops/labels.ts` → `listLabelledMessages` → `listLabelledEmails`); each page reads its messages' envelopes from the provider in one `getEnvelopes` call (`readListedEmails`) and skips any that are gone.
   - The other tabs (Primary and the label tabs) still filter the loaded pages.
   - **An empty filter with more pages shows a Load more button, never an automatic walk.** Outlook, Zoho and the gateways cannot push `is:unread` / `is:starred` down, so a page of 25 folder messages may hold no match; the button fetches the next page on click.
 - **The mail list renders only the rows near the viewport** (`useVirtualizer` from TanStack Virtual in `email-list.tsx`, measured per row, `ROW_OVERSCAN` rows above and below), so a folder with thousands of loaded threads stays responsive.
@@ -152,6 +166,9 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - On a draft the `m r` chord does nothing, as the toolbar shows **Edit draft** instead of **Reply** there.
   - A reply or forward starts its sender on the message's own mailbox (`mailboxSlug`, which only `all` lists set), so a reply from `all` never goes out from another mailbox and keeps its `replyToMessageId` through `forSender`.
   - Mail shortcuts do nothing while a compose session is open (`useKeyboardShortcuts` checks the store at key time): focus can rest on a composer button, and a bare `j` or `m e` must never act on the message behind the dialog.
+- **A reply, forward or draft puts the cursor at the start of the body only when no other field has focus** (`focusBodyStart` in `compose-dialog.tsx`, from the editor's `onCreate`).
+  - TipTap's own `autofocus` focuses one frame after the editor is created, which takes the cursor out of a To field the user already clicked; the forward composer mounts its form only when its attachments arrive, so that frame lines up with a user or test reaching for To.
+- **The To, Cc and Bcc suggestion popup is always mounted** (`recipient-field.tsx`), hidden by `data-empty` when nothing matches, so the combobox closes on focus-out even before suggestions load; suggestions that arrive after the field lost focus never open it.
 - **Undo reopens exactly the payload that was about to go out** (`undo-send-store` → `cancel`): recipients, Bcc, attachments, the sending mailbox, the threading headers, and the compose kind and title carried as `ComposeReopen`.
   - `ComposeReopen` also carries the editor body and the quote apart, so a reply or forward comes back with its quote folded and **Stance** never rewrites or counts it.
   - `cancel` schedules a save itself (`touch`), because a body without the quote may have no text and `open` saves only typed text.
@@ -212,6 +229,22 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - The row ignores keys from inside it and clicks on its links and buttons or from outside its DOM, since React bubbles clicks from portaled menus and dialogs (Add to calendar, Save contact) to the row.
   - The summary card is used only when the stored summary was saved after the row's latest message's date, so a thread with newer mail shows its snippet until it is opened and summarized again; the date, not the message id, is compared because the summary's last message can sit in another folder (a sent reply). A summary that loads in the reading pane refreshes the previews (`refreshSummaryPreviews`); one made by the Workspace Assistant or an MCP client shows when the previews next refetch.
   - **Refresh** surfaces a failed refetch as a toast on every list (`throwOnError` on the refetch helpers), while polling stays silent.
+- **A Gmail list or search page reads each message's envelope once per mailbox for `ENVELOPE_TTL_SEC`** (`readEnvelopes` in `src/mail/providers/gmail-envelopes.ts`), because `messages.list` returns only ids and each `messages.get` costs 20 of the 6,000 quota units Google gives a user per minute.
+  - The envelopes (headers, snippet, label ids) sit in one cache-driver hash per mailbox (`gmail:envelopes:<mailboxId>`) whose lifetime starts when it is created and is never extended; nothing reaches the database.
+  - The hash also holds a history id (`@cursor`). Before reusing envelopes, a page reads `history.list` from it (2 units a page) and applies label changes and deletions to every cached envelope it names, so read, star, archive and label changes made anywhere show on the next load.
+  - Replaying label changes from an older history id onto a newer envelope ends in the current state, so a cursor that lags is safe; an envelope is stored only when the cursor is still the one the page started from, so an envelope never sits behind a newer cursor.
+  - A history id Google no longer has (404) or more than `HISTORY_SYNC_PAGES` pages of changes clears the hash, and the page fetches every envelope again.
+  - A message deleted between the list and its `messages.get` (404) is left out of the page instead of failing it.
+- **Bulk Gmail changes are one `batchModify` per 1,000 ids** (`batchMarkRead`, `batchDelete`), 50 units each, never one `messages.modify` per message.
+- **A Graph page token is the whole `@odata.nextLink`, and only a link on `https://graph.microsoft.com` is followed** (`src/lib/graph-link.ts` → `followGraphLink`, shared with OneDrive, [drive.md](drive.md)).
+  - Graph pages messages with `$skip`, which its docs say never to lift out of the link, and the link already carries the first request's `$select`, `$filter`, `$orderby` and `$top`.
+  - The token comes back from the browser, so a link on any other origin is refused rather than fetched.
+- **Graph list, search and conversation reads `$select` only `LIST_SELECT`**, the envelope fields `msMessageToEmail` reads; without it every row carries the message's full HTML body.
+- **A Graph message `$filter` with an `$orderby` names the ordered property first**, or Graph answers `InefficientFilter`.
+  - Starred filters `receivedDateTime ge` the earliest date before the flag, so the newest-first order stays on the server.
+  - `getThread` sends no `$orderby`, follows every page of the conversation and sorts by date itself.
+- **Bulk Graph changes go through `$batch` in Graph's 20-request chunks** (`graphBatch`: `batchDelete`, `batchMarkRead`).
+  - A call answered 429 is sent again after its `Retry-After` (capped at `BATCH_MAX_WAIT_SEC`), up to `BATCH_ATTEMPTS` times; any other failure fails the whole call with that call's status.
 - **The list row shows `snippet` as the adapter returns it, so every adapter returns plain text.**
   - IMAP builds it with the gateways' `snippetOf` ([gateways.md](gateways.md)).
   - Gmail's API returns `snippet` HTML-escaped, so `gmail.ts` decodes it with `decodeHTML`; Graph's `bodyPreview` and Zoho's decoded `summary` are already plain text.

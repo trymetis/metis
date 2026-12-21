@@ -6,20 +6,17 @@ import { type MailScope, scopeMessage } from "./session";
 
 export type ListingScope = Pick<MailScope, "adapter" | "mailboxes" | "isAggregate">;
 
-export async function readListedEmail(
+const NOT_FOUND = "We couldn't find that.";
+
+function listedEmail(
   mail: ListingScope,
   id: string,
-): Promise<{ email: Email; readable: boolean }> {
+  meta: Partial<Email>,
+  metaError: string | null,
+): Email {
   const target = scopeMessage(mail, id);
   const box = mail.mailboxes.find((m) => m.mailboxId === target.mailboxId);
-  let meta: Partial<Email> = {};
-  let metaError: string | null = null;
-  try {
-    meta = await mail.adapter.getMessage(id);
-  } catch (err) {
-    metaError = sanitizeError(err);
-  }
-  const email: Email = {
+  return {
     id,
     threadId: meta.threadId,
     from: meta.from ?? "",
@@ -37,13 +34,32 @@ export async function readListedEmail(
     isRead: meta.isRead ?? true,
     isStarred: meta.isStarred ?? false,
     labels: meta.labels ?? [],
-    hasAttachments:
-      meta.hasAttachments ?? (meta.attachments ? meta.attachments.length > 0 : undefined),
+    hasAttachments: meta.hasAttachments,
     provider: target.provider,
     folder: meta.folder ?? "inbox",
     ...(mail.isAggregate && box
       ? { mailboxId: box.mailboxId, mailboxSlug: box.mailboxSlug, mailboxEmail: box.mailboxEmail }
       : {}),
   };
-  return { email, readable: metaError === null };
+}
+
+export async function readListedEmails(
+  mail: ListingScope,
+  ids: string[],
+): Promise<{ email: Email; readable: boolean }[]> {
+  if (ids.length === 0) return [];
+  const found = new Map<string, Partial<Email>>();
+  let failure: string | null = null;
+  try {
+    for (const envelope of await mail.adapter.getEnvelopes(ids)) found.set(envelope.id, envelope);
+  } catch (err) {
+    console.error("[mail] reading message envelopes failed", err);
+    failure = sanitizeError(err);
+  }
+  return ids.map((id) => {
+    const meta = found.get(id);
+    return meta
+      ? { email: listedEmail(mail, id, meta, null), readable: true }
+      : { email: listedEmail(mail, id, {}, failure ?? NOT_FOUND), readable: false };
+  });
 }

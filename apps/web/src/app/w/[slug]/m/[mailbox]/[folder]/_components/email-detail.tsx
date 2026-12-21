@@ -96,6 +96,7 @@ import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { inOrder } from "@/lib/in-order";
 import { orpc, rpc } from "@/lib/orpc";
 import { formatBytes, formatRelativeDate } from "@/lib/utils";
+import { reportFailedAction } from "@/mail/failed-action";
 import { customLabelMark, LABEL_OPTIONS } from "@/mail/label-meta";
 import { showLabelUndo } from "@/mail/label-undo";
 import {
@@ -558,13 +559,12 @@ export function EmailDetail() {
 
   async function handleStar() {
     if (!selectedEmail) return;
+    const id = selectedEmail.id;
     const next = !selectedEmail.isStarred;
-    updateEmail(selectedEmail.id, { isStarred: next });
-    await orpc.mail.messages.star({
-      ...scope,
-      id: selectedEmail.id,
-      starred: next,
-    });
+    updateEmail(id, { isStarred: next });
+    reportFailedAction(orpc.mail.messages.star({ ...scope, id, starred: next }), () =>
+      updateEmail(id, { isStarred: !next }),
+    );
   }
 
   async function handleUnsubscribe() {

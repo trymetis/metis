@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ConnectionAuth, MailProvider } from "@/connections/types";
+import { ItemsGoneError } from "@/lib/errors/items-gone";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import { type TagToken, tagKey, tagText } from "@/search/ast";
 import { bindTags } from "@/search/pushdown";
@@ -8,7 +9,8 @@ import type { AstSearch } from "@/search/types";
 import type { Email, MailboxError, MailFolder, MessagesResponse } from "@/types/mail";
 import type { ResolvedPolicy } from "@/workspace/policy";
 
-import { getMailAdapter, type MailAdapter } from "./adapter";
+import { getMailAdapter, type MailAdapter, type MailEnvelope } from "./adapter";
+import { messagesGone } from "./gone";
 
 export interface ResolvedMailbox {
   mailboxId: string;
@@ -329,6 +331,25 @@ export function getAggregateAdapter(mailboxes: ResolvedMailbox[]): MailAdapter {
       };
     },
 
+    async getEnvelopes(ids: string[]) {
+      const found: MailEnvelope[] = [];
+      await runGrouped(mailboxes, ids, async (adapter, scopedIds, mailbox) => {
+        for (const envelope of await adapter.getEnvelopes(scopedIds)) {
+          found.push({
+            ...envelope,
+            id: compositeId(mailbox.mailboxId, envelope.id),
+            threadId: envelope.threadId
+              ? compositeId(mailbox.mailboxId, envelope.threadId)
+              : undefined,
+            mailboxId: mailbox.mailboxId,
+            mailboxSlug: mailbox.mailboxSlug,
+            mailboxEmail: mailbox.mailboxEmail,
+          });
+        }
+      });
+      return found;
+    },
+
     async getThread(threadId: string) {
       const { target, adapter } = await forId(threadId);
       const mailbox = mailboxes.find((m) => m.mailboxId === target.mailboxId);
@@ -448,10 +469,15 @@ async function runGrouped(
   const failures = settled.filter((r) => r.status === "rejected");
   const firstFailure = failures[0];
   if (!firstFailure) return;
-  if (failures.length === settled.length) {
-    throw firstFailure.reason instanceof Error ? firstFailure.reason : new Error("Request failed");
+  const other = failures.find((f) => !(f.reason instanceof ItemsGoneError));
+  if (other) {
+    for (const failure of failures) {
+      console.error("[mail-aggregate] batch failed for one mailbox", failure.reason);
+    }
+    throw other.reason instanceof Error ? other.reason : new Error("Request failed");
   }
-  for (const failure of failures) {
-    console.error("[mail-aggregate] batch failed for one mailbox", failure.reason);
-  }
+  const gone = failures.flatMap((f) => (f.reason instanceof ItemsGoneError ? [f.reason] : []));
+  const missing = gone.reduce((sum, err) => sum + err.missing, 0);
+  const done = [...new Set(gone.map((err) => err.done))].join(" or ");
+  throw messagesGone(missing, ids.length, done);
 }

@@ -211,7 +211,20 @@ async function dav(
     const body = await res.text().catch(() => "");
     throw new ProviderError("webdav", res.status, body, `WebDAV ${method}`);
   }
+  if (res.status === MULTI_STATUS) {
+    const body = await res.text();
+    const failed = memberStatuses(body).find((status) => status < 200 || status >= 300);
+    if (failed !== undefined) throw new ProviderError("webdav", failed, body, `WebDAV ${method}`);
+  }
   return res;
+}
+
+const MULTI_STATUS = 207;
+
+function memberStatuses(body: string): number[] {
+  return [...body.matchAll(/<(?:[\w-]+:)?status>\s*HTTP\/\d(?:\.\d)?\s+(\d{3})/gi)].map((m) =>
+    Number(m[1]),
+  );
 }
 
 async function find(

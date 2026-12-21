@@ -1,7 +1,11 @@
 import "server-only";
 import { getInstanceConfig } from "@/config/runtime";
 import { spoolState } from "@/drive/spool";
-import { sanitizeError } from "@/lib/errors/sanitize-error";
+import {
+  isProviderDailyLimit,
+  providerRetryAfterSec,
+  sanitizeError,
+} from "@/lib/errors/sanitize-error";
 
 import { emitAppEvent } from "./app-events";
 import { resolvePrincipal } from "./authorization";
@@ -94,6 +98,7 @@ async function runOne(
   let blockedStep = false;
   let interrupted = false;
   let wakeAt: Date | null = null;
+  let retryAfterMs = 0;
   let output: unknown;
 
   if (!principal.ok) {
@@ -128,11 +133,13 @@ async function runOne(
     blockedStep = outcome.blocked;
     interrupted = outcome.interrupted;
     wakeAt = outcome.wakeAt;
+    retryAfterMs = outcome.retryAfterMs ?? 0;
     output = outcome.output;
   } catch (err) {
     if (!(err instanceof PrincipalBlocked)) {
       error = sanitizeError(err);
-      retryable = true;
+      retryable = !isProviderDailyLimit(err);
+      retryAfterMs = (providerRetryAfterSec(err) ?? 0) * 1000;
     }
   }
 
@@ -144,7 +151,7 @@ async function runOne(
     : blocked
       ? new Date(clock().getTime() + BLOCKED_RETRY_MS)
       : shouldRetry
-        ? new Date(clock().getTime() + backoffMs(run.attempts))
+        ? new Date(clock().getTime() + Math.max(backoffMs(run.attempts), retryAfterMs))
         : null;
 
   const sent = run.kind === "scheduled-send" && !retryAt && (await sendReceipted(run.id));

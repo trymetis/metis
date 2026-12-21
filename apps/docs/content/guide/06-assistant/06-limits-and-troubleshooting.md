@@ -34,7 +34,13 @@ When a reply fails, the chat shows a box titled "Workspace Assistant hit a probl
 | "The assistant is busy right now. Wait a moment and try again." | The AI service your server uses has too many requests right now                                                                                                                                                                                               | Wait a moment, then click **Retry**.                              |
 | "The assistant is unavailable right now. Try again later."      | The AI service your server uses refused the request. This usually needs a fix on the server.                                                                                                                                                                  | Tell the person who runs your server.                             |
 
-If one step in a reply fails but the rest work, that step shows the reason, or "That step didn't work". A step that reaches one of the app's [usage limits](/guide/reference/usage-limits) shows the same message you would see in the app, such as "Too many scans. Try again in 3 minutes." Wait for that time, then ask again. When the steps are grouped, the group's line also says how many failed, such as "· 1 failed". See [Tool calls in the chat](/guide/assistant/approve-or-decline-actions#tool-calls-in-the-chat).
+If one step in a reply fails but the rest work, that step shows the reason, or "That step didn't work":
+
+- **One of the app's [usage limits](/guide/reference/usage-limits):** the step shows the same message you would see in the app, such as "Too many scans. Try again in 3 minutes." Wait for that time, then ask again.
+- **A limit of your mail, calendar, drive or contacts provider:** the step shows "That didn't go through: too many requests just now. Try again in 1 minute.", or the time your provider gave. Wait for that time, then ask again. See [Limits set by your provider](/guide/reference/usage-limits#limits-set-by-your-provider).
+- **Your provider's daily request limit is used up:** the step shows "That didn't go through: the provider's daily request limit is used up. Try again tomorrow." Ask again the next day.
+
+When the steps are grouped, the group's line also says how many failed, such as "· 1 failed". See [Tool calls in the chat](/guide/assistant/approve-or-decline-actions#tool-calls-in-the-chat).
 
 ## Other things to know
 

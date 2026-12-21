@@ -22,6 +22,7 @@ Actions in search follow the same rules as everywhere else. For example, only th
 - By default, you can run at least 60 searches a minute. The person who runs your server can change this limit. Each **Load more** counts as a search. Search also runs each time you pause while typing.
 - Past the limit, the dialog shows "Some places could not be searched:" followed by "Too many searches. Try again in 20 seconds.", or the time left. The message can show more than once, separated by dots. Wait for that time (at most 1 minute), then search again.
 - If you reach the limit while clicking **Load more**, the results you already have stay, and the same message shows. Wait for that time, then click **Load more** again.
+- A mailbox, calendar or drive whose provider limits requests is also named after "Some places could not be searched:", such as "ana@example.com: That didn't go through: too many requests just now. Try again in 1 minute." (or the time your provider gave). Wait for that time, then search again. See [Limits set by your provider](/guide/reference/usage-limits#limits-set-by-your-provider).
 
 ## Suggestions
 

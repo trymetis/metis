@@ -5,6 +5,7 @@ import { useEffect, useMemo } from "react";
 
 import { useAgentAvailable } from "@/components/agent/use-agent-available";
 import { orpc } from "@/lib/orpc";
+import { reportFailedAction } from "@/mail/failed-action";
 import { useComposeStore } from "@/store/compose-store";
 import { useMailStore } from "@/store/mail-store";
 import { mailboxScope, mailPath } from "@/workspace/path";
@@ -57,22 +58,24 @@ export function useKeyboardShortcuts() {
         label: "Star",
         run: () => {
           if (!selectedEmail) return;
+          const id = selectedEmail.id;
           const next = !selectedEmail.isStarred;
-          updateEmail(selectedEmail.id, { isStarred: next });
-          orpc.mail.messages
-            .star({ ...scope, id: selectedEmail.id, starred: next })
-            .catch(() => {});
+          updateEmail(id, { isStarred: next });
+          reportFailedAction(orpc.mail.messages.star({ ...scope, id, starred: next }), () =>
+            updateEmail(id, { isStarred: !next }),
+          );
         },
       },
       u: {
         label: "Read/unread",
         run: () => {
           if (!selectedEmail) return;
+          const id = selectedEmail.id;
           const next = !selectedEmail.isRead;
-          updateEmail(selectedEmail.id, { isRead: next });
-          orpc.mail.messages
-            .markRead({ ...scope, ids: [selectedEmail.id], read: next })
-            .catch(() => {});
+          updateEmail(id, { isRead: next });
+          reportFailedAction(orpc.mail.messages.markRead({ ...scope, ids: [id], read: next }), () =>
+            updateEmail(id, { isRead: !next }),
+          );
         },
       },
       e: {

@@ -1,5 +1,6 @@
 import { PEOPLE } from "@metis/e2e/lib/cast";
 import { env } from "@metis/e2e/lib/env";
+import { appendFixture, deleteFixture } from "@metis/e2e/lib/fixture-mail";
 import { COMPOSE_AI, RETRY_LABEL } from "@metis/e2e/lib/llm-scenarios";
 import type { Page } from "@playwright/test";
 
@@ -214,6 +215,34 @@ export default function mailSpecs() {
     const archived = await findIn(rpc, account, "archive", TARGET);
     await rpc("mail.messages.restore", { ...scope(account), id: archived?.id });
     await expect.poll(async () => findIn(rpc, account, "inbox", TARGET)).toBeDefined();
+  });
+
+  test("archiving a message deleted on the server from another app says it may have been moved or deleted", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const subject = `${uniqueName(testInfo)} gone before archive`;
+    const fixture = await appendFixture(env.imap, {
+      from: `${PEOPLE.sam.name} <${PEOPLE.sam.email}>`,
+      subject,
+    });
+    await setMailboxAi(rpc, account, false);
+    try {
+      await goToFolder(page, account, "inbox");
+      await searchAndOpen(page, subject);
+      await deleteFixture(env.imap, fixture);
+      await messageToolbar(page).getByRole("button", { name: "Archive", exact: true }).click();
+      await expect(
+        toasts(page).getByText("Couldn't archive that email. It may have been moved or deleted.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(await findIn(rpc, account, "archive", subject)).toBeUndefined();
+    } finally {
+      await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
+    }
   });
 
   test("delete and restore from Trash", async ({ page, rpc, account }) => {

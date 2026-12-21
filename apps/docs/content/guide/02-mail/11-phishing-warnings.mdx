@@ -29,9 +29,15 @@ The shield turns grey and shows an exclamation mark. Point at it to open a card 
 
 If the reason is "Too many requests. Try again in 20 seconds." (or another time), you reached the limit of 30 checks a minute. The person who runs your server can change this limit. You do not need to do anything: after the wait (at most 1 minute with the default limit), the check tries again on its own. When it works, the result (**Safe**, **Suspicious** or **Phishing**) replaces the message.
 
+If the reason is "Couldn't check that email: too many requests just now. Try again in 1 minute." (or another time), your mail provider limited requests while the check read the message. The wait is the time your provider gave, or 1 minute. The check tries again on its own after the wait, the same way. See [Limits set by your provider](/guide/reference/usage-limits#limits-set-by-your-provider).
+
+For both limits:
+
 - The time in the message does not count down. It is the wait at the moment you reached the limit.
 - While the browser tab is in the background, the check waits. It tries again when you come back to the tab.
 - If it still has no result after trying again 5 times, the check stops trying, and the message stays. Open the message again or reload the page to try again.
+
+If the reason is "Couldn't check that email: the provider's daily request limit is used up. Try again tomorrow.", the check does not try again on its own. Open the message again the next day.
 
 Opening a message that was already checked shows the earlier result, even when you are at the limit.
 

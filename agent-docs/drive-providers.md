@@ -55,6 +55,7 @@ The four credential drive adapters: what the operator configures versus what the
 - **Every id stays inside the root.** `checkId` rejects `..`, `.`, empty segments, backslashes and NUL, and every URL is built from the root.
 - **`PROPFIND` goes through tsdav; GET, PUT, MKCOL, MOVE (`Overwrite: F`) and DELETE are plain `fetch` with Basic auth**, because tsdav's `createObject` sends `If-None-Match: *` and tsdav has no download, MOVE or COPY.
 - **`allowInsecureTls` passes an insecure undici dispatcher to every request.**
+- **A `207 Multi-Status` answer fails when any member's status is not 2xx** (`dav` → `memberStatuses`), because a MOVE, COPY or DELETE of a folder reports per-member failures that way (RFC 4918 §9.6.1, §9.9.4) and would otherwise count as done.
 - **Move and rename are a native MOVE; copy is a native COPY**, both with `Overwrite: F`, so an existing name is refused instead of replaced.
 
 ### FTP / FTPS

@@ -25,7 +25,7 @@ import { Link } from "@tiptap/extension-link";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { TextAlign } from "@tiptap/extension-text-align";
 import { Underline } from "@tiptap/extension-underline";
-import type { Transaction } from "@tiptap/pm/state";
+import { Selection, type Transaction } from "@tiptap/pm/state";
 import { type Editor, EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { escapeText } from "entities";
@@ -135,6 +135,18 @@ async function fileToBase64(file: File): Promise<string> {
     reader.addEventListener("error", () => reject(reader.error));
     reader.readAsDataURL(file);
   });
+}
+
+function anotherFieldFocused(editorDom: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || editorDom.contains(active)) return false;
+  return active.matches("input, textarea, select, [contenteditable='true']");
+}
+
+function focusBodyStart(editor: Editor): void {
+  if (editor.isDestroyed || anotherFieldFocused(editor.view.dom)) return;
+  editor.view.dispatch(editor.state.tr.setSelection(Selection.atStart(editor.state.doc)));
+  editor.view.focus();
 }
 
 function presetTime(label: string): Date {
@@ -332,7 +344,10 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
   const editor = useEditor({
     extensions: EXTENSIONS,
     content: session.bodyHtml,
-    autofocus: session.kind === "new" ? false : "start",
+    autofocus: false,
+    onCreate: ({ editor: created }) => {
+      if (session.kind !== "new") focusBodyStart(created);
+    },
     editorProps: EDITOR_PROPS,
     onUpdate: ({ editor: current, transaction }) =>
       setBody(

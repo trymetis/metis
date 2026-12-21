@@ -30,6 +30,8 @@ The preview shows the subject, **From**, **To**, **Date** (**Sends** for a sched
 | **Ask the assistant**            | Starts a Workspace AI message about this email.                      |
 | **Filter by sender**             | Searches for mail from the same sender.                              |
 
+**Archive**, **Star**, **Unstar**, **Mark read**, **Mark unread**, **Snooze until tomorrow** and **Snooze until next week** keep search open. If one does not go through, a red message says why. On a mailbox connected over IMAP, a message can be deleted or moved in another mail app while it still shows in your results. The action then changes nothing. **Archive** then says "Couldn't archive that email. It may have been moved or deleted." **Star**, **Unstar**, **Mark read** and **Mark unread** say "Couldn't update that email. It may have been moved or deleted." See [Organize mail](/guide/mail/organize-mail#a-message-that-was-deleted-or-moved-somewhere-else).
+
 For a scheduled message, the actions are different:
 
 | Action              | What it does                                                                                            |
@@ -72,6 +74,8 @@ The preview shows **Kind**, **Size**, **Changed**, **Folder**, **Drive** and **P
 | **Attach to a new mail**       | Opens a new message with a link to the file. Only for files that have a web link.                                 |
 | **Ask the assistant**          | Starts a Workspace AI message about this file. Files only.                                                        |
 | **Filter by folder**           | Searches the folder the file is in.                                                                               |
+
+On a WebDAV drive, **Rename**, **Move** or **Delete** on a folder can fail partway and leave the folder partly changed. See [When a WebDAV folder change fails partway](/guide/drive/create-rename-and-delete#when-a-webdav-folder-change-fails-partway).
 
 The row shows the name of the folder the file is in, and **Filter by folder** appears, only when your search uses `drive-folder:`. When there are more files, **Load more** at the end of the group shows the next ones.
 

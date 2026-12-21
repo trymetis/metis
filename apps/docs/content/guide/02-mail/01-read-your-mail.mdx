@@ -135,7 +135,26 @@ If a refresh fails, a message at the bottom of the screen shows the reason, or "
 
 If you refresh or open mail very quickly, the reason can be "Too many requests. Try again in 20 seconds.", or the time left. Wait that long (at most 1 minute), then click **Refresh** again. See [Usage limits](/guide/reference/usage-limits#mail-calendar-drive-and-contacts).
 
-If a list cannot load at all, you see "Couldn't load your inbox" (or the name of the folder you are in) with the reason and a **Try again** button. **Refresh** does the same as **Try again** there.
+Your mail provider has limits of its own. When it refuses a refresh, the reason can be "Couldn't load your mail: too many requests just now. Try again in 1 minute.", or the time your provider gave. Wait for that time, then click **Refresh** again. See [Limits set by your provider](/guide/reference/usage-limits#limits-set-by-your-provider).
+
+#### When a list waits for a limit
+
+Sometimes a list cannot load the first time because of a limit: the mail limit, or your mail provider's limit. The list then waits and loads on its own:
+
+- The grey loading placeholders stay while it waits. No message says that it is waiting.
+- It waits for the time the limit gives. That is at most 1 minute with the default mail limit. For your provider's limit, it is the time your provider gave, or 1 minute.
+- It tries again up to 5 times.
+- While the browser tab is in the background, it pauses. It goes on when you come back to the tab.
+- To try again at once, click **Refresh**.
+- Loading more rows as you scroll waits too. The rows you already have stay, and "Loading more…" shows while it waits.
+
+This works for a folder, the **Unread** and **Starred** tabs, a label filter and a search above the list. **Read later** does not wait: it shows the error at once. A search in **Read later** waits like any other search. In **All inboxes**, a mailbox that cannot load shows the banner "Couldn't load ana@example.com. Try Refresh." It does not wait and try again like a single mailbox. The banner goes away at the next automatic check (every 5 minutes) once the mailbox loads, or when you click **Refresh**.
+
+When your provider's daily request limit is used up, the list does not wait. It shows the error at once, for example "Couldn't load your mail: the provider's daily request limit is used up. Try again tomorrow." Try again the next day.
+
+#### When a list cannot load
+
+If a list still cannot load, you see "Couldn't load your inbox" (or the name of the folder you are in) with the reason and a **Try again** button. For example, the reason can be "Couldn't load your mail: too many requests just now. Try again in 1 minute." **Refresh** does the same as **Try again** there. The list also tries again at its next automatic check, every 5 minutes.
 
 ### Empty lists
 

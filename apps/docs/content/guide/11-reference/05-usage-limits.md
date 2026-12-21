@@ -3,7 +3,7 @@ title: Usage limits
 description: How Metis Suite tells you that you did something too often, how long to wait, and the limits for mail, calendar, drive and contacts.
 ---
 
-Metis Suite limits how often you can do some things in a short time. When you reach a limit, the action does not happen. In most places, a message tells you how long to wait. A few features wait and try again on their own, and a few show no message at all; their pages say so. Usually nothing is lost. A message that fails to send is the exception: see [Compose and send](/guide/mail/compose-and-send#undo-a-send). Wait, then do it again.
+Metis Suite limits how often you can do some things in a short time. When you reach a limit, the action does not happen. In most places, a message tells you how long to wait. A few features, such as mail lists, wait and try again on their own, and a few show no message at all; their pages say so. Usually nothing is lost. A message that fails to send is the exception: see [Compose and send](/guide/mail/compose-and-send#undo-a-send). Wait, then do it again.
 
 The person who runs your server can change most of these limits, so they may be different on your server. The values in this guide are the defaults. A few sign-in limits are the same on every server, such as the 15-minute lock after 10 wrong two-factor codes. See [Sign in](/guide/account/sign-in#if-something-goes-wrong).
 
@@ -29,6 +29,8 @@ By default, you can make up to 300 requests a minute in mail. Calendar, drive an
 
 When you reach one of these limits, what you were doing fails with "Too many requests. Try again in 20 seconds.", or with the time left. The message shows where that action usually shows its errors, for example in a short message at the bottom of the screen. With the default limits, you wait at most 1 minute. Address suggestions in the composer are an exception. When you reach the mail limit, **To**, **Cc** and **Bcc** show no suggestions and no message. They come back on their own while the composer stays open. See [Compose and send](/guide/mail/compose-and-send#write-a-new-message).
 
+Mail lists are an exception too. When a folder, the **Unread** or **Starred** tab, a label filter or a search above the list cannot load because of a limit, the list waits and loads on its own. See [Read your mail](/guide/mail/read-your-mail#when-a-list-waits-for-a-limit).
+
 ## Limits for single features
 
 Some features have their own limits. Each page below gives the limit, the message and how long you may have to wait. Where the person who runs your server can change a limit, the page gives its default:
@@ -49,13 +51,45 @@ Some features have their own limits. Each page below gives the limit, the messag
 
 Some of these limits also apply when the assistant or an AI app you connect works for you, such as scanning for mailing lists, unsubscribing, scheduling a send, summaries and invites. It gets the same message, with the time to wait.
 
+## Limits set by your provider
+
+Your mail, calendar, drive or contacts provider, such as Gmail, Outlook or Google Drive, has limits of its own. The person who runs your server cannot change them. When your provider refuses a request because there were too many, the message says what failed, then when to try again. For example:
+
+- "Couldn't load your mail: too many requests just now. Try again in 1 minute."
+- "Couldn't create that event: too many requests just now. Try again in 30 seconds."
+
+In some places the message starts with "That didn't go through" instead, for example "That didn't go through: too many requests just now. Try again in 1 minute." You see this start in places such as these:
+
+- the **Unread** and **Starred** tabs, label filters and **Read later** in mail
+- workspace search
+- the assistant's steps
+- workflow runs and **Try on recent mail**
+
+The wait is the time your provider asked for. When your provider gives no time, the wait is 1 minute. Wait for that time, then try again. Some places try again on their own after the wait:
+
+- Mail lists. See [Read your mail](/guide/mail/read-your-mail#when-a-list-waits-for-a-limit).
+- The phishing check. See [Phishing warnings](/guide/mail/phishing-warnings#if-the-check-could-not-run).
+- Summary cards. See [AI help in mail](/guide/mail/ai-help#summary-cards).
+- Workflow runs. See [Automatic retries](/guide/workflows/run-and-check-history#automatic-retries).
+
+Some mail servers do not say how long to wait. Then the message ends with "too many requests just now. Wait a moment and try again." Wait a moment, then try again. Mail lists, the phishing check and summary cards do not try again on their own after this message.
+
+The AI service your server uses for **Ask** steps in workflows can also limit requests. You then see "That didn't go through: too many requests just now. Try again in 1 minute." See [Let AI decide with Ask and Branch](/guide/workflows/ask-and-branch#try-your-questions-on-recent-mail).
+
+### When the daily limit is used up
+
+Some providers also have a daily limit on requests. When it is used up, the message says so, for example "Couldn't load your mail: the provider's daily request limit is used up. Try again tomorrow."
+
+- Nothing waits and tries again after a set time. A mail list that shows the error still checks again every 5 minutes, like any list. A workflow run is tried again only when another step failed for a reason that is tried again. See [When a provider's daily limit is used up](/guide/workflows/run-and-check-history#when-a-providers-daily-limit-is-used-up).
+- The message does not say at what time the limit resets. Your provider decides.
+- Try again the next day.
+
 ## Messages that are not these limits
 
 Some messages look like these limits but come from somewhere else. They do not say how long to wait.
 
-| Message                                                         | Where it comes from                                                                                                                                |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A message that says "too many requests just now"                | Your mail, calendar, drive or contacts provider, also when the assistant or a connected AI app works with it for you. Wait a moment and try again. |
-| "The assistant is busy right now. Wait a moment and try again." | The AI service your server uses. See [Limits and troubleshooting](/guide/assistant/limits-and-troubleshooting#a-reply-fails).                      |
-| "Too many transfers are running. Wait for one to finish"        | You have too many drive transfers running at once. See [Upload files](/guide/drive/upload-files#when-an-upload-fails).                             |
-| "That run is already queued"                                    | A workflow's own **Rate limit** setting. See [Manage workflows](/guide/workflows/manage-workflows#change-the-workflow-settings).                   |
+| Message                                                         | Where it comes from                                                                                                              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| "The assistant is busy right now. Wait a moment and try again." | The AI service your server uses. See [Limits and troubleshooting](/guide/assistant/limits-and-troubleshooting#a-reply-fails).    |
+| "Too many transfers are running. Wait for one to finish"        | You have too many drive transfers running at once. See [Upload files](/guide/drive/upload-files#when-an-upload-fails).           |
+| "That run is already queued"                                    | A workflow's own **Rate limit** setting. See [Manage workflows](/guide/workflows/manage-workflows#change-the-workflow-settings). |

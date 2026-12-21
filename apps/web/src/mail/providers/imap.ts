@@ -9,6 +9,7 @@ import PostalMime from "postal-mime";
 import type { ImapCredentials } from "@/connections/types";
 import { smtpLogin } from "@/connections/types";
 import { bind } from "@/lib/bind";
+import { UserFacingError } from "@/lib/errors/user-facing";
 import { keysOf } from "@/lib/guards";
 import { isPlainTerm, type TagToken, tagKey, tagText } from "@/search/ast";
 import { parseSearchDate } from "@/search/dates";
@@ -30,8 +31,9 @@ import {
   type UnsubscribeInfo,
 } from "@/types/mail";
 
-import type { MailAdapter, MailChanges } from "../adapter";
+import type { MailAdapter, MailChanges, MailEnvelope } from "../adapter";
 import { decodeBody } from "../charset";
+import { MessageGoneError, messagesGone } from "../gone";
 import { isMixedMultipart, type MessageHeaders } from "../headers";
 import { decodeMimeHeader } from "../recipients";
 import {
@@ -49,6 +51,7 @@ export function imapMail(credentials: ImapCredentials, from: string): MailAdapte
     {
       listMessages,
       getMessage,
+      getEnvelopes,
       sendMessage: (c, payload) => sendMessage(c, payload, from),
       deleteMessage,
       starMessage,
@@ -509,6 +512,33 @@ function collectParts(node: MessageStructureObject | undefined, found: PartIndex
   else if (type === "text/plain" && !found.text) found.text = text;
 }
 
+async function getEnvelopes(credentials: ImapCredentials, ids: string[]): Promise<MailEnvelope[]> {
+  const byPath = new Map<string, MessageRef[]>();
+  for (const id of ids) {
+    let ref: MessageRef;
+    try {
+      ref = decodeMessageId(id);
+    } catch {
+      continue;
+    }
+    byPath.set(ref.path, [...(byPath.get(ref.path) ?? []), ref]);
+  }
+  const found = new Map<string, Email>();
+  for (const [path, refs] of byPath) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one pooled connection per account serves one folder at a time
+    await withImapPath(credentials, path, async (ctx) => {
+      const current = uidValidityOf(ctx);
+      const uids = refs.filter((ref) => ref.uidValidity === current).map((ref) => ref.uid);
+      const folder = folderForPath(ctx.folders, path);
+      for (const email of await fetchByUids(ctx, path, uids, folder)) found.set(email.id, email);
+    });
+  }
+  return ids.flatMap((id) => {
+    const email = found.get(id);
+    return email ? [email] : [];
+  });
+}
+
 async function getMessage(credentials: ImapCredentials, id: string): Promise<Partial<Email>> {
   const ref = decodeMessageId(id);
   return withImapPath(credentials, ref.path, async (ctx) => {
@@ -632,29 +662,79 @@ function uidsOf(refs: MessageRef[]): number[] {
   return refs.map((ref) => ref.uid);
 }
 
+async function presentUids(ctx: ImapContext, uids: number[]): Promise<Set<number>> {
+  if (uids.length === 0) return new Set();
+  return new Set(await searchUids(ctx, { uid: uids.join(",") }));
+}
+
+async function assertPresent(ctx: ImapContext, ref: MessageRef): Promise<void> {
+  if (!(await presentUids(ctx, [ref.uid])).has(ref.uid)) throw new MessageGoneError();
+}
+
+function refused(action: string): Error {
+  return new Error(`The mail server refused to ${action}`);
+}
+
+async function setFlag(ctx: ImapContext, uids: number[], flag: string, on: boolean): Promise<void> {
+  const changed = on
+    ? await ctx.client.messageFlagsAdd(uids, [flag], { uid: true })
+    : await ctx.client.messageFlagsRemove(uids, [flag], { uid: true });
+  if (!changed) throw refused("change the message's flags");
+}
+
+function hasUidPlus(ctx: ImapContext): boolean {
+  return ctx.client.capabilities.has("UIDPLUS");
+}
+
+async function messageIdsOf(ctx: ImapContext, uids: number[]): Promise<Map<number, string>> {
+  const found = new Map<number, string>();
+  if (uids.length === 0) return found;
+  for await (const message of ctx.client.fetch(
+    uids,
+    { uid: true, envelope: true },
+    { uid: true },
+  )) {
+    if (message.envelope?.messageId) found.set(message.uid, message.envelope.messageId);
+  }
+  return found;
+}
+
+async function locateMoved(
+  ctx: ImapContext,
+  target: string,
+  headerIds: Map<number, string>,
+): Promise<Map<number, MessageRef>> {
+  const located = new Map<number, MessageRef>();
+  if (headerIds.size === 0) return located;
+  const lock = await ctx.lock(target);
+  try {
+    const uidValidity = uidValidityOf(ctx);
+    for (const [from, messageId] of headerIds) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one SEARCH per moved message on the one selected folder
+      const uid = (await searchUids(ctx, { header: { "message-id": messageId } })).at(-1);
+      if (uid !== undefined) located.set(from, { path: target, uidValidity, uid });
+    }
+  } finally {
+    lock.release();
+  }
+  return located;
+}
+
 async function starMessage(
   credentials: ImapCredentials,
   id: string,
   starred: boolean,
 ): Promise<void> {
   await withMessage(credentials, id, async (ctx, ref) => {
-    const range = [ref.uid];
-    if (starred) {
-      await ctx.client.messageFlagsAdd(range, ["\\Flagged"], { uid: true });
-    } else {
-      await ctx.client.messageFlagsRemove(range, ["\\Flagged"], { uid: true });
-    }
+    await assertPresent(ctx, ref);
+    await setFlag(ctx, [ref.uid], "\\Flagged", starred);
   });
 }
 
 async function markRead(credentials: ImapCredentials, id: string, read: boolean): Promise<void> {
   await withMessage(credentials, id, async (ctx, ref) => {
-    const range = [ref.uid];
-    if (read) {
-      await ctx.client.messageFlagsAdd(range, ["\\Seen"], { uid: true });
-    } else {
-      await ctx.client.messageFlagsRemove(range, ["\\Seen"], { uid: true });
-    }
+    await assertPresent(ctx, ref);
+    await setFlag(ctx, [ref.uid], "\\Seen", read);
   });
 }
 
@@ -664,24 +744,23 @@ async function batchMarkRead(
   read: boolean,
 ): Promise<void> {
   const grouped = groupByPath(ids);
+  let missing = 0;
   await withImap(credentials, async (ctx) => {
     /* oxlint-disable eslint/no-await-in-loop -- one IMAP connection selects one folder at a time */
     for (const [path, refs] of grouped) {
       const lock = await ctx.lock(path);
       try {
         assertUidValidity(ctx, refs);
-        const uids = uidsOf(refs);
-        if (read) {
-          await ctx.client.messageFlagsAdd(uids, ["\\Seen"], { uid: true });
-        } else {
-          await ctx.client.messageFlagsRemove(uids, ["\\Seen"], { uid: true });
-        }
+        const present = await presentUids(ctx, uidsOf(refs));
+        missing += refs.length - present.size;
+        if (present.size > 0) await setFlag(ctx, [...present], "\\Seen", read);
       } finally {
         lock.release();
       }
     }
     /* oxlint-enable eslint/no-await-in-loop */
   });
+  if (missing > 0) throw messagesGone(missing, ids.length, read ? "marked read" : "marked unread");
 }
 
 async function deleteMessage(credentials: ImapCredentials, id: string): Promise<string | null> {
@@ -691,7 +770,10 @@ async function deleteMessage(credentials: ImapCredentials, id: string): Promise<
     const lock = await ctx.lock(ref.path);
     try {
       assertUidValidity(ctx, ref);
-      await ctx.client.messageDelete([ref.uid], { uid: true });
+      await assertPresent(ctx, ref);
+      if (!(await ctx.client.messageDelete([ref.uid], { uid: true }))) {
+        throw refused("delete the message");
+      }
     } finally {
       lock.release();
     }
@@ -706,35 +788,68 @@ async function batchDelete(
 ): Promise<Map<string, string>> {
   const grouped = groupByPath(ids);
   const movedIds = new Map<string, string>();
+  let missing = 0;
+  let purged = false;
+  let trashed = false;
   await withImap(credentials, async (ctx) => {
     const trash = ctx.path("trash");
+    const unmapped = new Map<number, { ref: MessageRef; messageId: string }>();
     /* oxlint-disable eslint/no-await-in-loop -- one IMAP connection selects one folder at a time */
     for (const [path, refs] of grouped) {
       const lock = await ctx.lock(path);
       try {
         assertUidValidity(ctx, refs);
-        const uids = uidsOf(refs);
+        const present = await presentUids(ctx, uidsOf(refs));
+        missing += refs.length - present.size;
+        const kept = refs.filter((ref) => present.has(ref.uid));
+        if (kept.length === 0) continue;
         if (path === trash) {
-          await ctx.client.messageDelete(uids, { uid: true });
-        } else {
-          const moved = await ctx.client.messageMove(uids, trash, { uid: true });
-          if (moved && moved.uidValidity !== undefined) {
-            for (const ref of refs) {
-              const uid = moved.uidMap?.get(ref.uid);
-              if (uid === undefined) continue;
-              movedIds.set(
-                encodeMessageId(ref),
-                encodeMessageId({ path: trash, uidValidity: String(moved.uidValidity), uid }),
-              );
-            }
+          if (!(await ctx.client.messageDelete(uidsOf(kept), { uid: true }))) {
+            throw refused("delete the messages");
           }
+          purged = true;
+          continue;
+        }
+        trashed = true;
+        const headerIds = hasUidPlus(ctx)
+          ? new Map<number, string>()
+          : await messageIdsOf(ctx, uidsOf(kept));
+        const moved = await ctx.client.messageMove(uidsOf(kept), trash, { uid: true });
+        if (!moved) throw refused("move the messages to Trash");
+        for (const ref of kept) {
+          const uid = moved.uidMap?.get(ref.uid);
+          if (uid !== undefined && moved.uidValidity !== undefined) {
+            movedIds.set(
+              encodeMessageId(ref),
+              encodeMessageId({ path: trash, uidValidity: String(moved.uidValidity), uid }),
+            );
+            continue;
+          }
+          const messageId = headerIds.get(ref.uid);
+          if (messageId) unmapped.set(unmapped.size, { ref, messageId });
         }
       } finally {
         lock.release();
       }
     }
     /* oxlint-enable eslint/no-await-in-loop */
+    const located = await locateMoved(
+      ctx,
+      trash,
+      new Map([...unmapped].map(([key, { messageId }]) => [key, messageId])),
+    );
+    for (const [key, { ref }] of unmapped) {
+      const to = located.get(key);
+      if (to) movedIds.set(encodeMessageId(ref), encodeMessageId(to));
+      else
+        console.warn("[imap] a message moved to Trash could not be found there by its Message-ID");
+    }
   });
+  if (missing > 0) {
+    const done =
+      purged && trashed ? "deleted or moved to Trash" : purged ? "deleted" : "moved to Trash";
+    throw messagesGone(missing, ids.length, done, movedIds);
+  }
   return movedIds;
 }
 
@@ -747,9 +862,12 @@ async function moveMessage(
   return withImap(credentials, async (ctx) => {
     const target = ctx.path(destination);
     if (ref.path === target) return id;
+    let messageId: string | undefined;
     const lock = await ctx.lock(ref.path);
     try {
       assertUidValidity(ctx, [ref]);
+      await assertPresent(ctx, ref);
+      if (!hasUidPlus(ctx)) messageId = (await messageIdsOf(ctx, [ref.uid])).get(ref.uid);
       const moved = await ctx.client.messageMove([ref.uid], target, {
         uid: true,
       });
@@ -757,15 +875,21 @@ async function moveMessage(
         throw new Error(`Could not move the message to ${target}`);
       }
       const uid = moved.uidMap?.get(ref.uid);
-      if (uid === undefined || moved.uidValidity === undefined) return id;
-      return encodeMessageId({
-        path: target,
-        uidValidity: String(moved.uidValidity),
-        uid,
-      });
+      if (uid !== undefined && moved.uidValidity !== undefined) {
+        return encodeMessageId({ path: target, uidValidity: String(moved.uidValidity), uid });
+      }
     } finally {
       lock.release();
     }
+    const located = messageId
+      ? (await locateMoved(ctx, target, new Map([[ref.uid, messageId]]))).get(ref.uid)
+      : undefined;
+    if (!located) {
+      throw new UserFacingError(
+        `The message was moved, but the mail server did not say where it is now. Refresh the folder.`,
+      );
+    }
+    return encodeMessageId(located);
   });
 }
 
@@ -905,7 +1029,10 @@ async function updateDraft(
 
 async function deleteDraft(credentials: ImapCredentials, draftId: string): Promise<void> {
   await withMessage(credentials, draftId, async (ctx, ref) => {
-    await ctx.client.messageDelete([ref.uid], { uid: true });
+    if (!(await presentUids(ctx, [ref.uid])).has(ref.uid)) return;
+    if (!(await ctx.client.messageDelete([ref.uid], { uid: true }))) {
+      throw refused("delete the draft");
+    }
   });
 }
 

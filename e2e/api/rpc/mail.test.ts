@@ -3,7 +3,7 @@ import { appendFixture, deleteFixture, type FixtureMail } from "@metis/e2e/lib/f
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { APP } from "../../clients/harness";
-import type { Rpc } from "../../clients/rpc";
+import { type Rpc, RpcError } from "../../clients/rpc";
 import { until } from "../support/poll";
 import { ana, mailboxScope } from "../support/session";
 
@@ -350,5 +350,203 @@ describe("format=flowed plain text", () => {
     const text = await bodyOf("fixed");
     expect(text).toMatch(/starts on \r?\nOctober 5/);
     expect(text).not.toContain("starts on October 5");
+  });
+});
+
+describe("label filters and Read later read each message's envelope", () => {
+  const token = `envelope${Date.now().toString(36)}`;
+  const label = `${token}-label`;
+  const appended: FixtureMail[] = [];
+  let rpc: Rpc;
+  let scope: object;
+  let kept: Listed;
+  let gone: Listed;
+
+  interface Row extends Listed {
+    isRead: boolean;
+  }
+
+  async function found(subject: string): Promise<Listed> {
+    const { emails } = await until(
+      () => rpc<{ emails: Listed[] }>("mail.messages.search", { ...scope, q: token }),
+      (result) => result.emails.some((e) => e.subject === subject),
+      { timeout: 30_000, what: `"${subject}" in search` },
+    );
+    const email = emails.find((e) => e.subject === subject);
+    if (!email) throw new Error(`"${subject}" is not in search`);
+    return email;
+  }
+
+  function labelled(): Promise<{ emails: Row[] }> {
+    return rpc("mail.labels.listEmails", { ...scope, label });
+  }
+
+  beforeAll(async () => {
+    const session = await ana();
+    rpc = session.rpc;
+    scope = mailboxScope(session.account);
+    for (const name of ["kept", "gone"]) {
+      appended.push(
+        await appendFixture(env.imap, {
+          from: "Sam Okafor <sam@demo.trymetis.email>",
+          subject: `${token} ${name}`,
+        }),
+      );
+    }
+    kept = await found(`${token} kept`);
+    gone = await found(`${token} gone`);
+    for (const email of [kept, gone]) {
+      await rpc("mail.labels.setOnMessage", { ...scope, id: email.id, label });
+    }
+    await rpc("mail.readLater.add", { ...scope, messageId: kept.id });
+  });
+
+  afterAll(async () => {
+    await rpc("mail.readLater.remove", { ...scope, messageId: kept.id });
+    for (const email of [kept, gone]) {
+      await rpc("mail.labels.clearOnMessage", { ...scope, id: email.id });
+    }
+    for (const mail of appended) await deleteFixture(env.imap, mail);
+  });
+
+  test("a label filter lists each message with the sender, subject and date its folder shows", async () => {
+    const row = (await labelled()).emails.find((e) => e.id === kept.id);
+    expect(row).toMatchObject({ from: kept.from, subject: kept.subject, date: kept.date });
+    expect(new Date(row?.date ?? "").getUTCFullYear()).toBe(2020);
+    expect(row?.isRead).toBe(true);
+  });
+
+  test("Read later lists a saved message with the sender, subject and date its folder shows", async () => {
+    const { emails } = await rpc<{ emails: Row[] }>("mail.readLater.listEmails", scope);
+    const row = emails.find((e) => e.id === kept.id);
+    expect(row).toMatchObject({ from: kept.from, subject: kept.subject, date: kept.date });
+  });
+
+  test("a labelled message deleted on the server is left out of the label filter", async () => {
+    const goneMail = appended[1];
+    if (!goneMail) throw new Error("the second fixture was not appended");
+    await deleteFixture(env.imap, goneMail);
+    const { emails } = await until(
+      () => labelled(),
+      (result) => !result.emails.some((e) => e.id === gone.id),
+      { timeout: 30_000, what: "the deleted message to leave the label filter" },
+    );
+    expect(emails.map((e) => e.id)).toContain(kept.id);
+  });
+});
+
+describe("actions on messages that are no longer on the server", () => {
+  const token = `gone${Date.now().toString(36)}`;
+  const NAMES = ["single", "pairKept", "pairGone", "readKept", "readGone"] as const;
+  const fixtures = new Map<string, FixtureMail>();
+  const ids = new Map<string, string>();
+  let rpc: Rpc;
+  let scope: object;
+
+  interface Row extends Listed {
+    isRead: boolean;
+  }
+
+  function idOf(name: string): string {
+    const id = ids.get(name);
+    if (!id) throw new Error(`"${name}" was not found`);
+    return id;
+  }
+
+  async function goneOnServer(name: string): Promise<void> {
+    const mail = fixtures.get(name);
+    if (!mail) throw new Error(`"${name}" was not appended`);
+    await deleteFixture(env.imap, mail);
+  }
+
+  async function inFolder(folder: string, subject: string): Promise<Row | undefined> {
+    let pageToken: string | undefined;
+    do {
+      const page = await rpc<{ emails: Row[]; nextPageToken?: string }>("mail.messages.list", {
+        ...scope,
+        folder,
+        limit: 100,
+        ...(pageToken ? { pageToken } : {}),
+      });
+      const found = page.emails.find((e) => e.subject === subject);
+      if (found) return found;
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+    return undefined;
+  }
+
+  beforeAll(async () => {
+    const session = await ana();
+    rpc = session.rpc;
+    scope = mailboxScope(session.account);
+    for (const name of NAMES) {
+      fixtures.set(
+        name,
+        await appendFixture(env.imap, {
+          from: "Sam Okafor <sam@demo.trymetis.email>",
+          subject: `${token} ${name}`,
+        }),
+      );
+    }
+    const { emails } = await until(
+      () => rpc<{ emails: Listed[] }>("mail.messages.search", { ...scope, q: token }),
+      (result) =>
+        NAMES.every((name) => result.emails.some((e) => e.subject === `${token} ${name}`)),
+      { timeout: 30_000, what: "the appended messages in search" },
+    );
+    for (const name of NAMES) {
+      const id = emails.find((e) => e.subject === `${token} ${name}`)?.id;
+      if (id) ids.set(name, id);
+    }
+  });
+
+  afterAll(async () => {
+    for (const mail of fixtures.values()) await deleteFixture(env.imap, mail);
+    const trashed = await inFolder("trash", `${token} pairKept`);
+    if (trashed) await rpc("mail.messages.delete", { ...scope, id: trashed.id });
+  });
+
+  test("starring, marking and archiving a message deleted on the server fail instead of succeeding", async () => {
+    const id = idOf("single");
+    await goneOnServer("single");
+    const gone = { message: expect.stringMatching(/It may have been moved or deleted\.$/) };
+    await expect(rpc("mail.messages.star", { ...scope, id, starred: true })).rejects.toMatchObject(
+      gone,
+    );
+    await expect(
+      rpc("mail.messages.markRead", { ...scope, ids: [id], read: false }),
+    ).rejects.toMatchObject(gone);
+    await expect(rpc("mail.messages.archive", { ...scope, id })).rejects.toMatchObject(gone);
+    expect(await inFolder("archive", `${token} single`)).toBeUndefined();
+  });
+
+  test("a bulk delete with one message gone moves the other to Trash and says one was no longer there", async () => {
+    await goneOnServer("pairGone");
+    const deleting = rpc("mail.messages.bulkDelete", {
+      ...scope,
+      ids: [idOf("pairKept"), idOf("pairGone")],
+    });
+    await expect(deleting).rejects.toBeInstanceOf(RpcError);
+    await expect(deleting).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "1 of 2 messages was no longer there. The other one was moved to Trash.",
+    });
+    expect(await inFolder("inbox", `${token} pairKept`)).toBeUndefined();
+    expect(await inFolder("trash", `${token} pairKept`)).toBeDefined();
+  });
+
+  test("marking two messages unread with one gone marks the other and says one was no longer there", async () => {
+    await goneOnServer("readGone");
+    await expect(
+      rpc("mail.messages.markRead", {
+        ...scope,
+        ids: [idOf("readKept"), idOf("readGone")],
+        read: false,
+      }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "1 of 2 messages was no longer there. The other one was marked unread.",
+    });
+    expect((await inFolder("inbox", `${token} readKept`))?.isRead).toBe(false);
   });
 });

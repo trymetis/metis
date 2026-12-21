@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 
 import { BadRequestError } from "@/lib/errors/bad-request";
 import { NotVisibleError } from "@/lib/errors/not-visible";
-import { sanitizeError } from "@/lib/errors/sanitize-error";
+import { providerRetryAfterSec, sanitizeError } from "@/lib/errors/sanitize-error";
+import { UserFacingError } from "@/lib/errors/user-facing";
 import { RateLimitedError } from "@/services/rate-limit";
 
 const AUTHORED_CODES = new Set([
@@ -34,6 +35,18 @@ function toClientError(err: unknown, path: readonly string[]): unknown {
   }
   if (cause instanceof BadRequestError) {
     return new ORPCError("BAD_REQUEST", { message: cause.message });
+  }
+  if (cause instanceof UserFacingError) {
+    return new ORPCError("CONFLICT", { message: cause.message });
+  }
+  const retryAfterSec = providerRetryAfterSec(cause);
+  if (retryAfterSec !== null) {
+    console.warn(`[orpc] ${path.join(".")} was rate limited by the provider for ${retryAfterSec}s`);
+    return new ORPCError("TOO_MANY_REQUESTS", {
+      message: sanitizeError(cause, path),
+      data: { retryAfterSec },
+      cause,
+    });
   }
   console.error(`[orpc] ${path.join(".")} failed:`, cause);
 

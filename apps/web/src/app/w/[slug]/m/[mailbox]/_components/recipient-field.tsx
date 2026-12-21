@@ -94,23 +94,21 @@ export function RecipientField({
           }}
         />
       </ComboboxChips>
-      {emails.length > 0 && (
-        <ComboboxContent anchor={anchorRef} className="data-empty:hidden">
-          <ComboboxList>
-            {(email: string) => {
-              const name = nameByEmail.get(email);
-              return (
-                <ComboboxItem key={email} value={email}>
-                  <div className="flex min-w-0 flex-col py-0.5">
-                    {name && <span className="truncate text-[13px] text-foreground">{name}</span>}
-                    <span className="truncate font-mono text-[11px] text-faint">{email}</span>
-                  </div>
-                </ComboboxItem>
-              );
-            }}
-          </ComboboxList>
-        </ComboboxContent>
-      )}
+      <ComboboxContent anchor={anchorRef} className="data-empty:hidden">
+        <ComboboxList>
+          {(email: string) => {
+            const name = nameByEmail.get(email);
+            return (
+              <ComboboxItem key={email} value={email}>
+                <div className="flex min-w-0 flex-col py-0.5">
+                  {name && <span className="truncate text-[13px] text-foreground">{name}</span>}
+                  <span className="truncate font-mono text-[11px] text-faint">{email}</span>
+                </div>
+              </ComboboxItem>
+            );
+          }}
+        </ComboboxList>
+      </ComboboxContent>
     </Combobox>
   );
 }

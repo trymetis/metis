@@ -10,7 +10,7 @@ import {
 } from "@/connections/zoho-accounts";
 import { isZohoRegion, type ZohoRegion, zohoRegionOrder } from "@/connections/zoho-regions";
 import { bind } from "@/lib/bind";
-import { ProviderError } from "@/lib/errors/provider-error";
+import { ProviderError, statusOf } from "@/lib/errors/provider-error";
 import { isRecord, keysOf } from "@/lib/guards";
 import { mergeHeaders } from "@/lib/headers";
 import { isPlainTerm, type TagToken, tagKey, tagText } from "@/search/ast";
@@ -27,7 +27,7 @@ import {
   type UnsubscribeInfo,
 } from "@/types/mail";
 
-import type { MailAdapter } from "../adapter";
+import type { MailAdapter, MailEnvelope } from "../adapter";
 import { headersFromRaw, type MessageHeaders } from "../headers";
 import { rawText } from "../raw";
 import { parseRecipientList } from "../recipients";
@@ -42,6 +42,7 @@ export function zohoMail(session: ZohoSession): MailAdapter {
     {
       listMessages,
       getMessage,
+      getEnvelopes,
       sendMessage,
       deleteMessage,
       starMessage,
@@ -103,6 +104,7 @@ interface ZohoAttachmentInfo {
 interface ZohoUploadedAttachment {
   storeName?: string;
   attachmentName?: string;
+  attachmentPath?: string;
 }
 
 interface ZohoRawMessage {
@@ -329,7 +331,7 @@ function zohoMessageToEmail(msg: ZohoMessage, folder: MailFolder, folderId: stri
     snippet: decodeHTML(msg.summary ?? msg.shortSummary ?? "").trim(),
     date: dateIso,
     isRead: status !== "0",
-    isStarred: flagid === "flag_imp" || flagid === "flag_red",
+    isStarred: flagid !== "" && flagid !== "flag_not_set",
     hasAttachments: msg.hasAttachment === undefined ? undefined : String(msg.hasAttachment) !== "0",
     labels: [],
     provider: "zoho",
@@ -391,11 +393,44 @@ async function fetchMessageContent(
   };
 }
 
+async function fetchEnvelope(
+  session: ZohoSession,
+  acc: AccountCache,
+  id: string,
+): Promise<MailEnvelope> {
+  const ref = decodeMessageId(id);
+  const res = await zohoFetch(
+    session,
+    `/accounts/${acc.accountId}/folders/${ref.folderId}/messages/${ref.messageId}/details`,
+  );
+  const data = await res.json();
+  const msg: ZohoMessage = { folderId: ref.folderId, ...(data?.data ?? data) };
+  return { ...zohoMessageToEmail(msg, folderOfMessage(acc, msg), ref.folderId), id };
+}
+
+async function getEnvelopes(session: ZohoSession, ids: string[]): Promise<MailEnvelope[]> {
+  const acc = await loadAccount(session);
+  const found = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        return await fetchEnvelope(session, acc, id);
+      } catch (err) {
+        if (statusOf(err) === 404) return null;
+        throw err;
+      }
+    }),
+  );
+  return found.filter((envelope) => envelope !== null);
+}
+
 async function getMessage(session: ZohoSession, id: string): Promise<Partial<Email>> {
   const ref = decodeMessageId(id);
   const acc = await loadAccount(session);
-  const content = await fetchMessageContent(session, acc.accountId, ref.folderId, ref.messageId);
-  return { id, bodyHtml: content.bodyHtml, bodyText: content.bodyText };
+  const [envelope, content] = await Promise.all([
+    fetchEnvelope(session, acc, id),
+    fetchMessageContent(session, acc.accountId, ref.folderId, ref.messageId),
+  ]);
+  return { ...envelope, bodyHtml: content.bodyHtml, bodyText: content.bodyText };
 }
 
 async function createDraft(session: ZohoSession, payload: DraftPayload): Promise<{ id: string }> {
@@ -449,35 +484,7 @@ async function sendMessage(
 ): Promise<{ id: string | null }> {
   const acc = await loadAccount(session);
 
-  const base = await zohoBaseUrl(session);
-  const uploads = await Promise.all(
-    (payload.attachments ?? []).map(async (att) => {
-      const buffer = Buffer.from(att.contentBase64, "base64");
-      const form = new FormData();
-      form.append("file", new Blob([new Uint8Array(buffer)], { type: att.mimeType }), att.filename);
-
-      const uploadRes = await fetch(
-        `${base}/accounts/${acc.accountId}/messages/attachments?fileName=${encodeURIComponent(att.filename)}&isInline=false`,
-        {
-          method: "POST",
-          headers: { Authorization: `Zoho-oauthtoken ${session.accessToken}` },
-          body: form,
-        },
-      );
-      if (!uploadRes.ok) {
-        throw new Error(`Zoho attachment upload failed: ${uploadRes.status}`);
-      }
-      const uploaded = await uploadRes.json();
-      const refs: ZohoUploadedAttachment[] = uploaded?.data ?? [];
-      return refs[0]
-        ? {
-            storeName: refs[0].storeName ?? "",
-            attachmentName: refs[0].attachmentName ?? att.filename,
-          }
-        : null;
-    }),
-  );
-  const attachmentRefs = uploads.filter((ref) => ref !== null);
+  const attachmentRefs = await uploadAttachments(session, acc, payload.attachments ?? []);
 
   const body: Record<string, unknown> = {
     fromAddress: acc.fromAddress,
@@ -517,10 +524,46 @@ async function sendMessage(
   };
 }
 
+async function uploadAttachments(
+  session: ZohoSession,
+  acc: AccountCache,
+  attachments: NonNullable<DraftPayload["attachments"]>,
+): Promise<{ storeName: string; attachmentPath: string; attachmentName: string }[]> {
+  if (attachments.length === 0) return [];
+  const form = new FormData();
+  for (const att of attachments) {
+    const buffer = Buffer.from(att.contentBase64, "base64");
+    form.append("attach", new Blob([new Uint8Array(buffer)], { type: att.mimeType }), att.filename);
+  }
+  const res = await zohoFetch(
+    session,
+    `/accounts/${acc.accountId}/messages/attachments?uploadType=multipart&isInline=false`,
+    { method: "POST", body: form },
+  );
+  const uploaded: unknown = await res.json();
+  const data = isRecord(uploaded) ? uploaded.data : undefined;
+  const refs: ZohoUploadedAttachment[] = Array.isArray(data) ? data : [];
+  if (refs.length !== attachments.length) {
+    throw new Error(
+      `Zoho stored ${refs.length} of ${attachments.length} attachment${attachments.length === 1 ? "" : "s"}`,
+    );
+  }
+  return refs.map((ref, index) => ({
+    storeName: ref.storeName ?? "",
+    attachmentPath: ref.attachmentPath ?? "",
+    attachmentName: ref.attachmentName ?? attachments[index]?.filename ?? "attachment",
+  }));
+}
+
+type ZohoUpdate =
+  | { mode: "markAsRead" | "markAsUnread" }
+  | { mode: "setFlag"; flagid: "important" | "flag_not_set" }
+  | { mode: "moveMessage"; destfolderId: string };
+
 async function modifyMessages(
   session: ZohoSession,
   ids: string[],
-  mode: "markAsRead" | "markAsUnread" | "flagMessages" | "unFlagMessages" | "trashMessages",
+  update: ZohoUpdate,
 ): Promise<void> {
   if (ids.length === 0) return;
   const acc = await loadAccount(session);
@@ -528,10 +571,17 @@ async function modifyMessages(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      mode,
+      ...update,
       messageId: ids.map((id) => decodeMessageId(id).messageId),
-      ...(mode === "flagMessages" ? { flagid: "flag_imp" } : {}),
     }),
+  });
+}
+
+async function trashMessages(session: ZohoSession, ids: string[]): Promise<void> {
+  const acc = await loadAccount(session);
+  await modifyMessages(session, ids, {
+    mode: "moveMessage",
+    destfolderId: requireFolderId(acc, "trash"),
   });
 }
 
@@ -559,20 +609,23 @@ async function trashedIds(session: ZohoSession, ids: string[]): Promise<Map<stri
 }
 
 async function starMessage(session: ZohoSession, id: string, starred: boolean): Promise<void> {
-  await modifyMessages(session, [id], starred ? "flagMessages" : "unFlagMessages");
+  await modifyMessages(session, [id], {
+    mode: "setFlag",
+    flagid: starred ? "important" : "flag_not_set",
+  });
 }
 
 async function markRead(session: ZohoSession, id: string, read: boolean): Promise<void> {
-  await modifyMessages(session, [id], read ? "markAsRead" : "markAsUnread");
+  await modifyMessages(session, [id], { mode: read ? "markAsRead" : "markAsUnread" });
 }
 
 async function batchMarkRead(session: ZohoSession, ids: string[], read: boolean): Promise<void> {
-  await modifyMessages(session, ids, read ? "markAsRead" : "markAsUnread");
+  await modifyMessages(session, ids, { mode: read ? "markAsRead" : "markAsUnread" });
 }
 
 async function deleteMessage(session: ZohoSession, id: string): Promise<string> {
   const moved = await trashedIds(session, [id]);
-  await modifyMessages(session, [id], "trashMessages");
+  await trashMessages(session, [id]);
   return moved.get(id) ?? id;
 }
 
@@ -587,7 +640,7 @@ async function archiveMessage(session: ZohoSession, id: string): Promise<string>
 async function batchDelete(session: ZohoSession, ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const moved = await trashedIds(session, ids);
-  await modifyMessages(session, ids, "trashMessages");
+  await trashMessages(session, ids);
   return moved;
 }
 

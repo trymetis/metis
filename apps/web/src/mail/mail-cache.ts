@@ -12,6 +12,7 @@ import { useCallback, useMemo } from "react";
 
 import { orpc, rpc } from "@/lib/orpc";
 import { getQueryClient, refreshQueries, refreshQuery } from "@/lib/query-client";
+import { retryWhenRateLimited, waitingOnRateLimit } from "@/lib/rate-limit-message";
 import type { SummaryCard } from "@/mail/summary-catalog";
 import type { MailboxScope, MailListState, SummaryPreviewThread } from "@/server/schema";
 import type { Email, MailFolder } from "@/types/mail";
@@ -61,6 +62,7 @@ export function mailListOptions(scope: MailboxScope, folder: MailFolder) {
       initialPageParam: undefined,
       getNextPageParam: (last) => last.nextPageToken ?? undefined,
       staleTime: Infinity,
+      ...retryWhenRateLimited,
     }),
     queryFn: async ({
       pageParam,
@@ -81,7 +83,11 @@ export function mailListOptions(scope: MailboxScope, folder: MailFolder) {
 
 export function mailSearchOptions(scope: MailboxScope, q: string) {
   return {
-    ...rpc.mail.messages.search.queryOptions({ input: { ...scope, q }, staleTime: Infinity }),
+    ...rpc.mail.messages.search.queryOptions({
+      input: { ...scope, q },
+      staleTime: Infinity,
+      ...retryWhenRateLimited,
+    }),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<SearchResult> => {
       const startedAt = Date.now();
       const result = await orpc.mail.messages.search({ ...scope, q }, { signal });
@@ -118,7 +124,7 @@ export function useMailList(
       hasMore: false,
       loadMore,
       mailboxErrors: searched.data?.mailboxErrors ?? NO_ERRORS,
-      error: searched.data ? null : searched.error,
+      error: searched.data ? null : (searched.error ?? waitingOnRateLimit(searched)),
       retry: () => void searched.refetch(),
     };
   }
@@ -128,7 +134,7 @@ export function useMailList(
     hasMore: list.hasNextPage,
     loadMore,
     mailboxErrors: pages?.[0]?.mailboxErrors ?? NO_ERRORS,
-    error: pages ? null : list.error,
+    error: pages ? null : (list.error ?? waitingOnRateLimit(list)),
     retry: () => void list.refetch(),
   };
 }
@@ -155,6 +161,7 @@ function stateListOptions(scope: MailboxScope, folder: MailFolder, state: MailLi
       initialPageParam: undefined,
       getNextPageParam: (last) => last.nextPageToken ?? undefined,
       staleTime: Infinity,
+      ...retryWhenRateLimited,
     }),
     queryFn: pagedQueryFn((pageToken, signal) =>
       orpc.mail.messages.listInState({ ...scope, folder, state, pageToken }, { signal }),
@@ -169,6 +176,7 @@ function labelListOptions(scope: MailboxScope, label: string) {
       initialPageParam: undefined,
       getNextPageParam: (last) => last.nextPageToken ?? undefined,
       staleTime: Infinity,
+      ...retryWhenRateLimited,
     }),
     queryFn: pagedQueryFn((pageToken, signal) =>
       orpc.mail.labels.listEmails({ ...scope, label, pageToken }, { signal }),
@@ -182,6 +190,7 @@ function usePagedEmails(list: {
   hasNextPage: boolean;
   fetchNextPage: () => Promise<unknown>;
   error: Error | null;
+  failureReason: Error | null;
   refetch: () => Promise<unknown>;
 }) {
   const pages = list.data?.pages;
@@ -196,7 +205,7 @@ function usePagedEmails(list: {
     hasMore: list.hasNextPage,
     loadMore,
     mailboxErrors: pages?.[0]?.mailboxErrors ?? NO_ERRORS,
-    error: pages ? null : list.error,
+    error: pages ? null : (list.error ?? waitingOnRateLimit(list)),
     retry: () => void list.refetch(),
   };
 }

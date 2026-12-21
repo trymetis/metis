@@ -6,15 +6,14 @@ import { mailReadLater } from "@/db/schema";
 import type { Email } from "@/types/mail";
 
 import { compositeId } from "./aggregate";
-import { type ListingScope, readListedEmail } from "./listed";
+import { type ListingScope, readListedEmails } from "./listed";
 import { type MailScope, mailboxIds, scopeMessage } from "./session";
 
 type ReadLaterScope = Pick<MailScope, "userId" | "mailboxes" | "isAggregate">;
 
 export async function listReadLaterEmails(mail: ReadLaterScope & ListingScope): Promise<Email[]> {
   const ids = await listReadLater(mail);
-  const listed = await Promise.all(ids.map((id) => readListedEmail(mail, id)));
-  return listed.map(({ email }) => email);
+  return (await readListedEmails(mail, ids)).map(({ email }) => email);
 }
 
 export async function listReadLater(mail: ReadLaterScope): Promise<string[]> {

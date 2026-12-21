@@ -129,6 +129,8 @@ When something goes wrong, the tab shows the reason in red, for example:
 - "Add a question to this Ask step first"
 - "Ask and Branch steps are turned off on this instance"
 - "That mailbox is not in this workspace"
+- "That didn't go through: too many requests just now. Try again in 1 minute." (or the time the provider gave), when the AI service your server uses or the mailbox's provider limits requests. The tab does not try again on its own. Wait for that time, then click **Ask** again. See [Limits set by your provider](/guide/reference/usage-limits#limits-set-by-your-provider).
+- "That didn't go through: the provider's daily request limit is used up. Try again tomorrow.", when the mailbox's provider has used up its daily limit. Click **Ask** again the next day.
 - "That didn't go through. Try again.", when something else went wrong
 
 You can try this up to 10 times a minute. After that, the tab says "Too many requests. Try again in 20 seconds.", or the time left. Wait for that time (at most 1 minute), then click **Ask** again.

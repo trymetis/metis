@@ -56,6 +56,7 @@ See also [AGENTS.md](../AGENTS.md), [drive-providers.md](drive-providers.md), [d
   - So a browser upload from any other origin than `BETTER_AUTH_URL`'s (a preview deployment's URL, for example) is blocked by CORS.
 - **A failed browser PUT surfaces as a readable error naming the file** (`src/drive/upload-client.ts` → `put`), because the bytes never reach the server and its logs cannot show the failure; `useDriveUpload` clears the progress readout whether `beginUpload` or the PUT fails.
 - **OneDrive folder listings sort by `name` and put folders first within each page** (`listFolder` → `foldersFirst`). Graph's `$orderby` takes only single-value properties and `folder` is a facet, so a folder of more than 200 items can show a folder on a later page after files.
+- **A OneDrive listing or search cursor is Graph's `@odata.nextLink`, followed only on Graph's own origin** (`followGraphLink`, rule in [mail.md](mail.md)), because the cursor comes back from the browser.
 - **Google `files.list` sends `orderBy` only without a `fullText` term.** Google refuses sorting on full-text queries with a 403, so text search (`search`, and `searchAst` when `q` has `fullText contains`) returns Google's relevance order.
 - **A provider refusal keeps the provider's 4xx; anything between Metis and the provider is 502.**
   - `failureStatus` passes a 4xx through (a missing file is 404, read through `statusOf`, the status `sanitizeError` words its message from).

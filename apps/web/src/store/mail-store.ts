@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { reportFailedAction } from "@/mail/failed-action";
 import {
   dropCachedEmails,
   holdRemoved,
@@ -79,12 +80,14 @@ export const useMailStore = create<MailState>((set) => ({
     }));
   },
   removeEmail: (id, request) => {
+    if (request) reportFailedAction(request);
     holdRemoved([id], request);
     dropCachedEmails([id]);
     refreshMessageRowsAfter(request);
     set((s) => ({ selectedEmail: s.selectedEmail?.id === id ? null : s.selectedEmail }));
   },
   removeEmails: (ids, request) => {
+    if (request) reportFailedAction(request);
     holdRemoved(ids, request);
     dropCachedEmails(ids);
     refreshMessageRowsAfter(request);

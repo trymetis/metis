@@ -31,7 +31,7 @@ To stop a workflow from running again, turn it off. See [Manage workflows](/guid
 
 **Retry failed steps** appears on a run whose status is **failed**, **partial** or **blocked**. When the run has an error, a red band under the header shows it, and **Retry failed steps** sits at the right end of that band. Otherwise, it is at the top right.
 
-1. Fix the cause first. The red error band and the step rows say what went wrong, for example "AI is turned off for this mailbox".
+1. Fix the cause first. The red error band and the step rows say what went wrong, for example "AI is turned off for this mailbox". If they say "the provider's daily request limit is used up", wait until the next day. See [When a provider's daily limit is used up](/guide/workflows/run-and-check-history#when-a-providers-daily-limit-is-used-up).
 2. Open the run and click **Retry failed steps**.
 3. The dialog **Retry this run?** opens. Click **Retry failed steps** to confirm, or **Not now** to go back.
 

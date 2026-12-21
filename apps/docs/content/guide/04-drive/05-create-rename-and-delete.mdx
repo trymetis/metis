@@ -54,6 +54,19 @@ On S3, WebDAV, FTP, FTPS and SFTP drives there is no trash. A deleted file or fo
 
 If you delete the file that is open in the preview pane, the preview closes. If the delete fails, you see "Could not delete that item".
 
+## When a WebDAV folder change fails partway
+
+On a WebDAV drive, renaming, moving or deleting a folder can fail partway. Metis then shows that the action failed, but part of the folder may already be changed:
+
+- On the drive page, you see "Could not rename that item" or "Could not delete that item", and the dialog stays open.
+- In workspace search, a red message gives the reason, for example "You don't have permission to delete that item." or "Couldn't move that item. Try again."
+
+Metis does not put back what was already renamed, moved or deleted, and the file list does not update on its own. To see what is left:
+
+1. Close the dialog, if it is still open, and reload the page.
+2. Open the folder. After a rename or a move, look for it under both its old and its new name or place.
+3. Rename, move or delete what is left, or fix what the reason said, then try again.
+
 ## Moving files
 
-The file list has no move action. To move a file to another folder in the same drive, ask [Drive AI](/guide/drive/drive-ai). Files cannot be moved from one drive to another.
+The file list has no move action. To move a file or folder to another folder in the same drive, use **Move** in [workspace search](/guide/search/results-and-actions#files), or ask [Drive AI](/guide/drive/drive-ai). Files cannot be moved from one drive to another.

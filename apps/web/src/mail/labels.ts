@@ -19,7 +19,7 @@ import { labelsApplied } from "@/workflow/hooks";
 import { compositeId } from "./aggregate";
 import { markUnsure, unsureMessages } from "./classify-unsure";
 import { type CustomLabel, LABEL_DESCRIPTIONS, resolveLabelName } from "./label-meta";
-import { type ListingScope, readListedEmail } from "./listed";
+import { type ListingScope, readListedEmails } from "./listed";
 import { type MailScope, type MailSession, scopeMessage } from "./session";
 
 const LABEL_PAGE_SIZE = 50;
@@ -50,12 +50,10 @@ export async function listLabelledEmails(
     .limit(LABEL_PAGE_SIZE + 1)
     .offset(offset);
   const page = rows.slice(0, LABEL_PAGE_SIZE);
-  const listed = await Promise.all(
+  const listed = await readListedEmails(
+    mail,
     page.map((row) =>
-      readListedEmail(
-        mail,
-        mail.isAggregate ? compositeId(row.mailboxId, row.messageId) : row.messageId,
-      ),
+      mail.isAggregate ? compositeId(row.mailboxId, row.messageId) : row.messageId,
     ),
   );
   return {

@@ -5,7 +5,7 @@ import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { rpc } from "@/lib/orpc";
-import { rateLimitWait, retryWhenRateLimited } from "@/lib/rate-limit-message";
+import { rateLimitWait, retryWhenRateLimited, waitingOnRateLimit } from "@/lib/rate-limit-message";
 import { refreshSummaryPreviews } from "@/mail/mail-cache";
 import { textToHtml } from "@/mail/text";
 import { useMailStore } from "@/store/mail-store";
@@ -42,11 +42,6 @@ const NO_METHODS: UnsubscribeMethod[] = [];
 const NO_ATTACHMENTS: Attachment[] = [];
 const NO_MESSAGES: ThreadMessage[] = [];
 const NO_REPLIES: SmartReply[] = [];
-
-function waitingOnRateLimit(query: { data: unknown; failureReason: Error | null }): Error | null {
-  const failure = query.failureReason;
-  return !query.data && failure && rateLimitWait(failure) !== null ? failure : null;
-}
 
 export function bodyFrom(data: { bodyHtml?: string; bodyText?: string }): MessageBody {
   if (data.bodyHtml) return { kind: "html", html: data.bodyHtml };

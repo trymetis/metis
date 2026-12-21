@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { mailLabel, mailReadLater } from "@/db/schema";
+import { ItemsGoneError } from "@/lib/errors/items-gone";
 
 import type { MailAdapter } from "./adapter";
 
@@ -17,6 +18,18 @@ export async function carryMessageRows(mailboxId: string, from: string, to: stri
         .update(table)
         .set({ messageId: to })
         .where(and(eq(table.mailboxId, mailboxId), eq(table.messageId, from)));
+    }),
+  );
+}
+
+async function carryAll(mailboxId: string, moved: Map<string, string>): Promise<void> {
+  await Promise.all(
+    Array.from(moved, async ([from, to]) => {
+      try {
+        await carryMessageRows(mailboxId, from, to);
+      } catch (err) {
+        console.error("[mail] could not carry message rows to", to, err);
+      }
     }),
   );
 }
@@ -41,16 +54,14 @@ export function followMoves(adapter: MailAdapter, mailboxId: string): MailAdapte
     archiveMessage: follow((id) => adapter.archiveMessage(id)),
     restoreMessage: follow((id) => adapter.restoreMessage(id)),
     batchDelete: async (ids) => {
-      const moved = await adapter.batchDelete(ids);
-      await Promise.all(
-        Array.from(moved, async ([from, to]) => {
-          try {
-            await carryMessageRows(mailboxId, from, to);
-          } catch (err) {
-            console.error("[mail] could not carry message rows to", to, err);
-          }
-        }),
-      );
+      let moved: Map<string, string>;
+      try {
+        moved = await adapter.batchDelete(ids);
+      } catch (err) {
+        if (err instanceof ItemsGoneError) await carryAll(mailboxId, err.moved);
+        throw err;
+      }
+      await carryAll(mailboxId, moved);
       return moved;
     },
   };

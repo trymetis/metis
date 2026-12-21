@@ -6,6 +6,8 @@ import type {
 } from "@microsoft/microsoft-graph-types";
 
 import { bind } from "@/lib/bind";
+import { ProviderError } from "@/lib/errors/provider-error";
+import { followGraphLink } from "@/lib/graph-link";
 import { errorStatus } from "@/lib/token-map";
 import { isPlainTerm, type TagToken, tagKey, tagText } from "@/search/ast";
 import {
@@ -26,7 +28,7 @@ import {
   type UnsubscribeInfo,
 } from "@/types/mail";
 
-import type { MailAdapter, MailChanges } from "../adapter";
+import type { MailAdapter, MailChanges, MailEnvelope } from "../adapter";
 import { type MessageHeaders, pickHeaders } from "../headers";
 
 export function microsoftMail(accessToken: string): MailAdapter {
@@ -34,14 +36,12 @@ export function microsoftMail(accessToken: string): MailAdapter {
     {
       listMessages,
       getMessage,
+      getEnvelopes,
       sendMessage,
       deleteMessage,
       starMessage,
       markRead,
-      batchMarkRead: async (token, ids, read) => {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Graph throttles concurrent requests per mailbox, so large selections go one at a time
-        for (const id of ids) await markRead(token, id, read);
-      },
+      batchMarkRead,
       search,
       searchAst,
       getRaw,
@@ -115,10 +115,21 @@ interface MessagePage {
   "@odata.nextLink"?: string;
 }
 
+const LIST_SELECT =
+  "id,conversationId,internetMessageId,subject,bodyPreview,from,toRecipients,ccRecipients,replyTo,receivedDateTime,createdDateTime,isRead,flag,hasAttachments";
+
+const EARLIEST_RECEIVED = "1900-01-01T00:00:00Z";
+
+const THREAD_PAGE_SIZE = 100;
+
 function getGraphClient(accessToken: string): Client {
   return Client.init({
     authProvider: (done) => done(null, accessToken),
   });
+}
+
+function odataString(value: string): string {
+  return value.replaceAll("'", "''");
 }
 
 function recipients(list: Recipient[] | undefined | null) {
@@ -157,45 +168,72 @@ function msMessageToEmail(msg: Message, folder: MailFolder): Email {
   };
 }
 
+function firstFolderPage(client: Client, folder: MailFolder, top: number): Promise<MessagePage> {
+  if (folder === "starred") {
+    return client
+      .api("/me/messages")
+      .select(LIST_SELECT)
+      .filter(`receivedDateTime ge ${EARLIEST_RECEIVED} and flag/flagStatus eq 'flagged'`)
+      .orderby("receivedDateTime desc")
+      .top(top)
+      .get();
+  }
+  return client
+    .api(`/me/mailFolders/${FOLDER_MAP[folder]}/messages`)
+    .select(LIST_SELECT)
+    .orderby("receivedDateTime desc")
+    .top(top)
+    .get();
+}
+
 async function listMessages(
   accessToken: string,
   folder: MailFolder,
-  skipToken?: string,
+  pageToken?: string,
   top = 50,
 ): Promise<MessagesResponse> {
-  let request = getGraphClient(accessToken)
-    .api(folder === "starred" ? "/me/messages" : `/me/mailFolders/${FOLDER_MAP[folder]}/messages`)
-    .top(top)
-    .orderby("receivedDateTime desc");
+  const client = getGraphClient(accessToken);
+  const data = pageToken
+    ? await followGraphLink<MessagePage>(client, pageToken)
+    : await firstFolderPage(client, folder, top);
+  return {
+    emails: (data.value ?? []).map((m) => msMessageToEmail(m, folder)),
+    nextPageToken: data["@odata.nextLink"],
+  };
+}
 
-  if (folder === "starred") {
-    request = request.filter("flag/flagStatus eq 'flagged'");
-  }
-  if (skipToken) {
-    request = request.query({ $skipToken: skipToken });
-  }
+function msEnvelope(msg: Message): MailEnvelope {
+  const envelope: MailEnvelope = msMessageToEmail(msg, "inbox");
+  delete envelope.folder;
+  return envelope;
+}
 
-  const data: MessagePage = await request.get();
-  const emails = (data.value ?? []).map((m) => msMessageToEmail(m, folder));
+async function getEnvelopes(accessToken: string, ids: string[]): Promise<MailEnvelope[]> {
+  const bodies = await graphBatch(
+    getGraphClient(accessToken),
+    ids.map((id) => ({ method: "GET", url: `/me/messages/${id}?$select=${LIST_SELECT}` })),
+    { missingOk: true },
+  );
+  return bodies.flatMap((body) =>
+    isGraphMessage(body) && body.id ? [{ ...msEnvelope(body), id: body.id }] : [],
+  );
+}
 
-  const nextLink = data["@odata.nextLink"];
-  const nextPageToken = nextLink
-    ? (new URL(nextLink).searchParams.get("$skipToken") ?? undefined)
-    : undefined;
-
-  return { emails, nextPageToken };
+function isGraphMessage(body: unknown): body is Message {
+  return typeof body === "object" && body !== null && "id" in body;
 }
 
 async function getMessage(accessToken: string, id: string): Promise<Partial<Email>> {
   const msg: Message = await getGraphClient(accessToken)
     .api(`/me/messages/${id}`)
-    .select("id,body,bodyPreview,bccRecipients")
+    .select(`${LIST_SELECT},body,bccRecipients`)
     .get();
 
   const bcc = (msg.bccRecipients ?? [])
     .map((r) => r.emailAddress?.address)
     .filter((address): address is string => !!address);
   return {
+    ...msEnvelope({ ...msg, id: msg.id ?? id }),
     id: msg.id ?? id,
     ...(bcc.length > 0 && { bcc }),
     bodyHtml: msg.body?.contentType === "html" ? (msg.body.content ?? undefined) : undefined,
@@ -315,15 +353,30 @@ async function sendMessage(
   return { id: null };
 }
 
-async function getThread(accessToken: string, conversationId: string): Promise<Email[]> {
-  const data: MessagePage = await getGraphClient(accessToken)
-    .api("/me/messages")
-    .filter(`conversationId eq '${conversationId}'`)
-    .orderby("receivedDateTime asc")
-    .top(50)
-    .get();
+function receivedAt(email: Email): number {
+  return Date.parse(email.date) || 0;
+}
 
-  return (data.value ?? []).map((m) => msMessageToEmail(m, "inbox"));
+async function getThread(accessToken: string, conversationId: string): Promise<Email[]> {
+  const client = getGraphClient(accessToken);
+  const messages: Message[] = [];
+  let data: MessagePage = await client
+    .api("/me/messages")
+    .select(LIST_SELECT)
+    .filter(`conversationId eq '${odataString(conversationId)}'`)
+    .top(THREAD_PAGE_SIZE)
+    .get();
+  while (true) {
+    messages.push(...(data.value ?? []));
+    const next = data["@odata.nextLink"];
+    if (!next) break;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each page comes from the previous page's nextLink
+    data = await client.api(next).get();
+  }
+
+  return messages
+    .map((m) => msMessageToEmail(m, "inbox"))
+    .toSorted((a, b) => receivedAt(a) - receivedAt(b));
 }
 
 async function getHeaders(
@@ -397,6 +450,13 @@ async function markRead(accessToken: string, id: string, read: boolean): Promise
   await getGraphClient(accessToken).api(`/me/messages/${id}`).patch({ isRead: read });
 }
 
+async function batchMarkRead(accessToken: string, ids: string[], read: boolean): Promise<void> {
+  await graphBatch(
+    getGraphClient(accessToken),
+    ids.map((id) => ({ method: "PATCH", url: `/me/messages/${id}`, body: { isRead: read } })),
+  );
+}
+
 function kqlValue(text: string): string {
   return /[\s:()"]/.test(text) ? `"${text.replaceAll('"', "")}"` : text;
 }
@@ -450,13 +510,14 @@ async function searchAst(
 
   const kql = plan.native.join(" AND ").replaceAll('"', '\\"');
   const client = getGraphClient(accessToken);
-  const request = astSearch.cursor?.startsWith("https://graph.microsoft.com/")
-    ? client.api(astSearch.cursor)
-    : client
+  const data: MessagePage = astSearch.cursor
+    ? await followGraphLink<MessagePage>(client, astSearch.cursor)
+    : await client
         .api(folder ? `/me/mailFolders/${FOLDER_MAP[folder]}/messages` : "/me/messages")
+        .select(LIST_SELECT)
         .search(`"${kql}"`)
-        .top(SEARCH_PAGE_SIZE);
-  const data: MessagePage = await request.get();
+        .top(SEARCH_PAGE_SIZE)
+        .get();
   const emails = (data.value ?? []).map((m) => msMessageToEmail(m, folder ?? "inbox"));
   return {
     emails: await astSearch.accept(plan.residual, emails),
@@ -474,6 +535,7 @@ function endpointFolder(query: AstSearch<Email>["query"]): MailFolder | null {
 async function search(accessToken: string, query: string, top = 20): Promise<MessagesResponse> {
   const data: MessagePage = await getGraphClient(accessToken)
     .api("/me/messages")
+    .select(LIST_SELECT)
     .search(`"${query.replaceAll('"', '\\"')}"`)
     .top(top)
     .get();
@@ -506,43 +568,118 @@ async function listAllInFolder(accessToken: string, folder: MailFolder): Promise
   return ids;
 }
 
+interface BatchCall {
+  method: "GET" | "POST" | "PATCH";
+  url: string;
+  body?: unknown;
+}
+
+interface BatchOptions {
+  missingOk?: boolean;
+}
+
+interface BatchResponse {
+  id: string;
+  status: number;
+  headers?: Record<string, string>;
+  body?: unknown;
+}
+
 interface GraphBatchResponse {
-  responses?: { id: string; status: number; body?: unknown }[];
+  responses?: BatchResponse[];
+}
+
+const BATCH_SIZE = 20;
+const BATCH_ATTEMPTS = 3;
+const BATCH_MAX_WAIT_SEC = 10;
+
+function retryAfterSec(response: BatchResponse): number {
+  const header = Object.entries(response.headers ?? {}).find(
+    ([name]) => name.toLowerCase() === "retry-after",
+  )?.[1];
+  const sec = Number(header);
+  return Number.isFinite(sec) && sec > 0 ? Math.min(sec, BATCH_MAX_WAIT_SEC) : 1;
+}
+
+function batchFailure(response: BatchResponse): ProviderError {
+  const body = response.body === undefined ? "" : JSON.stringify(response.body);
+  return new ProviderError("microsoft", response.status, body, "Microsoft Graph");
+}
+
+async function runBatchChunk(
+  client: Client,
+  calls: BatchCall[],
+  options: BatchOptions,
+): Promise<unknown[]> {
+  const bodies: unknown[] = Array.from({ length: calls.length });
+  let pending = new Map(calls.map((call, index) => [String(index), call]));
+  for (let attempt = 1; ; attempt += 1) {
+    const requests = [...pending].map(([id, call]) =>
+      call.body === undefined
+        ? { id, method: call.method, url: call.url }
+        : {
+            id,
+            method: call.method,
+            url: call.url,
+            headers: { "Content-Type": "application/json" },
+            body: call.body,
+          },
+    );
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a throttled call is sent again only after the previous attempt's wait
+    const data: GraphBatchResponse = await client.api("/$batch").post({ requests });
+    const throttled: BatchResponse[] = [];
+    for (const response of data.responses ?? []) {
+      if (response.status === 429) throttled.push(response);
+      else if (response.status === 404 && options.missingOk) continue;
+      else if (response.status >= 400) throw batchFailure(response);
+      else bodies[Number(response.id)] = response.body;
+    }
+    const [firstThrottled] = throttled;
+    if (!firstThrottled) return bodies;
+    if (attempt >= BATCH_ATTEMPTS) throw batchFailure(firstThrottled);
+    const waitSec = Math.max(...throttled.map(retryAfterSec));
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Graph names the wait before a throttled call may be sent again
+    await new Promise((resolve) => setTimeout(resolve, waitSec * 1000));
+    const retry = new Map<string, BatchCall>();
+    for (const response of throttled) {
+      const call = pending.get(response.id);
+      if (call) retry.set(response.id, call);
+    }
+    pending = retry;
+  }
+}
+
+async function graphBatch(
+  client: Client,
+  calls: BatchCall[],
+  options: BatchOptions = {},
+): Promise<unknown[]> {
+  const bodies: unknown[] = [];
+  for (let i = 0; i < calls.length; i += BATCH_SIZE) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- $batch chunks of Graph's 20-request maximum run in order and stop at the first failure
+    bodies.push(...(await runBatchChunk(client, calls.slice(i, i + BATCH_SIZE), options)));
+  }
+  return bodies;
 }
 
 async function batchDelete(accessToken: string, ids: string[]): Promise<Map<string, string>> {
-  const client = getGraphClient(accessToken);
-  const movedIds = new Map<string, string>();
-
-  for (let i = 0; i < ids.length; i += 20) {
-    const chunk = ids.slice(i, i + 20);
-    const requests = chunk.map((id, idx) => ({
-      id: String(idx + 1),
+  const bodies = await graphBatch(
+    getGraphClient(accessToken),
+    ids.map((id) => ({
       method: "POST",
       url: `/me/messages/${id}/move`,
-      headers: { "Content-Type": "application/json" },
       body: { destinationId: "deleteditems" },
-    }));
-
-    // oxlint-disable-next-line eslint/no-await-in-loop -- $batch requests of Graph's 20-request maximum run in order and stop at the first failure
-    const data: GraphBatchResponse = await client.api("/$batch").post({ requests });
-
-    const failed = (data.responses ?? []).filter((r) => r.status >= 400);
-    if (failed.length > 0) {
-      throw new Error(
-        `Microsoft Graph error: failed to delete ${failed.length} of ${chunk.length} message(s) (${failed.map((r) => r.status).join(", ")})`,
-      );
-    }
-    for (const response of data.responses ?? []) {
-      const from = chunk[Number(response.id) - 1];
-      const body = response.body;
-      const to =
-        typeof body === "object" && body !== null && "id" in body && typeof body.id === "string"
-          ? body.id
-          : undefined;
-      if (from && to && to !== from) movedIds.set(from, to);
-    }
-  }
+    })),
+  );
+  const movedIds = new Map<string, string>();
+  ids.forEach((from, index) => {
+    const body = bodies[index];
+    const to =
+      typeof body === "object" && body !== null && "id" in body && typeof body.id === "string"
+        ? body.id
+        : undefined;
+    if (to && to !== from) movedIds.set(from, to);
+  });
   return movedIds;
 }
 

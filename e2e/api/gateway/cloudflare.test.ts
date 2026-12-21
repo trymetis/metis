@@ -289,7 +289,7 @@ describe("the /v1 contract", () => {
 });
 
 describe("the app on top of the gateway", () => {
-  test("a connected gateway mailbox lists, reads, archives and restores mail", async () => {
+  test("a connected gateway mailbox lists, reads, labels, saves for later, archives and restores mail", async () => {
     const { rpc, account } = await ana();
     const address = `app-${Date.now().toString(36)}@${DOMAIN}`;
     const token = await mint(address);
@@ -309,9 +309,11 @@ describe("the app on top of the gateway", () => {
       workspaceSlug: account.workspaceSlug,
       mailboxSlug: connected.slug ?? "",
     };
+    type Row = { id: string; from: string; subject: string; date: string };
+    const label = `${uniqueName()}-label`;
     const listed = async (folder: string) =>
       (
-        await rpc<{ emails: { id: string; subject: string }[] }>("mail.messages.list", {
+        await rpc<{ emails: Row[] }>("mail.messages.list", {
           ...scope,
           folder,
           limit: 20,
@@ -329,6 +331,16 @@ describe("the app on top of the gateway", () => {
         id: arrived?.id,
       });
       expect(`${opened.bodyText ?? ""}${opened.bodyHtml ?? ""}`).toContain(`Body of ${subject}.`);
+
+      await rpc("mail.labels.setOnMessage", { ...scope, id: arrived?.id, label });
+      await rpc("mail.readLater.add", { ...scope, messageId: arrived?.id });
+      const envelope = { from: arrived?.from, subject, date: arrived?.date };
+      const labelled = await rpc<{ emails: Row[] }>("mail.labels.listEmails", { ...scope, label });
+      expect(labelled.emails.find((e) => e.id === arrived?.id)).toMatchObject(envelope);
+      const saved = await rpc<{ emails: Row[] }>("mail.readLater.listEmails", scope);
+      expect(saved.emails.find((e) => e.id === arrived?.id)).toMatchObject(envelope);
+      await rpc("mail.readLater.remove", { ...scope, messageId: arrived?.id });
+      await rpc("mail.labels.clearOnMessage", { ...scope, id: arrived?.id });
 
       await rpc("mail.messages.archive", { ...scope, id: arrived?.id });
       const archived = await until(

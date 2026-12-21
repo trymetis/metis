@@ -17,25 +17,25 @@ import {
   type UnsubscribeInfo,
 } from "@/types/mail";
 
-import type { MailAdapter, MailChanges } from "../adapter";
+import type { MailAdapter, MailChanges, MailEnvelope } from "../adapter";
 import { isMixedMultipart, type MessageHeaders, pickHeaders } from "../headers";
 import { decodeMimeHeader, parseRecipientList } from "../recipients";
+import { type GmailEnvelope, readEnvelopes, toEnvelope } from "./gmail-envelopes";
 
-export function gmailMail(accessToken: string): MailAdapter {
+export function gmailMail(accessToken: string, mailboxId: string): MailAdapter {
   return bind<MailAdapter, string>(
     {
-      listMessages,
+      listMessages: (token, folder, pageToken, max) =>
+        listMessages(token, mailboxId, folder, pageToken, max),
       getMessage,
+      getEnvelopes: (token, ids) => getEnvelopes(token, mailboxId, ids),
       sendMessage,
       deleteMessage,
       starMessage,
       markRead,
-      batchMarkRead: async (token, ids, read) => {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- one request at a time stays inside Gmail's per-user rate limit for large selections
-        for (const id of ids) await markRead(token, id, read);
-      },
-      search,
-      searchAst,
+      batchMarkRead,
+      search: (token, query) => search(token, mailboxId, query),
+      searchAst: (token, astSearch) => searchAst(token, mailboxId, astSearch),
       getRaw,
       getThread,
       listAllInFolder,
@@ -135,6 +135,7 @@ function folderFromLabels(labels: string[]): MailFolder {
 
 async function listMessages(
   accessToken: string,
+  mailboxId: string,
   folder: MailFolder,
   pageToken?: string,
   maxResults = 50,
@@ -149,7 +150,7 @@ async function listMessages(
     params.labelIds = [LABEL_MAP[folder]];
   }
   if (pageToken) params.pageToken = pageToken;
-  return listPage(accessToken, params, folder);
+  return listPage(accessToken, mailboxId, params, folder);
 }
 
 function gmailValue(text: string): string {
@@ -216,6 +217,7 @@ function gmailDialect(timeZone: string): Dialect<string> {
 
 async function searchAst(
   accessToken: string,
+  mailboxId: string,
   astSearch: AstSearch<Email>,
 ): Promise<MessagesResponse> {
   const plan = planPushdown(astSearch.query, compileWith(gmailDialect(astSearch.timeZone)));
@@ -225,84 +227,54 @@ async function searchAst(
   };
   if (plan.native.length > 0) params.q = plan.native.join(" ");
   if (astSearch.cursor) params.pageToken = astSearch.cursor;
-  const page = await listPage(accessToken, params, null);
+  const page = await listPage(accessToken, mailboxId, params, null);
   return {
     emails: await astSearch.accept(plan.residual, page.emails),
     nextPageToken: page.nextPageToken,
   };
 }
 
+function envelopeToEmail(envelope: GmailEnvelope, folder: MailFolder | null): Email {
+  const headers = envelope.headers;
+  const fromEntry = parseRecipientList(getHeader(headers, "From"))[0];
+  const toEntries = parseRecipientList(getHeader(headers, "To"));
+  const ccEntries = parseRecipientList(getHeader(headers, "Cc"));
+  return {
+    messageIdHeader: getHeader(headers, "Message-ID") || undefined,
+    references: getHeader(headers, "References") || undefined,
+    replyTo: parseRecipientList(getHeader(headers, "Reply-To")),
+    id: envelope.id,
+    threadId: envelope.threadId,
+    from: fromEntry?.email ?? "",
+    fromName: fromEntry?.name ?? "",
+    to: toEntries.map((r) => r.email),
+    cc: ccEntries.map((r) => r.email),
+    toRecipients: toEntries,
+    ccRecipients: ccEntries,
+    subject: decodeMimeHeader(getHeader(headers, "Subject")) || "(no subject)",
+    snippet: decodeHTML(envelope.snippet),
+    date: getHeader(headers, "Date"),
+    isRead: !envelope.labelIds.includes("UNREAD"),
+    isStarred: envelope.labelIds.includes("STARRED"),
+    labels: envelope.labelIds,
+    provider: "google",
+    folder: folder ?? folderFromLabels(envelope.labelIds),
+    hasAttachments: isMixedMultipart(getHeader(headers, "Content-Type")),
+  };
+}
+
 async function listPage(
   accessToken: string,
+  mailboxId: string,
   params: Record<string, unknown>,
   folder: MailFolder | null,
 ): Promise<MessagesResponse> {
   const gmail = getGmailClient(accessToken);
   const listRes = await gmail.users.messages.list(params);
-  const messages = listRes.data.messages ?? [];
-
-  if (messages.length === 0) {
-    return {
-      emails: [],
-      nextPageToken: listRes.data.nextPageToken ?? undefined,
-    };
-  }
-
-  const detailed = await Promise.all(
-    messages.map((m) =>
-      gmail.users.messages.get({
-        userId: "me",
-        // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
-        id: m.id!,
-        format: "metadata",
-        metadataHeaders: [
-          "From",
-          "To",
-          "Cc",
-          "Reply-To",
-          "Subject",
-          "Date",
-          "Message-ID",
-          "References",
-          "Content-Type",
-        ],
-      }),
-    ),
-  );
-
-  const emails: Email[] = detailed.map((res) => {
-    const msg = res.data;
-    const headers = msg.payload?.headers ?? [];
-    const fromEntry = parseRecipientList(getHeader(headers, "From"))[0];
-    const toEntries = parseRecipientList(getHeader(headers, "To"));
-    const ccEntries = parseRecipientList(getHeader(headers, "Cc"));
-    return {
-      messageIdHeader: getHeader(headers, "Message-ID") || undefined,
-      references: getHeader(headers, "References") || undefined,
-      replyTo: parseRecipientList(getHeader(headers, "Reply-To")),
-      // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.get / threads.get responses always populate it.
-      id: msg.id!,
-      threadId: msg.threadId ?? undefined,
-      from: fromEntry?.email ?? "",
-      fromName: fromEntry?.name ?? "",
-      to: toEntries.map((r) => r.email),
-      cc: ccEntries.map((r) => r.email),
-      toRecipients: toEntries,
-      ccRecipients: ccEntries,
-      subject: decodeMimeHeader(getHeader(headers, "Subject")) || "(no subject)",
-      snippet: decodeHTML(msg.snippet ?? ""),
-      date: getHeader(headers, "Date"),
-      isRead: !(msg.labelIds ?? []).includes("UNREAD"),
-      isStarred: (msg.labelIds ?? []).includes("STARRED"),
-      labels: msg.labelIds ?? [],
-      provider: "google",
-      folder: folder ?? folderFromLabels(msg.labelIds ?? []),
-      hasAttachments: isMixedMultipart(getHeader(headers, "Content-Type")),
-    };
-  });
-
+  const ids = (listRes.data.messages ?? []).flatMap((m) => (m.id ? [m.id] : []));
+  const envelopes = await readEnvelopes(gmail, mailboxId, ids);
   return {
-    emails,
+    emails: envelopes.map((envelope) => envelopeToEmail(envelope, folder)),
     nextPageToken: listRes.data.nextPageToken ?? undefined,
   };
 }
@@ -342,6 +314,15 @@ async function getUnsubscribeInfo(
   };
 }
 
+async function getEnvelopes(
+  accessToken: string,
+  mailboxId: string,
+  ids: string[],
+): Promise<MailEnvelope[]> {
+  const envelopes = await readEnvelopes(getGmailClient(accessToken), mailboxId, ids);
+  return envelopes.map((envelope) => envelopeToEmail(envelope, null));
+}
+
 async function getMessage(accessToken: string, id: string): Promise<Partial<Email>> {
   const gmail = getGmailClient(accessToken);
   const res = await gmail.users.messages.get({
@@ -378,7 +359,9 @@ async function getMessage(accessToken: string, id: string): Promise<Partial<Emai
   const bcc = parseRecipientList(getHeader(headers, "Bcc")).map((r) => r.email);
   const attachments: Attachment[] = [];
   if (msg.payload) collectAttachments(msg.payload, attachments);
+  const envelope = toEnvelope(msg);
   return {
+    ...(envelope ? envelopeToEmail(envelope, null) : {}),
     bodyHtml,
     bodyText,
     attachments,
@@ -663,61 +646,31 @@ async function markRead(accessToken: string, id: string, read: boolean): Promise
   });
 }
 
+const BATCH_MODIFY_MAX = 1000;
+
+async function batchMarkRead(accessToken: string, ids: string[], read: boolean): Promise<void> {
+  const gmail = getGmailClient(accessToken);
+  for (let i = 0; i < ids.length; i += BATCH_MODIFY_MAX) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- batches of the API's 1000-id maximum run in order and stop at the first failure
+    await gmail.users.messages.batchModify({
+      userId: "me",
+      requestBody: {
+        ids: ids.slice(i, i + BATCH_MODIFY_MAX),
+        addLabelIds: read ? [] : ["UNREAD"],
+        removeLabelIds: read ? ["UNREAD"] : [],
+      },
+    });
+  }
+}
+
 async function search(
   accessToken: string,
+  mailboxId: string,
   query: string,
   maxResults = 20,
 ): Promise<MessagesResponse> {
-  const gmail = getGmailClient(accessToken);
-  const listRes = await gmail.users.messages.list({
-    userId: "me",
-    q: query,
-    maxResults,
-  });
-  const messages = listRes.data.messages ?? [];
-
-  if (messages.length === 0) return { emails: [] };
-
-  const detailed = await Promise.all(
-    messages.map((m) =>
-      gmail.users.messages.get({
-        userId: "me",
-        // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
-        id: m.id!,
-        format: "metadata",
-        metadataHeaders: ["From", "To", "Reply-To", "Subject", "Date", "Message-ID", "References"],
-      }),
-    ),
-  );
-
-  const emails: Email[] = detailed.map((res) => {
-    const msg = res.data;
-    const headers = msg.payload?.headers ?? [];
-    const fromEntry = parseRecipientList(getHeader(headers, "From"))[0];
-    const toEntries = parseRecipientList(getHeader(headers, "To"));
-    return {
-      messageIdHeader: getHeader(headers, "Message-ID") || undefined,
-      references: getHeader(headers, "References") || undefined,
-      replyTo: parseRecipientList(getHeader(headers, "Reply-To")),
-      // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.get / threads.get responses always populate it.
-      id: msg.id!,
-      threadId: msg.threadId ?? undefined,
-      from: fromEntry?.email ?? "",
-      fromName: fromEntry?.name ?? "",
-      to: toEntries.map((r) => r.email),
-      toRecipients: toEntries,
-      subject: decodeMimeHeader(getHeader(headers, "Subject")) || "(no subject)",
-      snippet: decodeHTML(msg.snippet ?? ""),
-      date: getHeader(headers, "Date"),
-      isRead: !(msg.labelIds ?? []).includes("UNREAD"),
-      isStarred: (msg.labelIds ?? []).includes("STARRED"),
-      labels: msg.labelIds ?? [],
-      provider: "google",
-      folder: "inbox",
-    };
-  });
-
-  return { emails };
+  const page = await listPage(accessToken, mailboxId, { userId: "me", q: query, maxResults }, null);
+  return { emails: page.emails };
 }
 
 async function listAllInFolder(accessToken: string, folder: MailFolder): Promise<string[]> {
@@ -749,12 +702,12 @@ async function listAllInFolder(accessToken: string, folder: MailFolder): Promise
 
 async function batchDelete(accessToken: string, ids: string[]): Promise<Map<string, string>> {
   const gmail = getGmailClient(accessToken);
-  for (let i = 0; i < ids.length; i += 1000) {
+  for (let i = 0; i < ids.length; i += BATCH_MODIFY_MAX) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- batches of the API's 1000-id maximum run in order and stop at the first failure
     await gmail.users.messages.batchModify({
       userId: "me",
       requestBody: {
-        ids: ids.slice(i, i + 1000),
+        ids: ids.slice(i, i + BATCH_MODIFY_MAX),
         addLabelIds: ["TRASH"],
         removeLabelIds: ["INBOX"],
       },

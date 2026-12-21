@@ -1,6 +1,10 @@
 import "server-only";
 import { recordAiUsage } from "@/ai/usage";
-import { sanitizeError } from "@/lib/errors/sanitize-error";
+import {
+  isProviderDailyLimit,
+  providerRetryAfterSec,
+  sanitizeError,
+} from "@/lib/errors/sanitize-error";
 
 import type { BackgroundPrincipal } from "./authorization";
 import {
@@ -99,6 +103,7 @@ export interface ExecutionOutcome {
   interrupted: boolean;
   blocked: boolean;
   wakeAt: Date | null;
+  retryAfterMs?: number;
   output?: unknown;
   values: unknown[];
 }
@@ -368,7 +373,11 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
       });
       return { ...failure(err.message), status: "blocked", blocked: true, retryable: false };
     }
-    return { ...failure(sanitizeError(err)), retryable: true };
+    return {
+      ...failure(sanitizeError(err)),
+      retryable: !isProviderDailyLimit(err),
+      retryAfterMs: (providerRetryAfterSec(err) ?? 0) * 1000,
+    };
   }
 
   const runValues = {
@@ -389,6 +398,7 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
   let halted = false;
   let runError: string | undefined;
   let wakeAt: Date | null = null;
+  let retryAfterMs = 0;
 
   const tally = (node: GraphNode, status: StepStatus, count: number, detail?: string) => {
     counts[status] += count > 0 ? count : 1;
@@ -1025,7 +1035,10 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
           failedHere += 1;
           runError ??= message;
           own = worse(own, blocked ? "blocked" : "failed");
-          if (!blocked && !dispatch) retryable = true;
+          if (!blocked && !dispatch && !isProviderDailyLimit(err)) {
+            retryable = true;
+            retryAfterMs = Math.max(retryAfterMs, (providerRetryAfterSec(err) ?? 0) * 1000);
+          }
           continue;
         }
 
@@ -1138,6 +1151,7 @@ export async function executeRun(opts: ExecuteOptions): Promise<ExecutionOutcome
     interrupted,
     blocked: counts.blocked > 0,
     wakeAt,
+    retryAfterMs,
     output: runOutput,
     values: emittedValues,
   };

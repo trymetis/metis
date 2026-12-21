@@ -22,6 +22,7 @@ Zoho accounts have no drive.
 
 - **Connecting.** Your administrator decides which drive types and servers you can pick. For S3, WebDAV, FTP, FTPS and SFTP, your administrator sets up the server and you bring only your own login. See [Add a drive](/guide/drive/add-a-drive).
 - **Delete.** On Google Drive and OneDrive you can restore a deleted item from the account's trash. On the other types a delete cannot be undone. See [Create, rename and delete](/guide/drive/create-rename-and-delete).
+- **Folder changes on WebDAV.** Renaming, moving or deleting a folder can fail partway and leave the folder partly changed. See [When a WebDAV folder change fails partway](/guide/drive/create-rename-and-delete#when-a-webdav-folder-change-fails-partway).
 - **Preview.** Google Drive files show **Download** and **Open in Google Drive** instead of a preview. On S3 storage, preview depends on the setup. See [Preview files](/guide/drive/preview-files).
 - **Search.** On WebDAV, FTP, FTPS and SFTP drives, a file buried very deep in many folders may not be found. On S3, WebDAV, FTP, FTPS and SFTP drives, search can be up to 30 seconds behind changes, for example a file added outside Metis. See [Search](/guide/drive/search).
 - **Upload progress.** On Google Drive and OneDrive, the upload bar fills as the file is sent. On S3, WebDAV, FTP, FTPS and SFTP drives, it fills only when the file is done.

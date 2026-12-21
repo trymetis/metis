@@ -50,6 +50,7 @@ import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import { rateLimitWait } from "@/lib/rate-limit-message";
 import { formatEmailDate, getInitials, groupByThread } from "@/lib/utils";
+import { reportFailedAction } from "@/mail/failed-action";
 import {
   customLabelMark,
   LABEL_OPTIONS,
@@ -344,7 +345,9 @@ export function EmailList({ folder, view }: EmailListProps) {
     e.stopPropagation();
     const next = !email.isStarred;
     updateEmail(email.id, { isStarred: next });
-    await orpc.mail.messages.star({ ...scope, id: email.id, starred: next });
+    reportFailedAction(orpc.mail.messages.star({ ...scope, id: email.id, starred: next }), () =>
+      updateEmail(email.id, { isStarred: !next }),
+    );
   }
 
   async function handleSelect(email: Email) {
@@ -366,9 +369,15 @@ export function EmailList({ folder, view }: EmailListProps) {
     setConfirmBulkDelete(false);
     if (ids.length === 0) return;
     clearSelected();
-    const request = orpc.mail.messages.bulkDelete({ ...scope, ids });
+    const [only] = ids;
+    const request =
+      ids.length === 1 && only
+        ? orpc.mail.messages.delete({ ...scope, id: only })
+        : orpc.mail.messages.bulkDelete({ ...scope, ids });
     removeEmails(ids, request);
-    await request;
+    try {
+      await request;
+    } catch {}
   }
 
   async function bulkLabel(labelKey: string, labelName: string) {
@@ -400,7 +409,7 @@ export function EmailList({ folder, view }: EmailListProps) {
       updateEmail(id, { isRead: read });
     }
     clearSelected();
-    await orpc.mail.messages.markRead({ ...scope, ids, read });
+    reportFailedAction(orpc.mail.messages.markRead({ ...scope, ids, read }));
   }
 
   const folderLabel = readLaterMode

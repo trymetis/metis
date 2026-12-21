@@ -228,7 +228,38 @@ While a run is still going or stopping, the page updates on its own about every 
 
 ## Automatic retries
 
-When a run fails for a reason that may pass, such as a mail server that does not answer, Metis Suite tries it again on its own a few times, with a growing wait between tries. On the **Runs** page, each new try shows as "attempt" and a number, for example "attempt 2". On the run's page, the **Attempt** fact shows the number. If it still does not succeed, the run ends as **failed**, **partial** or **blocked**, and you can retry it yourself.
+When a run fails for a reason that may pass, such as a mail server that does not answer, Metis Suite tries it again on its own. A run gets up to 5 tries in total. The wait before the next try grows each time: about 15 seconds, then 30 seconds, 1 minute and 2 minutes.
+
+While the run waits for its next try:
+
+- It shows **pending**.
+- The red band under the run facts shows the error. The step's card shows a **failed** badge with the same error. Select the step to see each item's error and, from the second try, the number of attempts.
+- **Retry failed steps** does not show. You do not need to do anything.
+- The page does not show when the next try is due. **Started** keeps the time of the first try.
+
+On the **Runs** page, each new try shows as "attempt" and a number, for example "attempt 2". On the run's page, the **Attempt** fact shows the number. If the 5th try fails too, the run ends as **failed**, **partial** or **blocked**, and you can retry it yourself. See [Cancel and retry runs](/guide/workflows/cancel-and-retry-runs#retry-a-run).
+
+Steps that send or create something are never repeated. See [Resolve a step with an unconfirmed outcome](/guide/workflows/cancel-and-retry-runs#resolve-a-step-with-an-unconfirmed-outcome).
+
+### When a provider limits requests
+
+Your mail, calendar, drive or contacts provider, or the AI service your server uses for **Ask** steps, can refuse a request because there were too many. This can happen in a step, or while the run reads the message that started it. The error then reads "That didn't go through: too many requests just now. Try again in 1 minute.", or the time the provider gave.
+
+The run tries again on its own, as above. The next try waits at least the time in the message, even when the usual wait is shorter. When the provider gives no time, it waits at least 1 minute. You do not need to try again yourself.
+
+A step that sends or creates something is not tried again. It shows **needs review**. See [Resolve a step with an unconfirmed outcome](/guide/workflows/cancel-and-retry-runs#resolve-a-step-with-an-unconfirmed-outcome).
+
+### When a provider's daily limit is used up
+
+A provider can also answer that its daily request limit is used up. The run then does not try again on its own and does not show **pending**:
+
+- It ends at once as **failed**, or **partial** when other steps or items completed.
+- The red band and the step card show "That didn't go through: the provider's daily request limit is used up. Try again tomorrow."
+- A workflow with the **A run fails** trigger starts as soon as the run ends.
+
+To finish the run, wait until the next day. Then open the run, click **Retry failed steps**, and confirm with **Retry failed steps** in the **Retry this run?** dialog. You can do this while the run's step data is kept: 7 days unless your administrator changed it. After that, run the workflow again. See [Limits](/guide/workflows/limits#how-long-run-data-is-kept).
+
+If another step in the same run failed for a reason that is tried again on its own, such as a timeout or a per-minute limit, the run is still tried again on the usual schedule. The step that hit the daily limit runs again too. It fails again while the daily limit is still used up.
 
 ## Runs from before the upgrade
 

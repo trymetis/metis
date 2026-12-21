@@ -6,6 +6,26 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Fixed
+
+- Outlook and Microsoft 365 folders load past their first 50 messages, and the Starred folder lists flagged mail.
+- Opening a conversation in an Outlook or Microsoft 365 mailbox no longer fails with "Couldn't load that conversation", and long conversations show every message instead of the first 50.
+- Outlook and Microsoft 365 folder lists, search results and conversations load faster, because they no longer download every message's full body.
+- Marking many Outlook or Microsoft 365 messages read or unread sends them in batches, and a batch Microsoft throttles waits and tries again instead of failing.
+- Gmail folders, search and the All inboxes view no longer run out of Google's request limit after a few page loads: messages already shown are not fetched again for 10 minutes, and marking many messages read or unread is one request.
+- Label filters and Read later show each message's real sender, subject, date and read and star state on Gmail, Outlook and Zoho Mail instead of "(no subject)", a blank sender and the current time, and they load without downloading every message's body. The assistant and connected AI apps also get the sender and subject when they read one of those messages.
+- Zoho Mail starring, unstarring and moving to Trash use Zoho's documented requests, a starred message shows as starred whichever flag Zoho gives it, and attachments sent from a Zoho mailbox are all stored instead of being dropped when Zoho answers in another shape.
+- On IMAP mailboxes, starring, marking, archiving, restoring or deleting a message that was already deleted or moved from another app now says it may have been moved or deleted instead of reporting success, and a bulk delete or mark read acts on the messages still there and says how many were no longer there.
+- When star, mark read or unread, archive, restore, delete or snooze fails on the mail page, from the toolbar, a row, the selection bar or a keyboard shortcut, a message says why and the list shows the mailbox as it is, instead of the change appearing to have worked.
+- On IMAP servers without UIDPLUS, a message that was moved or deleted keeps working afterwards instead of every later action targeting its old id.
+- Moving, renaming or deleting a WebDAV folder fails when the server could not move or delete part of it, instead of reporting success.
+- In a reply or forward, clicking into To before the composer finished opening no longer loses the cursor to the message body, and the To, Cc and Bcc suggestions no longer open on their own after you leave the field.
+- When a mail provider limits requests, the message says when to try again, and mail lists load again by themselves after that wait. Workflows that hit the limit wait at least that long before they retry. A provider's used-up daily limit says to try again tomorrow, and workflows do not retry it on their own.
+
+### Security
+
+- Outlook mail and OneDrive only follow page links that point at Microsoft Graph, so a page link sent from elsewhere is refused instead of fetched by the server.
+
 ## Releases
 
 - [0.5.0](../../releases/app-v0.5.0.md) - 2026-12-17

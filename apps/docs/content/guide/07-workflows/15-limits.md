@@ -48,7 +48,7 @@ This page lists the limits a workflow has to fit, how long run data is kept, and
 | Runs in the editor's **Runs** tab                | The latest 20                                                                                                                                                                                                                   |
 | Runs on the **Runs** page                        | Up to 50 at a time. **Load older runs** shows up to 50 more, with no overall limit                                                                                                                                              |
 | Undo                                             | The last 100 changes                                                                                                                                                                                                            |
-| Automatic retries                                | A few attempts, with a growing wait between them                                                                                                                                                                                |
+| Automatic retries                                | Up to 5 tries, with waits of about 15 seconds, 30 seconds, 1 minute and 2 minutes. See [Automatic retries](/guide/workflows/run-and-check-history#automatic-retries)                                                            |
 
 ## How long run data is kept
 

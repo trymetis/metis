@@ -1,8 +1,10 @@
 import "server-only";
 import { isRecord } from "@/lib/guards";
+import { tryAgainIn } from "@/lib/rate-limit-message";
 
 import { NotVisibleError } from "./not-visible";
 import { ProviderError, statusOf } from "./provider-error";
+import { UserFacingError } from "./user-facing";
 
 const OPERATIONS: Record<string, string> = {
   "mail.messages.send": "send your email",
@@ -72,12 +74,9 @@ const PERMISSION_REASONS = new Set([
   "domainpolicy",
 ]);
 
-const RATE_LIMIT_REASONS = new Set([
-  "ratelimitexceeded",
-  "userratelimitexceeded",
-  "quotaexceeded",
-  "dailylimitexceeded",
-]);
+const RATE_LIMIT_REASONS = new Set(["ratelimitexceeded", "userratelimitexceeded", "quotaexceeded"]);
+
+const DAILY_LIMIT_REASONS = new Set(["dailylimitexceeded"]);
 
 function reasonsIn(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -106,6 +105,43 @@ function reasonsOf(err: unknown): string[] {
   return isRecord(err.response) ? reasonsFromBody(err.response.data) : [];
 }
 
+const PROVIDER_RETRY_DEFAULT_SEC = 60;
+
+function headerValue(headers: unknown, name: string): string | null {
+  if (headers instanceof Headers) return headers.get(name);
+  if (!isRecord(headers)) return null;
+  const value = Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+  return typeof value === "string" ? value : null;
+}
+
+function retryAfterHeaderSec(err: unknown): number | null {
+  if (!isRecord(err)) return null;
+  const raw =
+    headerValue(err.headers, "retry-after") ??
+    (isRecord(err.response) ? headerValue(err.response.headers, "retry-after") : null);
+  if (!raw) return null;
+  const sec = Number(raw);
+  if (Number.isFinite(sec) && sec > 0) return Math.ceil(sec);
+  const at = Date.parse(raw);
+  return Number.isFinite(at) ? Math.max(1, Math.ceil((at - Date.now()) / 1000)) : null;
+}
+
+export function isProviderDailyLimit(err: unknown): boolean {
+  return statusOf(err) === 403 && reasonsOf(err).some((reason) => DAILY_LIMIT_REASONS.has(reason));
+}
+
+export function providerRetryAfterSec(err: unknown): number | null {
+  const status = statusOf(err);
+  const limited =
+    status === 429 ||
+    (status === 403 && reasonsOf(err).some((reason) => RATE_LIMIT_REASONS.has(reason)));
+  if (!limited) return null;
+  if (isRecord(err) && typeof err.retryAfterSec === "number" && err.retryAfterSec > 0) {
+    return Math.ceil(err.retryAfterSec);
+  }
+  return retryAfterHeaderSec(err) ?? PROVIDER_RETRY_DEFAULT_SEC;
+}
+
 function operationFor(path?: readonly string[]): string | undefined {
   if (!path?.length) return undefined;
   return OPERATIONS[path.join(".")];
@@ -119,12 +155,16 @@ function fromStatus(
   status: number,
   what: string | undefined,
   reasons: string[],
+  retryAfterSec: number | null,
 ): string | undefined {
   if (status === 401) {
     return "This account needs to be reconnected.";
   }
-  if (status === 403 && reasons.some((reason) => RATE_LIMIT_REASONS.has(reason))) {
-    return `${lead(what, "That didn't go through")}: too many requests just now. Wait a moment and try again.`;
+  if (retryAfterSec !== null) {
+    return `${lead(what, "That didn't go through")}: too many requests just now. ${tryAgainIn(retryAfterSec)}`;
+  }
+  if (status === 403 && reasons.some((reason) => DAILY_LIMIT_REASONS.has(reason))) {
+    return `${lead(what, "That didn't go through")}: the provider's daily request limit is used up. Try again tomorrow.`;
   }
   if (status === 403 && reasons.length > 0 && !reasons.some((r) => PERMISSION_REASONS.has(r))) {
     return `${lead(what, "That didn't go through")}. Try again.`;
@@ -136,9 +176,6 @@ function fromStatus(
     return what
       ? `${lead(what, "We couldn't find that")}. It may have been moved or deleted.`
       : "We couldn't find that.";
-  }
-  if (status === 429) {
-    return `${lead(what, "That didn't go through")}: too many requests just now. Wait a moment and try again.`;
   }
   if (status === 408 || status === 504) {
     return `${lead(what, "That didn't go through")}. The request timed out. Try again.`;
@@ -197,11 +234,12 @@ function fromText(raw: string, what: string | undefined): string {
 
 export function sanitizeError(err: unknown, path?: readonly string[]): string {
   if (err instanceof NotVisibleError) return err.clientMessage;
+  if (err instanceof UserFacingError) return err.message;
   const what = operationFor(path);
 
   const status = statusOf(err);
   if (status !== undefined) {
-    const byStatus = fromStatus(status, what, reasonsOf(err));
+    const byStatus = fromStatus(status, what, reasonsOf(err), providerRetryAfterSec(err));
     if (byStatus) return byStatus;
   }
 

@@ -28,7 +28,7 @@ import {
   type UnsubscribeInfo,
 } from "@/types/mail";
 
-import type { MailAdapter } from "../adapter";
+import type { MailAdapter, MailEnvelope } from "../adapter";
 import { headersFromRaw, type MessageHeaders } from "../headers";
 import { rawText } from "../raw";
 
@@ -38,6 +38,7 @@ export function gatewayMail(target: GatewayTarget, from: string): MailAdapter {
       listMessages,
       listSince,
       getMessage,
+      getEnvelopes,
       sendMessage: (t, payload) => sendMessage(t, payload, from),
       deleteMessage,
       starMessage,
@@ -131,7 +132,7 @@ async function gatewayFetch(
     } catch {}
     throw new GatewayResponseError(
       `${target.label} responded ${res.status}${detail ? `: ${detail}` : ""}`,
-      res.status === 401 || res.status === 403,
+      res.status,
     );
   }
 
@@ -140,10 +141,12 @@ async function gatewayFetch(
 
 class GatewayResponseError extends Error {
   readonly authenticationFailed: boolean;
+  readonly httpStatus: number;
 
-  constructor(message: string, authenticationFailed: boolean) {
+  constructor(message: string, httpStatus: number) {
     super(message);
-    this.authenticationFailed = authenticationFailed;
+    this.httpStatus = httpStatus;
+    this.authenticationFailed = httpStatus === 401 || httpStatus === 403;
   }
 }
 
@@ -253,6 +256,20 @@ async function listMessages(
     nextPageToken: body.nextCursor,
     total: body.total,
   };
+}
+
+async function getEnvelopes(target: GatewayTarget, ids: string[]): Promise<MailEnvelope[]> {
+  const found = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        return await getMessage(target, id);
+      } catch (err) {
+        if (err instanceof GatewayResponseError && err.httpStatus === 404) return null;
+        throw err;
+      }
+    }),
+  );
+  return found.flatMap((email) => (email?.id ? [{ ...email, id: email.id }] : []));
 }
 
 async function getMessage(target: GatewayTarget, id: string): Promise<Partial<Email>> {

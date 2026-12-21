@@ -730,11 +730,13 @@ const READS: Case[] = [
     tool: "getEmail",
     run: async (s, c) => {
       const out = await s.ok<{
+        from: string;
         subject: string;
         hasContent: boolean;
         body: string;
       }>("getEmail", { ...box(c), id: c.kickoff.id });
       expect(out.subject).toBe("Rebrand kickoff");
+      expect(out.from).toBe(PEOPLE.raj.name);
       expect(out.hasContent).toBe(true);
       expect(out.body.length).toBeGreaterThan(0);
     },

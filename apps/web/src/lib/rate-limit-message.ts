@@ -26,6 +26,14 @@ export function rateLimitWait(err: unknown): number | null {
   return Number.isFinite(sec) && sec > 0 ? sec : 1;
 }
 
+export function waitingOnRateLimit(query: {
+  data?: unknown;
+  failureReason: Error | null;
+}): Error | null {
+  const failure = query.failureReason;
+  return !query.data && failure && rateLimitWait(failure) !== null ? failure : null;
+}
+
 const RATE_LIMIT_RETRIES = 5;
 
 export const retryWhenRateLimited = {

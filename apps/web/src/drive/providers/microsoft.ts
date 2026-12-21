@@ -4,6 +4,7 @@ import type { Drive, DriveItem } from "@microsoft/microsoft-graph-types";
 import { relayUnsupported } from "@/drive/relay";
 import { bind } from "@/lib/bind";
 import { ProviderError } from "@/lib/errors/provider-error";
+import { followGraphLink } from "@/lib/graph-link";
 import { errorStatus } from "@/lib/token-map";
 import type {
   DriveDownloadTarget,
@@ -138,7 +139,7 @@ async function listFolder(
 ): Promise<DriveListing> {
   const client = getGraphClient(accessToken);
   const page: GraphPage = cursor
-    ? await client.api(cursor).get()
+    ? await followGraphLink<GraphPage>(client, cursor)
     : await client
         .api(`${itemPath(parentId)}/children`)
         .select(SELECT)
@@ -151,7 +152,7 @@ async function listFolder(
 async function search(accessToken: string, query: string, cursor?: string): Promise<DriveListing> {
   const client = getGraphClient(accessToken);
   const page: GraphPage = cursor
-    ? await client.api(cursor).get()
+    ? await followGraphLink<GraphPage>(client, cursor)
     : await client
         .api(`/me/drive/root/search(q='${query.replace(/'/g, "''")}')`)
         .select(SELECT)

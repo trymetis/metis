@@ -15,6 +15,8 @@ When you open a conversation, its summary card shows above the message. While it
 
 - If a message has nothing worth summarizing, you see "No summary for this email".
 - If the summary could not be made, you see "Couldn't summarize this thread." and "It tries again when you open it after an hour, or when a new message arrives." The hour counts from when it failed. If you keep the message open, reload the page after the hour.
+- If your mail provider limited requests while the summary read the conversation, you see "Couldn't summarize this thread." with "Couldn't summarize that conversation: too many requests just now. Try again in 1 minute." (or another time) under it. The wait is the time your provider gave, or 1 minute. The card tries again on its own after the wait, as it does at the AI limit. See [If you use AI help very often](#if-you-use-ai-help-very-often).
+- If your provider's daily request limit is used up, the reason is "Couldn't summarize that conversation: the provider's daily request limit is used up. Try again tomorrow." The card does not try again on its own. Open the conversation again the next day.
 - If something else went wrong, you see "Couldn't summarize this thread." with the reason under it.
 - If a conversation already has a card and the update fails, you keep seeing the earlier card, with no notice. It tries again when you open the conversation after an hour, or when a new message arrives. Until a new summary is made, its row in the message list shows the first words of the message instead of the compact card.
 - When AI is off for the mailbox, no summary shows.
@@ -285,7 +287,7 @@ When you reach a limit, the tool stops until the wait is over, at most 1 minute 
 | **Rewrite**                | A short message at the bottom of the screen. Your text stays as it was. After the wait, select the text and pick the option again.                             |
 | **Draft reply**            | The message in the **Draft an apology** dialog. After the wait, click **Draft reply** again.                                                                   |
 
-A few details about the summary card at its limit:
+A few details about the summary card at its limit, or at your mail provider's limit:
 
 - The time in the message does not count down. It is the wait at the moment you reached the limit.
 - While the browser tab is in the background, the card waits. It tries again when you come back to the tab.
