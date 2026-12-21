@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from "@metis/ui/components/alert-dialog";
 import { Input } from "@metis/ui/components/input";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 export function PasswordConfirmDialog({
   open,
@@ -20,6 +20,7 @@ export function PasswordConfirmDialog({
   confirmLabel = "Confirm",
   onOpenChange,
   onConfirm,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -27,6 +28,7 @@ export function PasswordConfirmDialog({
   confirmLabel?: string;
   onOpenChange: (open: boolean) => void;
   onConfirm: (password: string) => Promise<void>;
+  children?: ReactNode;
 }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,22 +67,25 @@ export function PasswordConfirmDialog({
         </AlertDialogHeader>
 
         <form
+          className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
+          {children}
           <Input
             type="password"
             aria-label="Account password"
             placeholder="Account password"
             autoComplete="current-password"
-            autoFocus
+            autoFocus={!children}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={busy}
             className="text-[13px]"
           />
+          <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
         </form>
         {error && <p className="text-center text-[12px] text-destructive-text">{error}</p>}
 

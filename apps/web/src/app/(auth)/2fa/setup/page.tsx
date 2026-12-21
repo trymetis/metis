@@ -88,7 +88,7 @@ export default function TwoFactorSetupPage() {
   }
 
   async function beginPasskey(): Promise<PasskeyEnrollment> {
-    const started = await startPasskeyEnrollment({ password });
+    const started = await startPasskeyEnrollment(password);
     setEnrollment(started);
     setBackupCodes(started.backupCodes ?? []);
     return started;

@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Changed
+
+- Adding a passkey on the Security page asks for your account password, like setting up an authenticator app, instead of a code or an existing passkey.
+
 ### Fixed
 
 - Outlook and Microsoft 365 folders load past their first 50 messages, and the Starred folder lists flagged mail.
@@ -19,6 +23,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - When star, mark read or unread, archive, restore, delete or snooze fails on the mail page, from the toolbar, a row, the selection bar or a keyboard shortcut, a message says why and the list shows the mailbox as it is, instead of the change appearing to have worked.
 - On IMAP servers without UIDPLUS, a message that was moved or deleted keeps working afterwards instead of every later action targeting its old id.
 - Moving, renaming or deleting a WebDAV folder fails when the server could not move or delete part of it, instead of reporting success.
+- Passkeys made by phones, password managers and Windows Hello (ES256) work for signing in and confirming changes again; they failed with "Passkey verification failed".
 - In a reply or forward, clicking into To before the composer finished opening no longer loses the cursor to the message body, and the To, Cc and Bcc suggestions no longer open on their own after you leave the field.
 - When a mail provider limits requests, the message says when to try again, and mail lists load again by themselves after that wait. Workflows that hit the limit wait at least that long before they retry. A provider's used-up daily limit says to try again tomorrow, and workflows do not retry it on their own.
 

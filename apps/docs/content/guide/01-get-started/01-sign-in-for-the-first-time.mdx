@@ -72,7 +72,9 @@ An instance is one Metis Suite server, run by your company, your team or yoursel
     - **Continue** sets up an authenticator app.
     - **Set up a passkey instead** sets up a passkey. This button shows only if your browser supports passkeys.
 
-    If you see "Enter your account password", type the password you chose (at least 8 characters) and try again.
+    If you see "Enter your account password", type the password you chose (at least 8 characters) and try again. If you see "Invalid password" under the password field, the password is wrong. Type the password you chose for this account and try again.
+
+    If you see "Too many requests. Try again in 8 seconds.", you clicked too often. By default, you can try 3 times every 10 seconds, and your administrator can change this. Wait for the time shown (at most 10 seconds by default), then try again. If you see "Couldn't start authenticator setup. Try again.", "Could not start 2FA setup" or "Couldn't start adding a passkey", click **Continue** or **Set up a passkey instead** again, whichever you clicked.
 
     You can add the other kind later. Until you finish this setup, every page in Metis Suite brings you back here.
 
@@ -103,10 +105,10 @@ An instance is one Metis Suite server, run by your company, your team or yoursel
 
         If something goes wrong, a message shows above the button. There is no way back to the password step from here:
 
-        - "The passkey request was cancelled or timed out." or "The passkey request was cancelled.": you closed the prompt, or waited too long. Click **I've saved my backup codes, continue** again. Your backup codes stay the same.
+        - "The passkey request was cancelled or timed out." or "The passkey request was cancelled.": you closed the prompt, or waited more than about a minute. Click **I've saved my backup codes, continue** again. Your backup codes stay the same.
         - "Couldn't verify the new passkey", "The passkey request expired. Try again.", "Couldn't save the passkey" or "Couldn't set up the passkey": click **I've saved my backup codes, continue** again. You get a fresh set of backup codes, with the note "Here is a fresh set of backup codes. Save these instead of the earlier ones, then continue." The earlier codes stop working. Save the new ones, then click the button again to create the passkey.
 
-        If you wait a few minutes before you click the button, you also get a fresh set of backup codes with the same note. Save them, then click the button again.
+        If more than 4 minutes pass between the password step and your click on **I've saved my backup codes, continue**, you also get a fresh set of backup codes with the same note. Save them, then click the button again.
       </Tab>
     </Tabs>
 

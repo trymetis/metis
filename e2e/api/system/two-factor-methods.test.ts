@@ -70,15 +70,18 @@ test("the default can't be set to a method the account doesn't have", async () =
   expect(errorCode(refused.body)).toBe("METHOD_NOT_AVAILABLE");
 });
 
-test("adding a passkey once two-factor is on needs a second factor first", async () => {
+test("adding a passkey once two-factor is on takes the account password, never a second factor", async () => {
   const { cookie, account } = await ana();
-  const refused = await auth("/two-factor/enroll", { cookie, body: { method: "passkey" } });
-  expect(refused.status).toBe(400);
-  expect(errorCode(refused.body)).toBe("SECOND_FACTOR_REQUIRED");
+  const withCode = await auth("/two-factor/enroll", {
+    cookie,
+    body: { method: "passkey", password: "not-the-password", code: totpCode(account.totpURI) },
+  });
+  expect(withCode.status).toBe(400);
+  expect(errorCode(withCode.body)).toBe("INVALID_PASSWORD");
 
   const started = await auth("/two-factor/enroll", {
     cookie,
-    body: { method: "passkey", code: totpCode(account.totpURI) },
+    body: { method: "passkey", password: account.password },
   });
   expect(started.status).toBe(200);
   const parsed = z

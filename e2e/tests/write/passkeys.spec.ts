@@ -1,6 +1,7 @@
 import { consoleMailHitsSchema } from "@metis/e2e/lib/console-mail";
 import type { BrowserContext, CDPSession, Locator, Page } from "@playwright/test";
 import * as OTPAuth from "otpauth";
+import { z } from "zod";
 
 import { withTotp } from "../../clients/totp";
 import { enterCode } from "../auth";
@@ -83,6 +84,27 @@ async function confirmWithPasskey(scope: Locator): Promise<void> {
   }).toPass({ intervals: [TWO_FACTOR_WINDOW_MS], timeout: 60_000 });
 }
 
+const ES256 = -7;
+const EDDSA = -8;
+const RS256 = -257;
+
+const enrollmentSchema = z
+  .object({ options: z.object({ pubKeyCredParams: z.array(z.unknown()) }).passthrough() })
+  .passthrough();
+
+async function createNextPasskeyWith(page: Page, alg: number): Promise<void> {
+  await page.route(
+    "**/api/auth/two-factor/enroll",
+    async (route) => {
+      const response = await route.fetch();
+      const body = enrollmentSchema.parse(await response.json());
+      body.options.pubKeyCredParams = [{ type: "public-key", alg }];
+      await route.fulfill({ response, json: body });
+    },
+    { times: 1 },
+  );
+}
+
 function section(page: Page, heading: string) {
   return page
     .getByRole("main")
@@ -114,7 +136,8 @@ export default function passkeySpecs() {
       const main = page.getByRole("main");
       let backupCodes: string[] = [];
 
-      await test.step("setup starts with a passkey and shows backup codes", async () => {
+      await test.step("setup starts with an ES256 passkey, as phones and password managers make, and shows backup codes", async () => {
+        await createNextPasskeyWith(page, ES256);
         await main.getByPlaceholder("Your password").fill(user.password);
         await main.getByRole("button", { name: "Set up a passkey instead", exact: true }).click();
         await expect(main.getByText("Save these backup codes")).toBeVisible();
@@ -266,10 +289,10 @@ export default function passkeySpecs() {
 
       await test.step("asking first with the authenticator app opens confirmations on the code", async () => {
         const passkeys = section(page, "Passkeys");
-        const dialog = page.getByRole("alertdialog", { name: "Add a passkey" });
+        const dialog = page.getByRole("alertdialog", { name: `Remove ${PASSKEY_NAME}?` });
         const code = dialog.locator('input[autocomplete="one-time-code"]');
 
-        await passkeys.getByRole("button", { name: "Add a passkey", exact: true }).click();
+        await passkeys.getByRole("button", { name: `Remove ${PASSKEY_NAME}`, exact: true }).click();
         await expect(
           dialog.getByRole("button", { name: "Use your passkey", exact: true }),
         ).toBeVisible();
@@ -283,7 +306,7 @@ export default function passkeySpecs() {
         await page.reload();
         await expect(askFirst).toContainText("Authenticator app");
 
-        await passkeys.getByRole("button", { name: "Add a passkey", exact: true }).click();
+        await passkeys.getByRole("button", { name: `Remove ${PASSKEY_NAME}`, exact: true }).click();
         await expect(code).toBeVisible();
         await expect(
           dialog.getByRole("button", { name: "Use a passkey instead", exact: true }),
@@ -295,17 +318,17 @@ export default function passkeySpecs() {
         await expect(dialog).toBeHidden();
       });
 
-      await test.step("a second passkey is added from the Passkeys card with a backup code", async () => {
+      await test.step("a second passkey, made with EdDSA, is added from the Passkeys card with the account password", async () => {
         authenticatorDevice = await replaceVirtualAuthenticator(context, page, authenticatorDevice);
+        await createNextPasskeyWith(page, EDDSA);
         const passkeys = section(page, "Passkeys");
         await passkeys.getByRole("button", { name: "Add a passkey", exact: true }).click();
         const dialog = page.getByRole("alertdialog", { name: "Add a passkey" });
+        await expect(dialog.getByRole("button", { name: "Use your passkey" })).toHaveCount(0);
         await dialog.getByRole("textbox", { name: "Passkey name" }).fill(SECOND_PASSKEY);
-        await dialog
-          .getByRole("button", { name: "Use a backup code instead", exact: true })
-          .click();
-        await dialog.getByRole("textbox", { name: "Backup code" }).fill(backupCodes[0] ?? "");
-        await dialog.getByRole("button", { name: "Add passkey", exact: true }).click();
+        const password = dialog.getByRole("textbox", { name: "Account password" });
+        await password.fill(newPassword);
+        await password.press("Enter");
         await expect(dialog).toBeHidden();
         await expect(
           passkeys.getByRole("list", { name: "Passkeys" }).getByRole("listitem"),
@@ -328,30 +351,35 @@ export default function passkeySpecs() {
         await expect(passkeys.getByText(SECOND_PASSKEY, { exact: true })).toHaveCount(0);
       });
 
-      await test.step("a spent backup code is refused and cleared; the first passkey is removed with an authenticator code", async () => {
+      await test.step("the first passkey is removed with a backup code, and the spent code is refused and cleared after that", async () => {
         const passkeys = section(page, "Passkeys");
         await passkeys.getByRole("button", { name: `Remove ${PASSKEY_NAME}`, exact: true }).click();
         const dialog = page.getByRole("alertdialog", { name: `Remove ${PASSKEY_NAME}?` });
         await dialog
           .getByRole("button", { name: "Use a backup code instead", exact: true })
           .click();
-        const backup = dialog.getByRole("textbox", { name: "Backup code" });
-        await backup.fill(backupCodes[0] ?? "");
-        await expect(backup).toHaveValue(backupCodes[0] ?? "");
-        await dialog.getByRole("button", { name: "Remove passkey", exact: true }).click();
-        await expect(backup).toHaveValue("");
-        await expect(dialog).toBeVisible();
-
-        await dialog
-          .getByRole("button", { name: "Use your authenticator instead", exact: true })
-          .click();
-        await enterCode(page, totp());
+        await dialog.getByRole("textbox", { name: "Backup code" }).fill(backupCodes[0] ?? "");
         await dialog.getByRole("button", { name: "Remove passkey", exact: true }).click();
         await expect(dialog).toBeHidden();
         const left = passkeys.getByRole("list", { name: "Passkeys" }).getByRole("listitem");
         await expect(left).toHaveCount(1);
         await expect(left).toContainText(RENAMED_PASSKEY);
         await expect(askFirst).toBeVisible();
+
+        await passkeys
+          .getByRole("button", { name: `Remove ${RENAMED_PASSKEY}`, exact: true })
+          .click();
+        const again = page.getByRole("alertdialog", { name: `Remove ${RENAMED_PASSKEY}?` });
+        await again.getByRole("button", { name: "Use a backup code instead", exact: true }).click();
+        const backup = again.getByRole("textbox", { name: "Backup code" });
+        await backup.fill(backupCodes[0] ?? "");
+        await expect(backup).toHaveValue(backupCodes[0] ?? "");
+        await again.getByRole("button", { name: "Remove passkey", exact: true }).click();
+        await expect(backup).toHaveValue("");
+        await expect(again).toBeVisible();
+        await again.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(again).toBeHidden();
+        await expect(left).toHaveCount(1);
       });
 
       await test.step("the authenticator is removed with the remaining passkey; that passkey can't follow", async () => {
@@ -403,7 +431,8 @@ export default function passkeySpecs() {
         await page.waitForURL(/\/2fa\/setup/);
       });
 
-      await test.step("two-factor is set up again with a passkey, and the account is deleted with it", async () => {
+      await test.step("two-factor is set up again with an RS256 passkey, and the account is deleted with it", async () => {
+        await createNextPasskeyWith(page, RS256);
         await main.getByPlaceholder("Your password").fill(newPassword);
         await main.getByRole("button", { name: "Set up a passkey instead", exact: true }).click();
         await expect(main.getByText("Save these backup codes")).toBeVisible();

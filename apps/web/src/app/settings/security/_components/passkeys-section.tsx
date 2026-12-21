@@ -18,6 +18,7 @@ import { authClient } from "@/auth/client";
 import type { PublicPasskey } from "@/auth/two-factor/methods";
 import { addPasskey, usePasskeySupport } from "@/auth/two-factor/passkey-client";
 import { InfoHint } from "@/components/info-hint";
+import { PasswordConfirmDialog } from "@/components/password-confirm-dialog";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
 import { refreshTwoFactorMethods, useTwoFactorMethods } from "@/hooks/use-two-factor-methods";
 
@@ -37,8 +38,8 @@ export function PasskeysSection() {
   const list: PasskeyItem[] = methods?.passkeys ?? [];
   const onlyMethod = methods?.methods.length === 1 && list.length === 1;
 
-  async function add(code: string) {
-    await addPasskey({ name, code });
+  async function add(password: string) {
+    await addPasskey({ name, password });
     setName("");
     refreshTwoFactorMethods();
     toast.success("Passkey added");
@@ -114,10 +115,10 @@ export function PasskeysSection() {
         )}
       </div>
 
-      <TotpConfirmDialog
+      <PasswordConfirmDialog
         open={adding}
         title="Add a passkey"
-        body="Name it so you can tell your passkeys apart, then confirm it's you. Your browser asks you to create the passkey next."
+        body="Name it so you can tell your passkeys apart, then enter your account password. Your browser asks you to create the passkey next."
         confirmLabel="Add passkey"
         onOpenChange={(open) => {
           setAdding(open);
@@ -131,9 +132,10 @@ export function PasskeysSection() {
           maxLength={NAME_MAX}
           placeholder="Passkey name, like Work laptop"
           aria-label="Passkey name"
+          autoFocus
           className="text-[13px]"
         />
-      </TotpConfirmDialog>
+      </PasswordConfirmDialog>
 
       <TotpConfirmDialog
         open={removing !== null}

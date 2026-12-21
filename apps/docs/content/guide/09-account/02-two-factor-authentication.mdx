@@ -45,7 +45,7 @@ There are three ways to confirm it is you. Your account always has backup codes,
 
 Metis Suite asks you to confirm it's you when you sign in. It also asks before some sensitive actions, such as changing your password, signing out your other browsers, deleting your account, or turning on AI or phishing detection. In every one of these places, you can use any way your account has: your authenticator app if you set one up, a passkey if you added one, or a backup code.
 
-Three actions on the **Security** page ask for your account password instead: setting up an authenticator app, showing the QR code for another device, and making new backup codes. See [Confirm with your account password](#confirm-with-your-account-password).
+Four actions on the **Security** page ask for your account password instead: setting up an authenticator app, showing the QR code for another device, making new backup codes, and adding a passkey. See [Confirm with your account password](#confirm-with-your-account-password).
 
 ### Switch between them
 
@@ -68,19 +68,19 @@ On the sign-in page, there is no button to click after the passkey. See [Use a p
 
 ### If something goes wrong
 
-| Message                                                               | What to do                                                                                                                                                                                                                                               |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Invalid authenticator or backup code"                                | The code was wrong. Wait for a new code in your app, or use another backup code.                                                                                                                                                                         |
-| "Invalid code"                                                        | The authenticator code was wrong at sign-in. Wait for a new code in your app and try again.                                                                                                                                                              |
-| "Invalid backup code"                                                 | The backup code was wrong at sign-in. Check it, or use another one. Each backup code works only once.                                                                                                                                                    |
-| "The passkey request was cancelled or timed out."                     | You closed the passkey prompt, or waited too long. Click **Use your passkey** again.                                                                                                                                                                     |
-| "The passkey request was cancelled."                                  | You closed the passkey prompt. Click **Use your passkey** again.                                                                                                                                                                                         |
-| "Passkey verification failed"                                         | The passkey could not be checked. Click **Use your passkey** again, or use another way to confirm.                                                                                                                                                       |
-| "The passkey request expired. Try again."                             | Click **Use your passkey** again.                                                                                                                                                                                                                        |
-| "Your passkey confirmation expired. Confirm with your passkey again." | You waited too long between **Passkey confirmed** and the box's button. Click **Confirm again**, use your passkey, then click the box's button again.                                                                                                    |
-| "Too many attempts. Try again in 4 minutes."                          | You tried to confirm too many times. Most changes allow 10 tries every 5 minutes. See [Confirm it's you](/guide/workspaces/about-workspaces#confirm-its-you). Wait for the time shown (at most 5 minutes), then try again.                               |
-| "Too many requests. Try again in 8 seconds."                          | You clicked the same button too often (more than 3 times in 10 seconds). This covers the **Security** page buttons, such as **Regenerate** and **Show QR code**, and **Use your passkey**. Wait for the time shown (at most 10 seconds), then try again. |
-| "Confirm it's you first"                                              | Confirm with your authenticator app, a passkey or a backup code, then click the box's button again.                                                                                                                                                      |
+| Message                                                               | What to do                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Invalid authenticator or backup code"                                | The code was wrong. Wait for a new code in your app, or use another backup code.                                                                                                                                                                                                                                        |
+| "Invalid code"                                                        | The authenticator code was wrong at sign-in. Wait for a new code in your app and try again.                                                                                                                                                                                                                             |
+| "Invalid backup code"                                                 | The backup code was wrong at sign-in. Check it, or use another one. Each backup code works only once.                                                                                                                                                                                                                   |
+| "The passkey request was cancelled or timed out."                     | You closed the passkey prompt, or waited too long. Click **Use your passkey** again.                                                                                                                                                                                                                                    |
+| "The passkey request was cancelled."                                  | You closed the passkey prompt. Click **Use your passkey** again.                                                                                                                                                                                                                                                        |
+| "Passkey verification failed"                                         | The passkey could not be checked. Click **Use your passkey** again, or use another way to confirm.                                                                                                                                                                                                                      |
+| "The passkey request expired. Try again."                             | Click **Use your passkey** again.                                                                                                                                                                                                                                                                                       |
+| "Your passkey confirmation expired. Confirm with your passkey again." | You waited too long between **Passkey confirmed** and the box's button. Click **Confirm again**, use your passkey, then click the box's button again.                                                                                                                                                                   |
+| "Too many attempts. Try again in 4 minutes."                          | You tried to confirm too many times. Most changes allow 10 tries every 5 minutes. See [Confirm it's you](/guide/workspaces/about-workspaces#confirm-its-you). Wait for the time shown (at most 5 minutes), then try again.                                                                                              |
+| "Too many requests. Try again in 8 seconds."                          | You clicked the same button too often. By default, you can try 3 times every 10 seconds. Your administrator can change this. This covers the **Security** page buttons, such as **Regenerate** and **Show QR code**, and **Use your passkey**. Wait for the time shown (at most 10 seconds by default), then try again. |
+| "Confirm it's you first"                                              | Confirm with your authenticator app, a passkey or a backup code, then click the box's button again.                                                                                                                                                                                                                     |
 
 If a box that asks you to confirm a change shows an error after you enter a backup code, it clears the code, because that code may already be used up. To try again, enter a different backup code. An authenticator code stays in the box. A passkey confirmation stays too (**Passkey confirmed**, with **Confirm again**). If it has expired, you see "Your passkey confirmation expired. Confirm with your passkey again."
 
@@ -88,7 +88,7 @@ This does not apply when you sign in. On the **Two-factor authentication** page,
 
 ## Confirm with your account password
 
-Setting up an authenticator app, showing the QR code for another device and making new backup codes each open a box that asks for your **Account password**. You cannot use an authenticator code, a passkey or a backup code here.
+Setting up an authenticator app, showing the QR code for another device, making new backup codes and adding a passkey each open a box that asks for your **Account password**. You cannot use an authenticator code, a passkey or a backup code here.
 
 - The box has an **Account password** field, **Cancel** and a button to confirm, such as **Regenerate**.
 - The button to confirm is greyed out until you type a password. You can also press Enter.
@@ -96,11 +96,13 @@ Setting up an authenticator app, showing the QR code for another device and maki
 - If something goes wrong, the message shows under the field. Your password stays in the field, so you can fix it.
 - **Cancel** closes the box and clears the field.
 
-| Message                                                                                                                            | What to do                                                                                                             |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| "Invalid password"                                                                                                                 | The password was wrong. Check it and try again.                                                                        |
-| "Couldn't start authenticator setup", "Couldn't show the QR code. Try again.", "Could not regenerate codes" or "Could not confirm" | Click the button again.                                                                                                |
-| "Too many requests. Try again in 8 seconds."                                                                                       | You clicked too often (more than 3 times in 10 seconds). Wait for the time shown (at most 10 seconds), then try again. |
+| Message                                                                                                                            | What to do                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Invalid password"                                                                                                                 | The password was wrong. Check it and try again.                                                                                                                                       |
+| "Couldn't start authenticator setup", "Couldn't show the QR code. Try again.", "Could not regenerate codes" or "Could not confirm" | Click the button again.                                                                                                                                                               |
+| "Too many requests. Try again in 8 seconds."                                                                                       | You clicked too often. By default, you can try 3 times every 10 seconds. Your administrator can change this. Wait for the time shown (at most 10 seconds by default), then try again. |
+
+For the messages you can see while adding a passkey, see [If adding a passkey fails](#if-adding-a-passkey-fails).
 
 ## Make new backup codes
 
@@ -169,15 +171,15 @@ To move to a new phone, remove your authenticator app, then [set up an authentic
 
 ## Add a passkey
 
-A passkey lets you confirm sign-ins and sensitive changes without typing a code. You can start with a passkey when you first set up two-factor authentication, or add one later. Your backup codes keep working, and so does your authenticator app if you have one.
+A passkey lets you confirm sign-ins and sensitive changes without typing a code. You can start with a passkey when you first set up two-factor authentication, or add one later. Your backup codes keep working, and so does your authenticator app if you have one. Adding a passkey does not give you new backup codes.
 
 You can add more than one passkey, for example one on your laptop and one on a security key.
 
 1. Go to **Settings**, then **Security**.
 2. In the **Passkeys** card, click **Add a passkey**.
-3. The **Add a passkey** box says "Name it so you can tell your passkeys apart, then confirm it's you. Your browser asks you to create the passkey next." Type a name, for example "Work laptop". The name is optional and can be up to 64 characters.
-4. Confirm it's you with an authenticator code, a passkey you added before or a backup code.
-5. Click **Add passkey**.
+3. The **Add a passkey** box says "Name it so you can tell your passkeys apart, then enter your account password. Your browser asks you to create the passkey next." Type a name, for example "Work laptop". The name is optional and can be up to 64 characters.
+4. Type your **Account password**. **Add passkey** is greyed out until you type it.
+5. Click **Add passkey**, or press Enter. The button says "Confirming…" until you finish in your browser.
 6. Your browser or device asks you to create the passkey. Follow its steps.
 
 The box closes and you see "Passkey added". The passkey shows in the list on the **Passkeys** card. Your password manager lists it under your instance's domain name, such as `mail.example.com`, with your email address.
@@ -193,16 +195,20 @@ If **Add a passkey** is greyed out and the card says "This browser can’t creat
 
 ### If adding a passkey fails
 
-The message shows in red in the box, and the box stays open.
+The message shows in red in the box, and the box stays open. Your name and password stay in their fields, so you can click **Add passkey** again. Each time, your browser asks you again to create the passkey.
 
-| Message                                                                 | What to do                                                                                                                                                                      |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "This passkey is already on your account."                              | This device or password manager already has a passkey for your account. Use that one.                                                                                           |
-| "The passkey request was cancelled or timed out."                       | You closed your browser's prompt, or waited too long. Click **Add passkey** again. If you confirmed with a backup code, the box clears it. Enter a different backup code first. |
-| "The passkey request expired. Try again."                               | Click **Add passkey** again. If you confirmed with a backup code, the box clears it. Enter a different backup code first.                                                       |
-| "Invalid authenticator or backup code"                                  | The code was wrong. Enter a new code, then click **Add passkey** again. A backup code works only once, so use a different one.                                                  |
-| "Your passkey confirmation expired. Confirm with your passkey again."   | Click **Confirm again**, use your passkey, then click **Add passkey** again.                                                                                                    |
-| "Couldn't verify the new passkey", or another message from your browser | Try again. If it keeps failing, try another browser or device.                                                                                                                  |
+**Cancel** or the Escape key closes the box and clears the name, the password and the message.
+
+| Message                                                                                                              | What to do                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Invalid password"                                                                                                   | The password was wrong. Fix it, then click **Add passkey** again.                                                                                                                   |
+| "Too many requests. Try again in 8 seconds."                                                                         | You tried too often. By default, you can try 3 times every 10 seconds. Your administrator can change this. Wait for the time shown (at most 10 seconds by default), then try again. |
+| "This passkey is already on your account."                                                                           | This device or password manager already has a passkey for your account. Use that one.                                                                                               |
+| "The passkey request was cancelled."                                                                                 | You closed your browser's prompt. Click **Add passkey** again.                                                                                                                      |
+| "The passkey request was cancelled or timed out."                                                                    | You closed your browser's prompt, or waited more than about a minute. Click **Add passkey** again.                                                                                  |
+| "The passkey request expired. Try again."                                                                            | More than 5 minutes passed between clicking **Add passkey** and finishing in your browser. Click **Add passkey** again.                                                             |
+| "Couldn't verify the new passkey", or another message from your browser                                              | Try again. If it keeps failing, try another browser or device.                                                                                                                      |
+| "Couldn't start adding a passkey", "Couldn't create the passkey", "Couldn't save the passkey" or "Could not confirm" | Click **Add passkey** again.                                                                                                                                                        |
 
 ## Rename or remove a passkey
 
@@ -280,14 +286,14 @@ If you lost a device but still have your backup codes or another way to confirm 
 **If you lost the phone with your authenticator app:**
 
 - If you also have a passkey, click **Remove authenticator** in the **Authenticator app** card, then **Set up an authenticator** and scan the new QR code with your new phone. The entry on the lost phone stops working. See [Remove your authenticator app](#remove-your-authenticator-app).
-- If your authenticator app is your only way to confirm it's you, you can [add a passkey](#add-a-passkey) first and then do the same. Or [turn two-factor authentication off and on again](#turn-two-factor-authentication-off-and-on-again). That also gives you new backup codes, so you can skip step 5.
+- If your authenticator app is your only way to confirm it's you, you can [add a passkey](#add-a-passkey) first (it asks only for your account password) and then do the same. Or [turn two-factor authentication off and on again](#turn-two-factor-authentication-off-and-on-again). That also gives you new backup codes, so you can skip step 5.
 
 **Add another device** is not the right tool here. It puts the same entry on your new phone, and the entry on the lost phone keeps working too.
 
 **If you lost a passkey** (for example a laptop, a phone or a security key):
 
 - In the **Passkeys** card, remove the passkey that was on the lost device. See [Remove a passkey](#remove-a-passkey).
-- If it was your only way to confirm it's you, its bin is greyed out. [Add a passkey](#add-a-passkey) on a device you still have (confirm with a backup code), or [set up an authenticator app](#set-up-an-authenticator-app) (confirm with your password), first. Then remove the lost one.
+- If it was your only way to confirm it's you, its bin is greyed out. [Add a passkey](#add-a-passkey) on a device you still have, or [set up an authenticator app](#set-up-an-authenticator-app), first. Both ask only for your account password. Then remove the lost one.
 
 If your only passkey is gone, a backup code is your way back in. If the passkey was **Synced**, your password manager may still have it on your other devices.
 

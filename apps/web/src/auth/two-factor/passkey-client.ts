@@ -56,10 +56,8 @@ export interface PasskeyEnrollment {
 
 export const PASSKEY_ENROLLMENT_MAX_AGE_MS = 4 * 60 * 1000;
 
-export async function startPasskeyEnrollment(
-  confirmation: { code: string } | { password: string },
-): Promise<PasskeyEnrollment> {
-  const started = await authClient.twoFactor.enroll({ method: "passkey", ...confirmation });
+export async function startPasskeyEnrollment(password: string): Promise<PasskeyEnrollment> {
+  const started = await authClient.twoFactor.enroll({ method: "passkey", password });
   if (started.error || !started.data?.options) {
     throw failure(started.error, "Couldn't start adding a passkey");
   }
@@ -86,8 +84,8 @@ export async function finishPasskeyEnrollment(enrollment: PasskeyEnrollment, nam
   return saved.data.passkey;
 }
 
-export async function addPasskey(input: { name: string; code: string }) {
-  return finishPasskeyEnrollment(await startPasskeyEnrollment({ code: input.code }), input.name);
+export async function addPasskey(input: { name: string; password: string }) {
+  return finishPasskeyEnrollment(await startPasskeyEnrollment(input.password), input.name);
 }
 
 async function passkeyAssertion() {

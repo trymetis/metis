@@ -108,7 +108,6 @@ export function twoFactorEndpoints(opts: ResolvedTwoFactorOptions, emit: Emit) {
       body: z.object({
         method: z.enum(TWO_FACTOR_METHODS),
         password: z.string().optional(),
-        code: z.string().optional(),
       }),
       use: [sessionMiddleware],
     },
@@ -116,16 +115,7 @@ export function twoFactorEndpoints(opts: ResolvedTwoFactorOptions, emit: Emit) {
       const { user, session } = ctx.context.session;
       const factors = await loadFactors(ctx, user.id);
       const enabled = twoFactorEnabled(user);
-      if (enabled && ctx.body.method === "passkey") {
-        await requireSecondFactor(
-          ctx,
-          { userId: user.id, sessionId: session.id },
-          factors,
-          ctx.body.code,
-        );
-      } else {
-        await ctx.context.password.checkPassword(user.id, ctx);
-      }
+      await ctx.context.password.checkPassword(user.id, ctx);
       const backupCodes = enabled ? null : await issueBackupCodes(ctx, user.id, factors);
 
       if (ctx.body.method === "totp") {

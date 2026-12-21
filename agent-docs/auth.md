@@ -156,10 +156,13 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
   - `user.two_factor_enabled` means at least one active method, and the gates read only it.
 - **Either method can come first.** `/two-factor/enroll` `{ method }` starts an authenticator (setup URI) or a passkey (creation options); `/two-factor/enroll/confirm` finishes it.
   - Before 2FA is on, enroll takes the password and issues the backup codes into `two_factor`, as the stock plugin did at enable, so the authenticator setup page shows them before the code is entered.
-  - After that, an authenticator takes the password and a passkey takes a second factor; neither issues codes.
+  - After that, both take the password; neither issues codes.
   - The first confirmed method turns 2FA on, refreshes the session cookie and becomes the default.
-- **Creating or revealing an authenticator secret and regenerating backup codes take the account password, never a second factor**, so a stolen code or passkey cannot mint or copy another way in: authenticator setup (`/two-factor/enroll` `{ method: "totp" }`), **Show QR code** (`/two-factor/totp-uri`) and `/two-factor/backup-codes`.
-  - The Security page asks for it in `PasswordConfirmDialog` (`src/components/password-confirm-dialog.tsx`).
+- **Adding a way in, revealing an authenticator secret and regenerating backup codes take the account password, never a second factor**, so a stolen code or passkey cannot mint or copy another way in: authenticator setup and adding a passkey (`/two-factor/enroll`), **Show QR code** (`/two-factor/totp-uri`) and `/two-factor/backup-codes`.
+  - The Security page asks for it in `PasswordConfirmDialog` (`src/components/password-confirm-dialog.tsx`); **Add a passkey** puts the name field above the password in the same dialog.
+- **`bun.lock` holds one `@peculiar/asn1-schema`.** It keeps its registered ASN.1 schemas in a module-level store, and `@simplewebauthn/server` parses EC2 (ES256) signatures with the schema `@peculiar/asn1-ecc` registers, so a second copy fails every ES256 passkey check with "Cannot get schema for 'ECDSASigValue' target".
+  - Bun keeps a transitive version it already locked when a new dependency needs a newer one and nests the newer copy instead, which is how adding `@simplewebauthn/server` beside the older lock left two; `bun update @peculiar/asn1-schema` re-resolves it to one.
+  - The e2e passkey spec creates its three passkeys with ES256, EdDSA and RS256, the algorithms the app accepts, by narrowing the creation options in the browser, because Chrome's virtual authenticator otherwise always picks EdDSA.
 - **Backup codes stay as the stock plugin made them:** ten mixed-case 5-5 codes, sealed with `symmetricEncrypt` as one JSON list, matched exactly, and a used one is removed with a guarded swap. Regenerating takes the password.
 - **One verify endpoint, the method in the body.** `/two-factor/verify` takes `{ method: "totp" | "backup_code", code }` or `{ method: "passkey", response }` and runs `checkFactor`.
   - During a pending sign-in (the `two_factor` cookie) it applies the attempt cap and lockout and finishes the sign-in, with the trusted-device choice.
