@@ -16,6 +16,7 @@ import { retryWhenRateLimited, waitingOnRateLimit } from "@/lib/rate-limit-messa
 import type { SummaryCard } from "@/mail/summary-catalog";
 import type { MailboxScope, MailListState, SummaryPreviewThread } from "@/server/schema";
 import type { Email, MailFolder } from "@/types/mail";
+import { ALL_MAILBOXES_SLUG } from "@/workspace/path";
 
 const PAGE_SIZE = 100;
 
@@ -28,6 +29,37 @@ const NO_EMAILS: Email[] = [];
 const NO_ERRORS: NonNullable<ListPage["mailboxErrors"]> = [];
 
 const removals = new Map<string, number | null>();
+
+export const UNREAD_REFRESH_MS = 5 * 60_000;
+
+export function useInboxUnread(workspaceSlug: string, mailboxSlugs: string[], fetching = true) {
+  const counts = useQueries({
+    queries: mailboxSlugs.map((mailboxSlug) => ({
+      ...rpc.mail.messages.unreadCount.queryOptions({ input: { workspaceSlug, mailboxSlug } }),
+      staleTime: UNREAD_REFRESH_MS,
+      enabled: fetching,
+    })),
+  });
+  const bySlug = new Map(
+    mailboxSlugs.map((slug, index) => [slug, counts[index]?.data?.unread ?? 0] as const),
+  );
+  return { bySlug, total: [...bySlug.values()].reduce((sum, unread) => sum + unread, 0) };
+}
+
+export function refreshInboxUnread({ workspaceSlug, mailboxSlug }: MailboxScope): void {
+  void refreshQueries(
+    rpc.mail.messages.unreadCount.key({
+      input:
+        mailboxSlug === ALL_MAILBOXES_SLUG ? { workspaceSlug } : { workspaceSlug, mailboxSlug },
+    }),
+  );
+}
+
+export function thenRefreshUnread<T>(scope: MailboxScope, request: Promise<T>): Promise<T> {
+  const refresh = () => refreshInboxUnread(scope);
+  request.then(refresh, refresh);
+  return request;
+}
 
 function refreshMessageRows() {
   void refreshQueries(rpc.mail.labels.getMap.key());
@@ -284,6 +316,12 @@ export async function refreshMailListHead(scope: MailboxScope, folder: MailFolde
   const page = await orpc.mail.messages.list({ ...scope, folder, limit: PAGE_SIZE });
   const incoming = withoutRemoved(page.emails ?? [], startedAt);
   if (incoming.length === 0) return;
+  if (folder === "inbox") {
+    const listed = new Set(
+      client.getQueryData(queryKey)?.pages.flatMap((p) => p.emails.map((e) => e.id)),
+    );
+    if (incoming.some((e) => !e.isRead && !listed.has(e.id))) refreshInboxUnread(scope);
+  }
   client.setQueryData(queryKey, (old) => {
     if (!old) return old;
     const byId = new Map(incoming.map((e) => [e.id, e]));

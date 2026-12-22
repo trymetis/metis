@@ -72,6 +72,7 @@ export function imapMail(credentials: ImapCredentials, from: string): MailAdapte
       getHeaders,
       listAttachments,
       downloadAttachment,
+      inboxUnread,
       changes,
     },
     credentials,
@@ -241,6 +242,14 @@ async function fetchByUids(
 async function searchUids(ctx: ImapContext, query: Record<string, unknown>): Promise<number[]> {
   const found = await ctx.client.search(query, { uid: true });
   return Array.isArray(found) ? found : [];
+}
+
+async function inboxUnread(credentials: ImapCredentials): Promise<number> {
+  return withImapMailbox(credentials, "inbox", async (ctx) => {
+    const unseen = await ctx.client.search({ seen: false }, { uid: true });
+    if (!Array.isArray(unseen)) throw new Error("The mail server did not count unread mail");
+    return unseen.length;
+  });
 }
 
 async function changes(

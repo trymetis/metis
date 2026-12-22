@@ -14,6 +14,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- **Inbox** in the mail sidebar shows how many unread messages your provider counts there, for Gmail, Outlook, Microsoft 365 and IMAP mailboxes, and their sum in **All inboxes**. The mailbox switcher shows each mailbox's count when you open it. Zoho Mail and gateway mailboxes show no count.
 - Workspace admins drag a workspace's mailboxes, calendars, address books and drives into order in its settings.
 - **Time format** in Settings › Account › Date and time shows every time in 12-hour or 24-hour form, or follows your browser's language (Automatic), across the calendar, the event editor, mail, search, summary cards, workflows, the dashboard, printed messages and sign-in alert emails.
 - Web links in a calendar event's location and description, a contact's website and notes, and the search preview open in a new tab. A location that is only a link gets a copy button.
@@ -21,6 +22,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- Opening a conversation marks all its messages as read instead of only the latest, a row looks unread while any of its loaded messages is unread, and **Read** and **Unread** on selected rows change every loaded message in them.
 - Mail, Calendar, Contacts and Drive open the mailbox, calendar, address book or drive you last had open in that workspace on that browser. Until you open one there, or once it is removed, Mail and Drive open the workspace's first one, and Calendar and Contacts show all of them. Signing out forgets it.
 - A mailbox, calendar, address book or drive added to a workspace goes to the end of its list instead of the top.
 - **Where you're signed in**, sign-in alert emails and Security activity name a session of the desktop or mobile app "Metis app on" its operating system. Mobile app sessions need the app version that ships with this change.
@@ -28,6 +30,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - The event popover and the search preview show an event's whole description, and the search preview shows a message's whole text, instead of cutting them off.
 - In your account data export, the link-cleaning preference is named `cleanLinks` instead of `mailCleanLinks`.
 - Adding a passkey on the Security page asks for your account password, like setting up an authenticator app, instead of a code or an existing passkey.
+
+### Removed
+
+- The number at the right of the mail list's tabs, which counted only the conversations loaded so far.
 
 ### Fixed
 

@@ -20,6 +20,7 @@ import { useConnectServers } from "@/components/connect-servers-context";
 import { RESOURCE_PROVIDER_META, serverMeta } from "@/components/provider-meta";
 import { useWorkspacePath, useWorkspaceSlug } from "@/hooks/use-workspace-path";
 import { rpc } from "@/lib/orpc";
+import { useInboxUnread } from "@/mail/mail-cache";
 import { mailboxMarkColor } from "@/mail/mailbox-color";
 import type { WorkspaceMailbox } from "@/server/schema";
 import { ALL_MAILBOXES_SLUG, mailPath, workspaceSettingsPath } from "@/workspace/path";
@@ -61,12 +62,27 @@ function MailboxAvatar({
   );
 }
 
+function UnreadCount({ unread }: { unread: number }) {
+  if (unread === 0) return null;
+  return (
+    <span className="min-w-5.5 shrink-0 rounded-full bg-active px-1.5 text-center text-[11px] text-muted-foreground tabular-nums">
+      {unread}
+    </span>
+  );
+}
+
 export function MailboxSwitcher() {
   const { mailboxSlug, folder } = useWorkspacePath();
   const workspaceSlug = useWorkspaceSlug();
   const mailboxes: WorkspaceMailbox[] | null =
     useQuery(rpc.workspaceMailboxes.list.queryOptions({ input: { workspaceSlug } })).data
       ?.mailboxes ?? null;
+  const [open, setOpen] = useState(false);
+  const unread = useInboxUnread(
+    workspaceSlug,
+    (mailboxes ?? []).map((box) => box.slug),
+    open,
+  );
 
   if (!mailboxes) {
     return (
@@ -83,7 +99,7 @@ export function MailboxSwitcher() {
   const manageHref = workspaceSettingsPath(workspaceSlug, "mailboxes");
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         render={
           <Button
@@ -151,6 +167,7 @@ export function MailboxSwitcher() {
                   Every mailbox in this workspace
                 </div>
               </div>
+              <UnreadCount unread={unread.total} />
               {isAll && <Check className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.1} />}
             </DropdownMenuItem>
           )}
@@ -183,6 +200,7 @@ export function MailboxSwitcher() {
                     label={meta.label}
                     server={box.server}
                   />
+                  <UnreadCount unread={unread.bySlug.get(box.slug) ?? 0} />
                   {isActive && (
                     <Check className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.1} />
                   )}

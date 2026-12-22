@@ -12,6 +12,7 @@ import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { formatRelativeDate } from "@/lib/utils";
+import { thenRefreshUnread } from "@/mail/mail-cache";
 
 const SETTLING_POLL_MS = 2_000;
 
@@ -93,7 +94,7 @@ export function SnoozedView() {
   async function wakeNow(messageId: string) {
     setActioning(messageId);
     try {
-      await orpc.mail.messages.unsnooze({ ...scope, id: messageId });
+      await thenRefreshUnread(scope, orpc.mail.messages.unsnooze({ ...scope, id: messageId }));
       drop(messageId);
     } finally {
       setActioning(null);

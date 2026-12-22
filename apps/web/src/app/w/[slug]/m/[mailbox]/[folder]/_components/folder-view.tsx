@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
+import { thenRefreshUnread } from "@/mail/mail-cache";
 import { listenPendingOpen, takePendingOpen } from "@/mail/pending-open";
 import { type MailListView, useMailStore } from "@/store/mail-store";
 import type { Email, MailFolder } from "@/types/mail";
@@ -27,7 +28,10 @@ export function FolderView({ folder, view = "folder" }: FolderViewProps) {
     const open = (pending: Email) => {
       setSelectedEmail({ ...pending, isRead: true });
       if (!pending.isRead) {
-        orpc.mail.messages.markRead({ ...scope, ids: [pending.id], read: true }).catch(() => {});
+        thenRefreshUnread(
+          scope,
+          orpc.mail.messages.markRead({ ...scope, ids: [pending.id], read: true }),
+        ).catch(() => {});
       }
     };
     setSelectedFolder(folder, view);

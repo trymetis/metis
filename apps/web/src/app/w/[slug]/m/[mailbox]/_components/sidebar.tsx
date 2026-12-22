@@ -42,13 +42,15 @@ import {
   replaceCustomLabel,
   useCustomLabels,
 } from "@/hooks/use-custom-labels";
+import { usePollingRefresh } from "@/hooks/use-polling-refresh";
 import { useMailboxScope, useWorkspacePath } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { customLabelMark, LABEL_OPTIONS } from "@/mail/label-meta";
+import { refreshInboxUnread, UNREAD_REFRESH_MS, useInboxUnread } from "@/mail/mail-cache";
 import type { ScheduledSendItem } from "@/server/schema";
 import { useComposeStore } from "@/store/compose-store";
 import type { LabelColor, MailFolder } from "@/types/mail";
-import { mailPath, workspaceRootPath } from "@/workspace/path";
+import { ALL_MAILBOXES_SLUG, mailPath, workspaceRootPath } from "@/workspace/path";
 
 import { LabelForm } from "./label-form";
 import { MailboxSwitcher } from "./mailbox-switcher";
@@ -99,6 +101,16 @@ export function Sidebar() {
         select: (data) => (data.scheduled ?? []).filter((s) => s.status === "pending").length,
       }),
     ).data ?? null;
+  const mailboxes = useQuery(
+    rpc.workspaceMailboxes.list.queryOptions({ input: { workspaceSlug: scope.workspaceSlug } }),
+  ).data?.mailboxes;
+  const { total: unread } = useInboxUnread(
+    scope.workspaceSlug,
+    scope.mailboxSlug === ALL_MAILBOXES_SLUG
+      ? (mailboxes ?? []).map((box) => box.slug)
+      : [scope.mailboxSlug],
+  );
+  usePollingRefresh(() => refreshInboxUnread(scope), UNREAD_REFRESH_MS);
   const [addingLabel, setAddingLabel] = useState(false);
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
   const [pendingDeleteLabel, setPendingDeleteLabel] = useState<{
@@ -154,6 +166,7 @@ export function Sidebar() {
             label={label}
             icon={<Icon className="h-3.75 w-3.75 opacity-80" strokeWidth={1.8} />}
             active={currentFolder === f && !activeLabel}
+            count={f === "inbox" && unread > 0 ? unread : undefined}
             href={leafHref(f)}
           />
         ))}

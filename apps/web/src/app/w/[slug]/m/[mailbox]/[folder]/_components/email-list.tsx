@@ -45,6 +45,7 @@ import { usePlatformPolicy } from "@/components/platform-policy-context";
 import { useScopePolicy } from "@/components/scope-policy-context";
 import { SearchInput } from "@/components/search-input";
 import { useCustomLabels } from "@/hooks/use-custom-labels";
+import { useOpenEmail } from "@/hooks/use-open-email";
 import { usePollingRefresh } from "@/hooks/use-polling-refresh";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
@@ -62,11 +63,13 @@ import { showLabelUndo } from "@/mail/label-undo";
 import {
   listSource,
   refetchMailLists,
+  refreshInboxUnread,
   refreshListOnSwitch,
   refreshMailListHead,
   refreshMailSearch,
   refreshReadLaterList,
   setCachedLabels,
+  thenRefreshUnread,
   useEmailSource,
   useMailLabels,
   useMutedThreadIds,
@@ -126,7 +129,6 @@ export function EmailList({ folder, view }: EmailListProps) {
     selectedEmail,
     searchQuery,
     submittedSearch,
-    setSelectedEmail,
     setSearchQuery,
     submitSearch,
     updateEmail,
@@ -161,6 +163,7 @@ export function EmailList({ folder, view }: EmailListProps) {
     error: listError,
     retry: retryList,
   } = useEmailSource(scope, folder, source, submittedSearch);
+  const openEmail = useOpenEmail(emails);
   const { labels, ready: labelsReady } = useMailLabels(scope);
   const customLabels = useCustomLabels();
   const mutedThreadIds = useMutedThreadIds(scope);
@@ -198,6 +201,7 @@ export function EmailList({ folder, view }: EmailListProps) {
   const [refreshing, setRefreshing] = useState(false);
   async function refreshNow() {
     markRan();
+    refreshInboxUnread(scope);
     if (listError) {
       retryList();
       return;
@@ -351,30 +355,18 @@ export function EmailList({ folder, view }: EmailListProps) {
     );
   }
 
-  async function handleSelect(email: Email) {
-    setSelectedEmail(email);
-    if (!email.isRead) {
-      updateEmail(email.id, { isRead: true });
-      try {
-        await orpc.mail.messages.markRead({
-          ...scope,
-          ids: [email.id],
-          read: true,
-        });
-      } catch {}
-    }
-  }
-
   async function bulkDelete() {
     const ids = Array.from(selectedIds);
     setConfirmBulkDelete(false);
     if (ids.length === 0) return;
     clearSelected();
     const [only] = ids;
-    const request =
+    const request = thenRefreshUnread<unknown>(
+      scope,
       ids.length === 1 && only
         ? orpc.mail.messages.delete({ ...scope, id: only })
-        : orpc.mail.messages.bulkDelete({ ...scope, ids });
+        : orpc.mail.messages.bulkDelete({ ...scope, ids }),
+    );
     removeEmails(ids, request);
     try {
       await request;
@@ -404,13 +396,16 @@ export function EmailList({ folder, view }: EmailListProps) {
   }
 
   async function bulkMarkRead(read: boolean) {
-    const ids = Array.from(selectedIds);
+    const conversations = new Map(visibleThreads.map((group) => [group.latest.id, group.ids]));
+    const ids = [...selectedIds].flatMap((id) => conversations.get(id) ?? [id]);
     if (ids.length === 0) return;
     for (const id of ids) {
       updateEmail(id, { isRead: read });
     }
     clearSelected();
-    reportFailedAction(orpc.mail.messages.markRead({ ...scope, ids, read }));
+    reportFailedAction(
+      thenRefreshUnread(scope, orpc.mail.messages.markRead({ ...scope, ids, read })),
+    );
   }
 
   const folderLabel = readLaterMode
@@ -586,7 +581,6 @@ export function EmailList({ folder, view }: EmailListProps) {
               </button>
             );
           })}
-          <div className="ml-auto pb-1 text-xs text-faint">{visibleEmails.length}</div>
         </div>
       )}
 
@@ -654,13 +648,14 @@ export function EmailList({ folder, view }: EmailListProps) {
                     <EmailRow
                       email={group.latest}
                       threadCount={group.count}
+                      unread={group.hasUnread}
                       labelInfo={labelInfo}
                       summary={summaries[group.latest.threadId ?? group.latest.id]}
                       cleanUrl={cleanSummaryUrl}
                       allMailboxes={scope.mailboxSlug === ALL_MAILBOXES_SLUG}
                       isSelected={selectedEmail?.id === group.latest.id}
                       isChecked={selectedIds.has(group.latest.id)}
-                      onSelect={handleSelect}
+                      onSelect={openEmail}
                       onStar={toggleStar}
                       onCheck={(e) => {
                         e.stopPropagation();
@@ -709,6 +704,7 @@ export function EmailList({ folder, view }: EmailListProps) {
 interface EmailRowProps {
   email: Email;
   threadCount?: number;
+  unread: boolean;
   labelInfo?: { label: string; bg: string; fg: string };
   summary?: SummaryCard;
   cleanUrl?: (url: string) => string;
@@ -723,6 +719,7 @@ interface EmailRowProps {
 function EmailRow({
   email,
   threadCount = 1,
+  unread,
   labelInfo,
   summary,
   cleanUrl,
@@ -775,14 +772,12 @@ function EmailRow({
         isDragging && "opacity-40",
         isSelected
           ? "bg-selected"
-          : !email.isRead
+          : unread
             ? "bg-active hover:bg-active"
             : "bg-transparent hover:bg-hover",
       )}
     >
-      {!email.isRead && (
-        <span className="absolute top-0 bottom-0 left-0 w-0.5 rounded-r-xs bg-primary" />
-      )}
+      {unread && <span className="absolute top-0 bottom-0 left-0 w-0.5 rounded-r-xs bg-primary" />}
 
       <div className="flex items-center gap-2">
         <button
@@ -816,7 +811,7 @@ function EmailRow({
         <span
           className={cn(
             "w-36 shrink-0 truncate text-[13px]",
-            !email.isRead ? "font-medium text-foreground" : "text-muted-foreground",
+            unread ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
           {email.fromName || email.from || getInitials(email.from)}
@@ -824,7 +819,7 @@ function EmailRow({
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-[13px]",
-            !email.isRead ? "font-medium text-foreground" : "text-muted-foreground",
+            unread ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
           {email.subject}

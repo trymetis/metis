@@ -70,7 +70,13 @@ Muting is personal and stays in place after you reload the page.
 
 ## Mark as read or unread
 
-Opening a message marks it as read. To change it back, press **m** then **u** while the message is open. Press it again to mark it read.
+Opening a message marks its whole conversation as read. See [Open a message](/guide/mail/read-your-mail#open-a-message).
+
+To make the open message unread again, press **m** then **u**. This changes only the open message, not the rest of the conversation. The message stays unread while it is open. Press the keys again to mark it read.
+
+If you leave the message and open the conversation again, all of it is marked read again.
+
+To change whole conversations from the list, see [Work on many messages at once](#work-on-many-messages-at-once).
 
 ## When an action does not go through
 
@@ -98,24 +104,25 @@ With some IMAP mail servers, **Archive**, **Restore** or **Delete** can show "Th
 
 ## Work on many messages at once
 
-1. Tick the checkbox on each message row you want. A bar replaces the tabs and shows how many are selected, for example **2 selected**.
+1. Tick the checkbox on each message row you want. A bar replaces the tabs and shows how many rows are selected, for example **2 selected**.
 2. Click an action:
-   - **Read** marks them as read.
-   - **Unread** marks them as unread.
-   - **Label** gives them all the same label. See [Labels](/guide/mail/labels).
-   - **Delete** moves them to Trash. A dialog asks you to confirm and reminds you that you can restore them from the Trash folder. On a mailbox connected over IMAP, messages that are already in **Trash** are deleted for good instead. The dialog still says they move to Trash.
-3. Click the **X** in the bar (**Clear selection**) to stop selecting.
+   - **Read** marks the messages in each selected conversation as read.
+   - **Unread** marks the messages in each selected conversation as unread.
+   - **Label** gives the latest message of each selected row the same label. See [Labels](/guide/mail/labels).
+   - **Delete** moves the latest message of each selected row to Trash. A dialog asks you to confirm and reminds you that you can restore them from the Trash folder. On a mailbox connected over IMAP, messages that are already in **Trash** are deleted for good instead. The dialog still says they move to Trash.
+3. To stop selecting without doing anything, click the **X** in the bar (**Clear selection**).
 
-<Shot
-  name="mail/bulk-actions"
-  alt="Two messages selected, with the bulk action bar above the list"
-/>
+The selection clears after the action.
 
-**Read** and **Unread** change the rows at once. **Delete** takes them out of the list at once. If the action does not go through, a red message says why, and the list reloads.
+<Shot name="mail/bulk-actions" alt="Two rows selected, with the bulk action bar above the list" />
+
+**Read** and **Unread** change only the messages that the list has loaded and that the current tab shows. Messages of the conversation that are not in the list, for example because they are in another folder or the tab hides them, stay as they are. To mark a whole conversation as read, open it.
+
+**Read** and **Unread** change the rows at once. **Delete** takes the deleted messages out of the list at once. If the list has earlier messages of the same conversation, its row stays and shows the next one. If the action does not go through, a red message says why, and the list reloads.
 
 ### When some of the messages are gone
 
-On a mailbox connected over IMAP, some of the messages you selected may have been deleted or moved in another mail app or on another device. **Read**, **Unread** and **Delete** then change only the messages that are still there. A red message says how many were gone, for example "1 of 2 messages was no longer there. The other one was moved to Trash." When the list reloads, the gone messages drop out of it. In **Read later**, their rows stay and say "(message details unavailable)". Open each one and click **Remove from Read later** to take it off the list.
+On a mailbox connected over IMAP, some of the messages you selected may have been deleted or moved in another mail app or on another device. **Read**, **Unread** and **Delete** then change only the messages that are still there. A red message says how many were gone, for example "1 of 2 messages was no longer there. The other one was moved to Trash." The numbers count messages, not rows. With **Read** and **Unread**, one row can hold several messages, so the total can be higher than the number of rows you selected. When the list reloads, the gone messages drop out of it. In **Read later**, their rows stay and say "(message details unavailable)". Open each one and click **Remove from Read later** to take it off the list.
 
 The end of the message says what happened to the rest:
 
@@ -127,4 +134,4 @@ The end of the message says what happened to the rest:
 
 If none of the messages are left, you see, for example, "None of the 3 messages are there any more."
 
-If you selected only one message and it is gone, you see the same message as in the [table for one message](#a-message-that-was-deleted-or-moved-somewhere-else).
+If the action was for only one message and it is gone, you see the same message as in the [table for one message](#a-message-that-was-deleted-or-moved-somewhere-else).

@@ -22,6 +22,7 @@ import {
   archive,
   getMessage,
   getRaw,
+  inboxUnread,
   listMessages,
   mailHandleOf,
   markRead,
@@ -56,6 +57,7 @@ import {
   sendMessageOutputSchema,
   snoozeMessageInputSchema,
   snoozeMessageOutputSchema,
+  unreadCountOutputSchema,
   starMessageInputSchema,
   successSchema,
 } from "@/server/schema";
@@ -111,6 +113,16 @@ export const messagesRouter = {
           nextPageToken: listed.nextPageToken,
           total: listed.total,
         };
+      } catch (err) {
+        throw adapterError(err);
+      }
+    }),
+
+  unreadCount: mailSession(mailboxScopeSchema)
+    .output(unreadCountOutputSchema)
+    .handler(async ({ context }) => {
+      try {
+        return { unread: await inboxUnread(mailHandleOf(context.mail)) };
       } catch (err) {
         throw adapterError(err);
       }

@@ -1,6 +1,7 @@
 import { Client, ResponseType } from "@microsoft/microsoft-graph-client";
 import type {
   Attachment as GraphAttachment,
+  MailFolder as GraphMailFolder,
   Message,
   Recipient,
 } from "@microsoft/microsoft-graph-types";
@@ -57,6 +58,7 @@ export function microsoftMail(accessToken: string): MailAdapter {
       getHeaders,
       listAttachments,
       downloadAttachment,
+      inboxUnread,
       changes,
     },
     accessToken,
@@ -72,6 +74,14 @@ const FOLDER_MAP: Record<MailFolder, string> = {
   archive: "archive",
   spam: "junkemail",
 };
+
+async function inboxUnread(accessToken: string): Promise<number> {
+  const folder: GraphMailFolder = await getGraphClient(accessToken)
+    .api(`/me/mailFolders/${FOLDER_MAP.inbox}`)
+    .select("unreadItemCount")
+    .get();
+  return folder.unreadItemCount ?? 0;
+}
 
 const DELTA_PAGES = 20;
 

@@ -8,10 +8,16 @@ import { type AgentEmail, toAgentEmail } from "@/ai/turn";
 import { AgentPanel } from "@/components/agent/agent-panel";
 import { useScopePolicy } from "@/components/scope-policy-context";
 import { useCurrentEmails } from "@/hooks/use-current-emails";
+import { useOpenEmail } from "@/hooks/use-open-email";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { formatEmailDate } from "@/lib/utils";
-import { refetchMailLists, refreshMessageRowsAfter, refreshReadLaterList } from "@/mail/mail-cache";
+import {
+  refetchMailLists,
+  refreshInboxUnread,
+  refreshMessageRowsAfter,
+  refreshReadLaterList,
+} from "@/mail/mail-cache";
 import { useMailStore } from "@/store/mail-store";
 import type { Email } from "@/types/mail";
 
@@ -44,8 +50,9 @@ function fromDrag(data: Data | undefined): AgentEmail | null {
 export function MailAgentPanel() {
   const { twelveHour } = useTimeFormat();
   const scope = useMailboxScope();
-  const { setAgentOpen, selectedEmail, setSelectedEmail, selectedFolder } = useMailStore();
+  const { setAgentOpen, selectedEmail, selectedFolder } = useMailStore();
   const emails = useCurrentEmails();
+  const openEmail = useOpenEmail(emails);
   const policy = useScopePolicy();
   const open = useMemo(() => (selectedEmail ? toAgentEmail(selectedEmail) : null), [selectedEmail]);
   const candidates = useMemo(() => emails.map(toAgentEmail), [emails]);
@@ -76,7 +83,7 @@ export function MailAgentPanel() {
       }}
       onOpenItem={(item) => {
         const found = emails.find((e) => e.id === item.id);
-        if (found) setSelectedEmail(found);
+        if (found) openEmail(found);
       }}
       fromDrag={fromDrag}
       turn={(items) => ({ kind: "mail", folder: selectedFolder, emails: items })}
@@ -84,6 +91,7 @@ export function MailAgentPanel() {
         void refetchMailLists().catch(() => {});
         void refreshReadLaterList(scope).catch(() => {});
         refreshMessageRowsAfter(Promise.resolve());
+        refreshInboxUnread(scope);
       }}
       onClose={() => setAgentOpen(false)}
     />

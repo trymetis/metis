@@ -211,6 +211,8 @@ export const sendMessageOutputSchema = z.object({
   addedBcc: z.array(z.string()),
 });
 
+export const unreadCountOutputSchema = z.object({ unread: z.number().int().nullable() });
+
 export const messageIdInputSchema = mailboxScopeSchema.extend({
   id: z.string().min(1),
 });

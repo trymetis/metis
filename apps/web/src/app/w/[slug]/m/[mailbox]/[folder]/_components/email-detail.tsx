@@ -91,6 +91,7 @@ import {
   useUnsubscribeInfo,
 } from "@/hooks/use-email-detail";
 import { type MailPrivacy, useMailPrivacy, useRenderedEmail } from "@/hooks/use-mail-privacy";
+import { useMarkOpened, useOpenEmail } from "@/hooks/use-open-email";
 import { useReplyActions } from "@/hooks/use-reply-actions";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
@@ -105,6 +106,7 @@ import {
   mutedThreads,
   readLater,
   setCachedLabels,
+  thenRefreshUnread,
   useMailLabels,
   useMutedThreadIds,
   useReadLaterIds,
@@ -254,21 +256,12 @@ export function EmailDetail() {
       ? visibleEmailIds[currentIndex + 1]
       : null;
 
-  async function navigateTo(id: string | null | undefined) {
-    if (!id) return;
-    const target = emails.find((e) => e.id === id);
-    if (!target) return;
-    setSelectedEmail(target);
-    if (!target.isRead) {
-      updateEmail(target.id, { isRead: true });
-      try {
-        await orpc.mail.messages.markRead({
-          ...scope,
-          ids: [target.id],
-          read: true,
-        });
-      } catch {}
-    }
+  const openEmail = useOpenEmail(emails);
+  const markOpened = useMarkOpened();
+
+  function navigateTo(id: string | null | undefined) {
+    const target = id ? emails.find((e) => e.id === id) : undefined;
+    if (target) openEmail(target);
   }
 
   const { phishingDetection: phishingDetectionEnabled, ai: scopeAi } = useScopePolicy();
@@ -328,9 +321,22 @@ export function EmailDetail() {
   const attachments = useAttachments(selectedEmail?.id);
   const {
     messages: threadMessages,
+    fresh: threadFresh,
     expanded: expandedThread,
     setExpanded: setExpandedThread,
   } = useThread(selectedEmail?.id, selectedEmail?.threadId);
+  const readThroughFor = useRef<string | null>(null);
+  useEffect(() => {
+    const openId = selectedEmail?.id;
+    if (!openId || !threadFresh || readThroughFor.current === openId) return;
+    readThroughFor.current = openId;
+    const read = new Set(emails.filter((e) => e.isRead).map((e) => e.id));
+    markOpened(
+      threadMessages
+        .filter((m) => !m.isRead && m.id !== openId && !read.has(m.id))
+        .map((m) => m.id),
+    );
+  }, [selectedEmail?.id, threadFresh, threadMessages, emails, markOpened]);
   const threadBodies = useThreadBodies(selectedEmail?.id, expandedThread);
   const { replies: smartReplies, loading: smartRepliesLoading } = useSmartReplies(
     selectedEmail,
@@ -429,7 +435,7 @@ export function EmailDetail() {
     if (!selectedEmail) return;
     const id = selectedEmail.id;
     setConfirmDeleteOpen(false);
-    const request = orpc.mail.messages.delete({ ...scope, id });
+    const request = thenRefreshUnread(scope, orpc.mail.messages.delete({ ...scope, id }));
     removeEmail(id, request);
     try {
       await request;
@@ -439,7 +445,7 @@ export function EmailDetail() {
   async function handleArchive() {
     if (!selectedEmail) return;
     const id = selectedEmail.id;
-    const request = orpc.mail.messages.archive({ ...scope, id });
+    const request = thenRefreshUnread(scope, orpc.mail.messages.archive({ ...scope, id }));
     removeEmail(id, request);
     try {
       await request;
@@ -449,7 +455,7 @@ export function EmailDetail() {
   async function handleRestore() {
     if (!selectedEmail) return;
     const id = selectedEmail.id;
-    const request = orpc.mail.messages.restore({ ...scope, id });
+    const request = thenRefreshUnread(scope, orpc.mail.messages.restore({ ...scope, id }));
     removeEmail(id, request);
     try {
       await request;
@@ -470,12 +476,15 @@ export function EmailDetail() {
   async function handleSnooze(wakeAt: Date) {
     if (!selectedEmail) return;
     const id = selectedEmail.id;
-    const request = orpc.mail.messages.snooze({
-      ...scope,
-      id,
-      folder: selectedEmail.folder,
-      wakeAt: wakeAt.toISOString(),
-    });
+    const request = thenRefreshUnread(
+      scope,
+      orpc.mail.messages.snooze({
+        ...scope,
+        id,
+        folder: selectedEmail.folder,
+        wakeAt: wakeAt.toISOString(),
+      }),
+    );
     removeEmail(id, request);
     try {
       await request;

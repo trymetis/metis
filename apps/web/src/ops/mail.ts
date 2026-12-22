@@ -286,6 +286,10 @@ export async function getThread(handle: MailHandle, threadId: string): Promise<T
   };
 }
 
+export async function inboxUnread(handle: MailHandle): Promise<number | null> {
+  return (await handle.adapter.inboxUnread?.()) ?? null;
+}
+
 export async function markRead(
   handle: MailHandle,
   ids: string[],

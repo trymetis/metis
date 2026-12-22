@@ -34,6 +34,7 @@ export async function appendFixture(
     headers?: [string, string][];
     contentType?: string;
     body?: string;
+    unread?: boolean;
   },
 ): Promise<FixtureMail> {
   const messageId = `<fixture-${randomUUID()}@demo.trymetis.email>`;
@@ -49,7 +50,9 @@ export async function appendFixture(
     "",
     mail.body ?? "Sent by the e2e suite.\r\n",
   ].join("\r\n");
-  await withInbox(login, (client) => client.append("INBOX", raw, ["\\Seen"], ARRIVAL));
+  await withInbox(login, (client) =>
+    client.append("INBOX", raw, mail.unread ? [] : ["\\Seen"], ARRIVAL),
+  );
   return { messageId };
 }
 

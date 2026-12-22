@@ -39,7 +39,7 @@ The sidebar lists, from top to bottom:
 3. The **Mailboxes** section: **Inbox**, **Sent**, **Drafts**, **Starred**, **Trash**, **Read later**, **Snoozed**, **Scheduled**, **Subscriptions**, **Archive** and **Spam**.
 4. The **Labels** section: the eight built-in labels, then any custom labels.
 
-**Scheduled** shows a badge with the number of messages waiting to be sent.
+**Inbox** shows the number of unread messages in it (see [The unread number](#the-unread-number)). **Scheduled** shows a badge with the number of messages waiting to be sent.
 
 <Shot name="mail/folders-sidebar" alt="The folder sidebar with the Mailboxes and Labels sections" />
 
@@ -50,9 +50,28 @@ Some folders have their own pages:
 - **Subscriptions**: see [Unsubscribe from mailing lists](/guide/mail/unsubscribe).
 - Clicking a label lists every message with that label, from every folder: see [Find and filter mail](/guide/mail/find-and-filter-mail).
 
+### The unread number
+
+The number at the right end of the **Inbox** row is how many unread messages your Inbox holds. You see it on every mail page, whichever folder you are in. When nothing is unread, no number shows. Other folders and labels have no unread number.
+
+The number can be higher than the unread rows you see in the list:
+
+- It counts messages. A row is a whole conversation, so one row can hold several unread messages. When you [open the row](#open-a-message), the number can drop by more than one.
+- It counts the whole Inbox, including messages the list has not loaded yet. So a row can look read while an older message in that conversation still counts. Open the row to mark it read too.
+- It counts mail that the **Primary** tab hides, such as newsletters. Click the **All** tab to see that mail.
+- It counts unread messages in [muted conversations](/guide/mail/organize-mail#mute-a-conversation), which the Inbox hides.
+
+Tabs, label filters and searches do not change the number.
+
+When you open a conversation with unread messages, archive, delete or snooze an unread message, or mark mail as read or unread, the number changes a moment later. For new mail, and for mail you read in another app, it usually changes within 5 minutes while the browser tab is showing. To update it at once, click **Refresh** above the message list.
+
+**Zoho Mail** and **Mail gateway** mailboxes never show an unread number. Rows with unread messages are still tinted in the list, and the **Unread** tab still works.
+
+If the number cannot load, for example because you reached a [usage limit](/guide/reference/usage-limits#mail-calendar-drive-and-contacts) (300 mail requests a minute by default), no message says so. You keep seeing the last number, or no number if none had loaded yet. It tries again on its own at the next check, within about 5 minutes. To try sooner, wait 1 minute, then click **Refresh**.
+
 ## Switch mailbox
 
-The button at the top of the sidebar shows the mailbox you are in. Click it to open the **Switch mailbox** menu. Each mailbox shows its color mark, provider and address, with a check next to the active one.
+The button at the top of the sidebar shows the mailbox you are in. Click it to open the **Switch mailbox** menu. Each mailbox shows its color mark, provider and address, with a check next to the active one. A mailbox with unread mail in its Inbox also shows its [unread number](#the-unread-number). For a mailbox you are not in, that number can be about 5 minutes old when you open the menu.
 
 - Pick a mailbox to switch to it. You stay in the same folder.
 - **Manage mailboxes** opens your workspace settings, where you add and remove mailboxes.
@@ -67,6 +86,7 @@ The button at the top of the sidebar shows the mailbox you are in. Click it to o
 When your workspace has more than one mailbox, the first item in the menu is **All inboxes** ("Every mailbox in this workspace"). It merges every mailbox into one view.
 
 - Every folder, action and shortcut works in All inboxes.
+- The [unread number](#the-unread-number) is the total for all your mailboxes in the workspace. It leaves out **Zoho Mail** and **Mail gateway** mailboxes. If one mailbox's number cannot load, the total can be too low until it does.
 - Each message row shows a chip with its mailbox's address, and a chip naming its provider when the message has no label, so you can tell them apart. See [Chips on a row](#chips-on-a-row).
 - If one mailbox fails to load, the others still show. A banner names the mailbox that could not load, such as "Couldn't load ana@example.com. Try Refresh." Click **Refresh** to try again. When more than one mailbox fails, the banner lists every address.
 
@@ -89,7 +109,7 @@ The second line shows:
 - the first words of the message, or the conversation's [summary card](/guide/mail/ai-help#the-compact-card), shown as the compact card
 - the date, at the right
 
-Unread messages are tinted and have a colored bar on the left. Messages in the same conversation are grouped into one row that shows the latest message.
+Messages in the same conversation are grouped into one row that shows the latest message. A row looks unread while any of its messages in the list is unread, not only the latest. An unread row is tinted, has a colored bar on the left and shows the sender and subject in stronger text. The row you have open has its own background color instead of the tint.
 
 ### Chips on a row
 
@@ -127,7 +147,7 @@ The list loads more messages as you scroll down, and shows "end of list" when th
 
 The list checks for new mail on its own every 5 minutes while its browser tab is showing. It also checks when you come back to the tab, if the last check was more than two and a half minutes ago. So new mail usually shows within 5 minutes.
 
-To check at once, click **Refresh** (the circular arrows at the right end of the heading). The icon spins while it works. Refresh updates the list you are looking at: the folder and its tab, the **Unread** or **Starred** tab, a label filter, your search results, or **Read later**.
+To check at once, click **Refresh** (the circular arrows at the right end of the heading). The icon spins while it works. Refresh updates the list you are looking at: the folder and its tab, the **Unread** or **Starred** tab, a label filter, your search results, or **Read later**. It also updates the [unread number](#the-unread-number) next to **Inbox**.
 
 The automatic check does not update the **Unread** or **Starred** tab, a label filter or a search. Click **Refresh** to update them. They also refresh when you switch to them from another list. Opening or closing a message does not refresh them.
 
@@ -162,7 +182,16 @@ If a folder has nothing in it, you see **No emails** and a note such as "Your in
 
 ## Open a message
 
-Click a row, or move to it with the keyboard and press Enter or Space. Opening a message marks it as read.
+Click a row, or move to it with the keyboard and press Enter or Space.
+
+Opening a message marks every message in its conversation as read, not only the one you opened:
+
+- This includes messages of the conversation that are in other folders. On a mailbox connected over IMAP, the other folders are only **Inbox**, **Archive** and **Sent**.
+- It works the same when you move with **Previous message** and **Next message**, use the [keyboard](/guide/mail/keyboard-shortcuts#single-keys), or open a message from [workspace search](/guide/search/search-your-workspace).
+- The earlier messages can take a moment to change, until the conversation has loaded.
+- A reply that arrives while the conversation is open stays unread until you open the conversation again.
+
+To make a message unread again, see [Mark as read or unread](/guide/mail/organize-mail#mark-as-read-or-unread).
 
 The reading pane shows:
 

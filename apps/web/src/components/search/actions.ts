@@ -54,6 +54,7 @@ import { orpc, rpc } from "@/lib/orpc";
 import { getQueryClient, refreshQueries } from "@/lib/query-client";
 import { route } from "@/lib/route";
 import { LABEL_OPTIONS } from "@/mail/label-meta";
+import { thenRefreshUnread } from "@/mail/mail-cache";
 import type {
   EventSearchHitDto,
   FileSearchHitDto,
@@ -281,7 +282,12 @@ function mailActions(ctx: ActionContext, hit: MailSearchHitDto): SearchAction[] 
         "archive",
         "Archive",
         Archive,
-        () => attempt(ctx, () => orpc.mail.messages.archive({ ...scope, id }), "Archived"),
+        () =>
+          attempt(
+            ctx,
+            () => thenRefreshUnread(scope, orpc.mail.messages.archive({ ...scope, id })),
+            "Archived",
+          ),
         { keepOpen: true },
       ),
     );
@@ -307,11 +313,10 @@ function mailActions(ctx: ActionContext, hit: MailSearchHitDto): SearchAction[] 
         attempt(
           ctx,
           () =>
-            orpc.mail.messages.markRead({
-              ...scope,
-              ids: [id],
-              read: !hit.isRead,
-            }),
+            thenRefreshUnread(
+              scope,
+              orpc.mail.messages.markRead({ ...scope, ids: [id], read: !hit.isRead }),
+            ),
           hit.isRead ? "Marked unread" : "Marked read",
         ),
       { keepOpen: true },
@@ -324,7 +329,15 @@ function mailActions(ctx: ActionContext, hit: MailSearchHitDto): SearchAction[] 
         attempt(
           ctx,
           () =>
-            orpc.mail.messages.snooze({ ...scope, id, folder: hit.folder, wakeAt: nextMorning(1) }),
+            thenRefreshUnread(
+              scope,
+              orpc.mail.messages.snooze({
+                ...scope,
+                id,
+                folder: hit.folder,
+                wakeAt: nextMorning(1),
+              }),
+            ),
           "Snoozed until tomorrow",
         ),
       { keepOpen: true },
@@ -337,7 +350,10 @@ function mailActions(ctx: ActionContext, hit: MailSearchHitDto): SearchAction[] 
         attempt(
           ctx,
           () =>
-            orpc.mail.messages.snooze({ ...scope, id, folder: hit.folder, wakeAt: nextMonday() }),
+            thenRefreshUnread(
+              scope,
+              orpc.mail.messages.snooze({ ...scope, id, folder: hit.folder, wakeAt: nextMonday() }),
+            ),
           "Snoozed until next week",
         ),
       { keepOpen: true },

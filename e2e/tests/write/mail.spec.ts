@@ -1,11 +1,11 @@
 import { PEOPLE } from "@metis/e2e/lib/cast";
 import { env } from "@metis/e2e/lib/env";
-import { appendFixture, deleteFixture } from "@metis/e2e/lib/fixture-mail";
+import { appendFixture, deleteFixture, type FixtureMail } from "@metis/e2e/lib/fixture-mail";
 import { COMPOSE_AI, RETRY_LABEL } from "@metis/e2e/lib/llm-scenarios";
 import type { Page } from "@playwright/test";
 
 import { expect, type Rpc, RpcError, test, uniqueName } from "../fixtures";
-import { type Account, mailPath } from "../harness";
+import { type Account, mailPath, workspacePath } from "../harness";
 import {
   anyRowLabel,
   BUILT_IN_LABELS,
@@ -15,6 +15,7 @@ import {
   confirmDialog,
   folders,
   goToFolder,
+  mailList,
   mailRow,
   messageHeading,
   messageToolbar,
@@ -888,6 +889,117 @@ export default function mailSpecs() {
       await expect
         .poll(async () => (await findIn(rpc, account, "inbox", subject))?.isRead)
         .toBe(true);
+    }
+  });
+
+  test("the Inbox row and the mailbox switcher show the server's unread count, and it follows marking and opening mail", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const subjects = [TARGET, "Your order A-42 has shipped"];
+    const inboxShows = (unread: number) =>
+      expect(
+        folders(page).getByRole("link", {
+          name: unread > 0 ? `Inbox ${unread}` : "Inbox",
+          exact: true,
+        }),
+      ).toBeVisible();
+
+    const { unread: before } = await rpc<{ unread: number }>(
+      "mail.messages.unreadCount",
+      scope(account),
+    );
+    await page.goto(mailPath(account));
+    await inboxShows(before);
+    await showTab(page, "All");
+    try {
+      for (const subject of subjects) {
+        await mailRow(page, subject).getByRole("button", { name: "Select", exact: true }).click();
+      }
+      await bulkToolbar(page).getByRole("button", { name: "Unread", exact: true }).click();
+      await inboxShows(before + 2);
+
+      await folders(page).getByRole("button", { name: "Switch mailbox" }).click();
+      await expect(
+        page
+          .getByRole("menuitem")
+          .filter({ hasText: account.email })
+          .getByText(String(before + 2), { exact: true }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      await openMail(page, TARGET);
+      await inboxShows(before + 1);
+
+      await page.goto(workspacePath(account, "/m/all/inbox"));
+      await inboxShows(before + 1);
+    } finally {
+      const ids = await Promise.all(subjects.map((s) => findIn(rpc, account, "inbox", s)));
+      await rpc("mail.messages.markRead", {
+        ...scope(account),
+        ids: ids.flatMap((email) => (email ? [email.id] : [])),
+        read: true,
+      });
+    }
+  });
+
+  test("opening one message marks its whole conversation read, and bulk Unread and Read change every message of a row", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const name = uniqueName(testInfo);
+    const unread = async () =>
+      (await rpc<{ unread: number }>("mail.messages.unreadCount", scope(account))).unread;
+    const from = `${PEOPLE.sam.name} <${PEOPLE.sam.email}>`;
+    const before = await unread();
+    await setMailboxAi(rpc, account, false);
+    const fixtures: FixtureMail[] = [];
+    try {
+      const first = await appendFixture(env.imap, {
+        from,
+        subject: `${name} first`,
+        unread: true,
+      });
+      fixtures.push(first);
+      for (const part of ["second", "third"]) {
+        fixtures.push(
+          await appendFixture(env.imap, {
+            from,
+            subject: `${name} ${part}`,
+            headers: [
+              ["In-Reply-To", first.messageId],
+              ["References", first.messageId],
+            ],
+            unread: true,
+          }),
+        );
+      }
+      expect(await unread()).toBe(before + 3);
+
+      await page.goto(mailPath(account));
+      await searchAndOpen(page, `${name} third`);
+      await expect.poll(unread, "the two messages the search left out are read too").toBe(before);
+
+      await page.goto(mailPath(account));
+      const search = page.getByRole("textbox", { name: "Search emails" });
+      await search.fill(name);
+      await search.press("Enter");
+      const row = mailList(page).filter({ hasText: name });
+      await expect(row).toHaveCount(1);
+      const change = async (action: "Unread" | "Read") => {
+        await row.getByRole("button", { name: "Select", exact: true }).click();
+        await expect(bulkToolbar(page)).toContainText("1 selected");
+        await bulkToolbar(page).getByRole("button", { name: action, exact: true }).click();
+      };
+      await change("Unread");
+      await expect.poll(unread).toBe(before + 3);
+      await change("Read");
+      await expect.poll(unread).toBe(before);
+    } finally {
+      for (const fixture of fixtures) await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
     }
   });
 

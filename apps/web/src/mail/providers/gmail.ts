@@ -49,6 +49,7 @@ export function gmailMail(accessToken: string, mailboxId: string): MailAdapter {
       getHeaders,
       listAttachments,
       downloadAttachment,
+      inboxUnread,
       changes,
     },
     accessToken,
@@ -70,6 +71,14 @@ const LABEL_MAP: Record<MailFolder, string> = {
   archive: "",
   spam: "SPAM",
 };
+
+async function inboxUnread(accessToken: string): Promise<number> {
+  const res = await getGmailClient(accessToken).users.labels.get({
+    userId: "me",
+    id: LABEL_MAP.inbox,
+  });
+  return res.data.messagesUnread ?? 0;
+}
 
 const HISTORY_PAGES = 20;
 

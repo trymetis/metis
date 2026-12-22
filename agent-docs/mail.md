@@ -101,6 +101,17 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
   - `useMailList` pages `messages.list` with `useInfiniteQuery` (staleTime `Infinity`); polling and re-entering a folder fetch the first page and merge it in (`refreshMailListHead`), so loaded pages stay.
   - The list polls every 5 minutes (`MAIL_POLL_MS`), because each tick is a provider list call per mailbox; the header's **Refresh** runs the same refresh at once (a search or a filtered tab refetches its own list) and pushes the next tick back (`markRan`).
   - Other readers of the list (shortcuts, agent panel, detail) observe the cache without fetching (`useCurrentEmails`); `selectedView` tells them whether the folder list or the read-later list is showing.
+- **The unread badge on Inbox is the provider's own count of the inbox, never a count of loaded rows** (`MailAdapter.inboxUnread`, `mail.messages.unreadCount`, `useInboxUnread` in `mail-cache.ts`).
+  - Gmail reads the `INBOX` label's `messagesUnread`, Graph the inbox folder's `unreadItemCount`, IMAP the length of `SEARCH UNSEEN`, because `STATUS` is not meant for the mailbox a connection has selected and the pool keeps the inbox selected.
+  - Zoho documents no unread count and the gateway contract has none, so both leave `inboxUnread` out: the procedure answers `null`, no badge shows and All inboxes leaves them out of its sum.
+  - The browser asks per mailbox and sums All inboxes itself, so a mailbox that fails or is slow holds back no other, and the sidebar and the mailbox switcher share one cached count.
+  - The sidebar refreshes the mailboxes on screen every 5 minutes (`UNREAD_REFRESH_MS`), on **Refresh**, when the list brings in a new unread message, and after each request that can change it (`thenRefreshUnread`). A new client action that reads, moves or deletes mail wraps its request in it.
+  - The switcher asks only when it opens, and only for counts older than `UNREAD_REFRESH_MS`.
+  - It counts messages of the whole inbox, so it can exceed the unread rows shown: Primary hides labels, muted conversations are hidden and rows are conversations.
+- **Opening a message marks its whole conversation read, so the unread badge never counts mail with no unread row** (`src/hooks/use-open-email.ts`).
+  - `useOpenEmail` marks the conversation's loaded messages at once; when the thread arrives, `EmailDetail` marks the ones the list had not loaded, once per opened message, so marking the open message unread with `m` `u` sticks.
+  - It sends message ids (`markRead`), never a provider's thread call: only Gmail and Zoho have one, and it would also mark a reply nobody has seen.
+  - A row looks unread while any of its loaded messages is unread (`ThreadGroup.hasUnread`), and bulk **Read** and **Unread** change every loaded message of the selected rows.
 - **Read later is its own list, not a filter over a folder's pages.** The `[folder]` route serves `read-later` as `FolderView` with `view="read-later"`, so it keeps the list and reading pane; `mail.readLater.listEmails` (`listReadLaterEmails`) reads the saved ids' envelopes from the provider (`readListedEmails`).
   - A saved message shows wherever it was moved: `followMoves` re-keys its read-later row, and the list never pages the folder to find it.
   - The rows are filtered by the read-later id cache, so taking a message off the list hides its row at once and a refresh in flight cannot bring it back.

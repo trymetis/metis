@@ -6,12 +6,14 @@ import { useEffect, useMemo } from "react";
 import { useAgentAvailable } from "@/components/agent/use-agent-available";
 import { orpc } from "@/lib/orpc";
 import { reportFailedAction } from "@/mail/failed-action";
+import { thenRefreshUnread } from "@/mail/mail-cache";
 import { useComposeStore } from "@/store/compose-store";
 import { useMailStore } from "@/store/mail-store";
 import { mailboxScope, mailPath } from "@/workspace/path";
 
 import { type ChordBindings, isTypingTarget, useChord } from "./use-chord";
 import { useCurrentEmails } from "./use-current-emails";
+import { useOpenEmail } from "./use-open-email";
 import { useReplyActions } from "./use-reply-actions";
 import { useMailboxScope } from "./use-workspace-path";
 
@@ -27,8 +29,8 @@ export function useKeyboardShortcuts() {
   const pathname = usePathname();
   const scope = useMailboxScope();
   const emails = useCurrentEmails();
-  const { selectedEmail, setSelectedEmail, setAgentOpen, agentOpen, updateEmail, removeEmail } =
-    useMailStore();
+  const openEmail = useOpenEmail(emails);
+  const { selectedEmail, setAgentOpen, agentOpen, updateEmail, removeEmail } = useMailStore();
   const openCompose = useComposeStore((s) => s.open);
   const agentAvailable = useAgentAvailable();
   const { reply } = useReplyActions(selectedEmail);
@@ -73,8 +75,12 @@ export function useKeyboardShortcuts() {
           const id = selectedEmail.id;
           const next = !selectedEmail.isRead;
           updateEmail(id, { isRead: next });
-          reportFailedAction(orpc.mail.messages.markRead({ ...scope, ids: [id], read: next }), () =>
-            updateEmail(id, { isRead: !next }),
+          reportFailedAction(
+            thenRefreshUnread(
+              scope,
+              orpc.mail.messages.markRead({ ...scope, ids: [id], read: next }),
+            ),
+            () => updateEmail(id, { isRead: !next }),
           );
         },
       },
@@ -82,10 +88,10 @@ export function useKeyboardShortcuts() {
         label: "Archive email",
         run: () => {
           if (!selectedEmail) return;
-          const request = orpc.mail.messages.archive({
-            ...scope,
-            id: selectedEmail.id,
-          });
+          const request = thenRefreshUnread(
+            scope,
+            orpc.mail.messages.archive({ ...scope, id: selectedEmail.id }),
+          );
           request.catch(() => {});
           removeEmail(selectedEmail.id, request);
         },
@@ -94,10 +100,10 @@ export function useKeyboardShortcuts() {
         label: "Delete",
         run: () => {
           if (!selectedEmail) return;
-          const request = orpc.mail.messages.delete({
-            ...scope,
-            id: selectedEmail.id,
-          });
+          const request = thenRefreshUnread(
+            scope,
+            orpc.mail.messages.delete({ ...scope, id: selectedEmail.id }),
+          );
           request.catch(() => {});
           removeEmail(selectedEmail.id, request);
         },
@@ -159,16 +165,12 @@ export function useKeyboardShortcuts() {
       e.preventDefault();
       const email = emails[target];
       if (!email) return;
-      setSelectedEmail(email);
-      if (!email.isRead) {
-        updateEmail(email.id, { isRead: true });
-        orpc.mail.messages.markRead({ ...scope, ids: [email.id], read: true }).catch(() => {});
-      }
+      openEmail(email);
     }
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [emails, selectedEmail, setSelectedEmail, updateEmail, scope]);
+  }, [emails, selectedEmail, openEmail]);
 
   return { ...chord, bindings };
 }

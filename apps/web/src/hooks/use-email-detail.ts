@@ -19,6 +19,7 @@ export interface ThreadMessage {
   from: string;
   date: string;
   snippet: string;
+  isRead: boolean;
 }
 
 export type MessageBody =
@@ -140,7 +141,7 @@ export function useThread(emailId: string | undefined, threadId: string | undefi
     setExpanded(new Set(latestId ? [latestId] : []));
   }
 
-  return { messages, expanded, setExpanded };
+  return { messages, fresh: data !== undefined && !query.isFetching, expanded, setExpanded };
 }
 
 export function useThreadBodies(
