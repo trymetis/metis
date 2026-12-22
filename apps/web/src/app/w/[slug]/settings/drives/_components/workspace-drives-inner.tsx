@@ -32,11 +32,13 @@ import {
   serverProviders,
   serversForResource,
 } from "@/components/provider-meta";
+import { SortableList } from "@/components/sortable-list";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
 import type { DriveProvider } from "@/connections/types";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
+import { invalidateWorkspaces } from "@/hooks/use-workspaces";
 import { orpc, rpc } from "@/lib/orpc";
-import { refreshQuery } from "@/lib/query-client";
+import { getQueryClient, refreshQuery } from "@/lib/query-client";
 import type { WorkspaceDrive } from "@/server/schema";
 import { workspaceSettingsPath } from "@/workspace/path";
 
@@ -65,6 +67,26 @@ export function WorkspaceDrivesInner() {
       refreshQuery(rpc.workspaces.getPolicy.queryKey({ input: scope })),
     ]);
   }
+  async function reorder(linkIds: string[]) {
+    const key = rpc.workspaceDrives.list.queryKey({ input: scope });
+    getQueryClient().setQueryData(key, (prev) =>
+      prev
+        ? {
+            ...prev,
+            drives: linkIds.flatMap((id) => prev.drives.filter((row) => row.linkId === id)),
+          }
+        : prev,
+    );
+    try {
+      await orpc.workspaceDrives.reorder({ ...scope, linkIds });
+      invalidateWorkspaces();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change the drive order");
+    } finally {
+      await refresh();
+    }
+  }
+
   const [busy, setBusy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [confirmAi, setConfirmAi] = useState<{
@@ -173,8 +195,15 @@ export function WorkspaceDrivesInner() {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          {data.drives.map((item) => {
+        <SortableList
+          className="flex flex-col gap-2"
+          items={data.drives}
+          idOf={(item) => item.linkId}
+          labelOf={(item) => `${item.email} (/${item.slug})`}
+          enabled={isAdmin}
+          onReorder={(ids) => void reorder(ids)}
+        >
+          {(item, handle) => {
             const meta = RESOURCE_PROVIDER_META.drive[item.provider];
             const open = expanded === item.linkId;
             const canEdit = isAdmin || item.ownedByMe;
@@ -182,6 +211,7 @@ export function WorkspaceDrivesInner() {
             return (
               <div key={item.linkId} className="rounded-xl border border-border bg-surface">
                 <div className="flex flex-wrap items-center gap-3 p-3">
+                  {handle}
                   {item.image ? (
                     // oxlint-disable-next-line nextjs/no-img-element --avatars are data URLs / external CDN; next/image adds no value here
                     <img
@@ -274,8 +304,8 @@ export function WorkspaceDrivesInner() {
                 )}
               </div>
             );
-          })}
-        </div>
+          }}
+        </SortableList>
       )}
 
       <AlertDialog

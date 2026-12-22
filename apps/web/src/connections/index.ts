@@ -21,6 +21,7 @@ export {
   setAddressBookVisibility,
   upsertAddressBook,
   type WorkspaceAddressBookRow,
+  reorderWorkspaceAddressBooks,
 } from "./address-book-store";
 export {
   addConnectionResource,
@@ -47,6 +48,7 @@ export {
   setCalendarVisibility,
   upsertCalendar,
   type WorkspaceCalendarRow,
+  reorderWorkspaceCalendars,
 } from "./calendar-store";
 export {
   type Connection,
@@ -82,6 +84,7 @@ export {
   setDriveVisibility,
   upsertDrive,
   type WorkspaceDriveRow,
+  reorderWorkspaceDrives,
 } from "./drive-store";
 export {
   attachMailbox,
@@ -99,6 +102,7 @@ export {
   type MailboxWorkspace,
   upsertMailbox,
   type WorkspaceMailboxRow,
+  reorderWorkspaceMailboxes,
 } from "./mailbox-store";
 export { getCredentialDriver, getDriver, getOAuthDriver, isConnectionProvider } from "./registry";
 export { connectServers, isProviderConfigured, resolveServerCredentials } from "./servers";

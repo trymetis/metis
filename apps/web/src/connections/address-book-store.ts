@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 
 import { forgetBookLists } from "@/contacts/list-cache";
 import { uniqueAddressBookSlug } from "@/contacts/slug";
@@ -20,12 +20,19 @@ import {
   getConnection,
   revokeConnectionIfUnused,
 } from "./connection-store";
+import { nextSortOrder, type OrderedLinks, planOrder } from "./link-order";
 import {
   type AddressBookProvider,
   type ConnectionProvider,
   hasProvider,
   isAddressBookProvider,
 } from "./types";
+
+const LINKS: OrderedLinks = {
+  table: addressBookWorkspace,
+  workspaceId: addressBookWorkspace.workspaceId,
+  sortOrder: addressBookWorkspace.sortOrder,
+};
 
 export interface AddressBook extends Omit<Connection, "provider"> {
   id: string;
@@ -117,7 +124,7 @@ export async function listWorkspaceAddressBooks(
 ): Promise<WorkspaceAddressBookRow[]> {
   const rows = await workspaceAddressBookQuery()
     .where(visibilityWhere(workspaceId))
-    .orderBy(desc(addressBookWorkspace.createdAt));
+    .orderBy(asc(addressBookWorkspace.sortOrder), desc(addressBookWorkspace.createdAt));
   return rows.map(withPolicy);
 }
 
@@ -271,6 +278,7 @@ export async function attachAddressBook(args: {
     workspaceId,
     slug,
     visibleBookIds: [],
+    sortOrder: await nextSortOrder(LINKS, workspaceId),
     createdAt: new Date(),
   });
   await forgetBookLists(workspaceId);
@@ -314,4 +322,31 @@ export async function deleteAddressBook(target: AddressBook): Promise<boolean> {
   const owner = await getConnection(target.connectionId, target.userId);
   if (!owner) return false;
   return revokeConnectionIfUnused(owner);
+}
+
+export async function reorderWorkspaceAddressBooks(
+  workspaceId: string,
+  linkIds: readonly string[],
+): Promise<boolean> {
+  const visible = (await listWorkspaceAddressBooks(workspaceId)).map((row) => row.linkId);
+  const current = (
+    await db
+      .select({ id: addressBookWorkspace.id })
+      .from(addressBookWorkspace)
+      .where(eq(addressBookWorkspace.workspaceId, workspaceId))
+      .orderBy(asc(addressBookWorkspace.sortOrder))
+  ).map((row) => row.id);
+  const order = planOrder(visible, current, linkIds);
+  if (!order) return false;
+  const [first, ...rest] = order.map((id, position) =>
+    db
+      .update(addressBookWorkspace)
+      .set({ sortOrder: position })
+      .where(
+        and(eq(addressBookWorkspace.id, id), eq(addressBookWorkspace.workspaceId, workspaceId)),
+      ),
+  );
+  if (first) await db.batch([first, ...rest]);
+  await forgetBookLists(workspaceId);
+  return true;
 }

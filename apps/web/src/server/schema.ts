@@ -108,6 +108,10 @@ export const successSchema = z.object({ success: z.literal(true) });
 export const workspaceScopeSchema = z.object({
   workspaceSlug: z.string().min(1),
 });
+
+export const reorderWorkspaceResourcesInputSchema = workspaceScopeSchema.extend({
+  linkIds: z.array(z.string().min(1)).min(1).max(500),
+});
 export const mailboxScopeSchema = workspaceScopeSchema.extend({
   mailboxSlug: z.string().min(1),
 });

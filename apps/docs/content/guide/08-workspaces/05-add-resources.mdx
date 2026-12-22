@@ -1,6 +1,6 @@
 ---
 title: Add and remove resources
-description: Put mailboxes, calendars, drives and address books in a workspace, turn AI and phishing detection on or off for them, and remove them.
+description: Put mailboxes, calendars, drives and address books in a workspace, change their order, turn AI and phishing detection on or off for them, and remove them.
 ---
 
 Each workspace has four settings pages for its resources: **Mailboxes**, **Calendars**, **Drives** and **Contacts**. To open them, click **Workspace settings** (the gear at the top of the left rail), then pick the page in the list on the left.
@@ -16,7 +16,39 @@ Each row shows the account's picture or provider logo and its email address. Und
 
 For the full steps, see [Connect an account](/guide/workspaces/connect-an-account).
 
-Anyone in the workspace can add their own mailboxes, calendars, drives and address books. A newly added resource starts with AI and phishing detection turned off.
+Anyone in the workspace can add their own mailboxes, calendars, drives and address books. A newly added resource starts with AI and phishing detection turned off. It goes to the end of the list.
+
+## Change the order
+
+Owners and admins can change the order of the rows on the **Mailboxes**, **Calendars**, **Drives** and **Contacts** pages. The order is the same for every member of the workspace.
+
+1. Find the handle at the start of the row. It is an icon of six dots.
+2. Press the handle and drag the row up or down.
+3. Let go where you want the row.
+
+To use the keyboard instead, press **Tab** until the handle has a ring around it. Press **Space** to pick up the row, use the up and down arrow keys to move it, then press **Space** again to drop it. Press **Escape** to put the row back where it was.
+
+The new order shows at once and is saved straight away. There is no **Save** button.
+
+- The handles show only when the list has two or more rows.
+- Members see the rows without handles. They cannot change the order.
+- You can move any resource in the list, including ones someone else connected.
+
+### What the order changes
+
+- The first time someone opens **Mail** or **Drive** in the workspace, it opens the first mailbox or the first drive. After that, it opens the one they last had open in that browser, even if you change the order. If that one leaves the workspace, the first one opens again. See [Where a workspace opens](/guide/workspaces/about-workspaces#where-a-workspace-opens).
+- **Switch mailbox**, **Switch calendar**, **Switch drive** and **Switch address book** list the resources in this order. See [Switch inside a section](/guide/workspaces/switch-workspaces#switch-inside-a-section).
+- In **All inboxes**, **From** in a new message starts on the first mailbox.
+- In workflows, a template and each new step start on the first mailbox, calendar, drive or address book. See [Templates](/guide/workflows/steps#templates).
+- A link to a mailbox, calendar, drive or address book that is no longer in the workspace opens the first one of that kind instead.
+
+### If the order cannot be saved
+
+The list goes back to the saved order, and a message tells you why:
+
+- If you see "The list changed while you were ordering it. Reload the page and try again.", someone added or removed a resource, or an account in the list stopped or started working, while you had the page open. Reload the page, then drag the row again.
+- If you see "Only a workspace admin can change the order", your role was changed to member while you had the page open. Ask an owner or admin to change the order.
+- Any other message means something else went wrong, such as a lost connection. Try again.
 
 ## Who sees a resource
 

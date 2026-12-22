@@ -15,6 +15,7 @@ import { getWorkspacePolicy } from "@/workspace";
 import { workspaceRootPath } from "@/workspace/path";
 import { workspaceAllowsAi } from "@/workspace/policy";
 
+import { RememberOpened } from "./_components/remember-opened";
 import { ShellCache } from "./_components/shell-cache";
 import { WorkspaceBrand } from "./_components/workspace-brand";
 
@@ -33,6 +34,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
 
   return (
     <WorkspaceScopeProvider workspaceSlug={slug}>
+      <RememberOpened />
       <ShellCache userId={appUser.userId} version={source.version} />
       <WorkspaceBrand theme={membership.theme} />
       <WorkspaceAccessProvider

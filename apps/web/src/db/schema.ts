@@ -262,6 +262,7 @@ export const mailboxWorkspace = sqliteTable(
     slug: text("slug").notNull(),
     aiEnabled: bool("ai_enabled").notNull().default(false),
     phishingDetectionEnabled: bool("phishing_detection_enabled").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [
@@ -288,6 +289,7 @@ export const calendarWorkspace = sqliteTable(
       .notNull()
       .default(sql`'[]'`),
     aiEnabled: bool("ai_enabled").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [
@@ -317,6 +319,7 @@ export const driveWorkspace = sqliteTable(
       .notNull()
       .default(sql`'[]'`),
     aiEnabled: bool("ai_enabled").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [
@@ -343,6 +346,7 @@ export const addressBookWorkspace = sqliteTable(
       .notNull()
       .default(sql`'[]'`),
     aiEnabled: bool("ai_enabled").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [

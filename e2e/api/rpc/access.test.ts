@@ -99,3 +99,53 @@ test("only an admin or the drive's owner can list a linked drive's top-level fol
     expect(roots.length).toBeGreaterThan(0);
   });
 });
+
+test("only a workspace admin can reorder its drives, a stale list is refused, and the first drive becomes the default", async () => {
+  const { rpc, account } = await ana();
+  const cy = await member();
+  await withWorkspace(rpc, async (workspaceSlug) => {
+    const { drives } = await rpc<{ drives: { driveId: string }[] }>("workspaceDrives.attachable", {
+      workspaceSlug,
+    });
+    const [first, second] = drives;
+    if (!first || !second) throw new Error("Ana needs two drives to link");
+    const a = await rpc<{ linkId: string; slug: string }>("workspaceDrives.attach", {
+      workspaceSlug,
+      driveId: first.driveId,
+    });
+    const b = await rpc<{ linkId: string; slug: string }>("workspaceDrives.attach", {
+      workspaceSlug,
+      driveId: second.driveId,
+    });
+    const order = async () =>
+      (
+        await rpc<{ drives: { linkId: string }[] }>("workspaceDrives.list", { workspaceSlug })
+      ).drives.map((d) => d.linkId);
+    expect(await order(), "a newly linked drive goes to the end").toEqual([a.linkId, b.linkId]);
+
+    await cy("invites.accept", {
+      token: await inviteToken(rpc, workspaceSlug, account.member.email),
+    });
+    const refused = await rejection(
+      cy("workspaceDrives.reorder", { workspaceSlug, linkIds: [b.linkId, a.linkId] }),
+    );
+    expect(refused.status).toBe(403);
+    expect(refused.message).toBe("Only a workspace admin can change the order");
+
+    const stale = await rejection(
+      rpc("workspaceDrives.reorder", { workspaceSlug, linkIds: [b.linkId] }),
+    );
+    expect(stale.status).toBe(409);
+    expect(stale.message).toBe(
+      "The list changed while you were ordering it. Reload the page and try again.",
+    );
+    expect(await order()).toEqual([a.linkId, b.linkId]);
+
+    await rpc("workspaceDrives.reorder", { workspaceSlug, linkIds: [b.linkId, a.linkId] });
+    expect(await order()).toEqual([b.linkId, a.linkId]);
+    const { workspaces } = await rpc<{
+      workspaces: { slug: string; firstDriveSlug: string | null }[];
+    }>("workspaces.list", {});
+    expect(workspaces.find((w) => w.slug === workspaceSlug)?.firstDriveSlug).toBe(b.slug);
+  });
+});

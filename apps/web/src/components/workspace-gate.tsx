@@ -7,7 +7,7 @@ import Link from "next/link";
 
 import { getInitials } from "@/lib/utils";
 import type { GateDestination, GateWorkspace } from "@/workspace/gate";
-import { assistantPath, mailPath, onboardingPath, workflowPath } from "@/workspace/path";
+import { assistantPath, mailRootPath, onboardingPath, workflowPath } from "@/workspace/path";
 
 const DESTINATIONS = {
   mail: { title: "Mail", icon: Mail },
@@ -35,7 +35,7 @@ function resourceSummary(destination: GateDestination, w: GateWorkspace): string
 function destHref(destination: keyof typeof DESTINATIONS, w: GateWorkspace): Route {
   if (destination === "assistant") return assistantPath(w.slug);
   if (destination === "workflow") return workflowPath(w.slug);
-  if (w.inboxMailboxSlug) return mailPath(w.slug, w.inboxMailboxSlug, "inbox");
+  if (w.inboxMailboxSlug) return mailRootPath(w.slug);
   return onboardingPath(w.slug);
 }
 

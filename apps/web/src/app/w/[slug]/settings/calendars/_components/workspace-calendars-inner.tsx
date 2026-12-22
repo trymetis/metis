@@ -32,11 +32,13 @@ import {
   serverProviders,
   serversForResource,
 } from "@/components/provider-meta";
+import { SortableList } from "@/components/sortable-list";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
 import type { CalendarProvider } from "@/connections/types";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
+import { invalidateWorkspaces } from "@/hooks/use-workspaces";
 import { orpc, rpc } from "@/lib/orpc";
-import { refreshQuery } from "@/lib/query-client";
+import { getQueryClient, refreshQuery } from "@/lib/query-client";
 import type { WorkspaceCalendar } from "@/server/schema";
 import { workspaceSettingsPath } from "@/workspace/path";
 
@@ -67,6 +69,26 @@ export function WorkspaceCalendarsInner() {
       refreshQuery(rpc.workspaces.getPolicy.queryKey({ input: scope })),
     ]);
   }
+  async function reorder(linkIds: string[]) {
+    const key = rpc.workspaceCalendars.list.queryKey({ input: scope });
+    getQueryClient().setQueryData(key, (prev) =>
+      prev
+        ? {
+            ...prev,
+            calendars: linkIds.flatMap((id) => prev.calendars.filter((row) => row.linkId === id)),
+          }
+        : prev,
+    );
+    try {
+      await orpc.workspaceCalendars.reorder({ ...scope, linkIds });
+      invalidateWorkspaces();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change the calendar order");
+    } finally {
+      await refresh();
+    }
+  }
+
   const [busy, setBusy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [flashing, setFlashing] = useState<string | null>(null);
@@ -210,8 +232,15 @@ export function WorkspaceCalendarsInner() {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          {data.calendars.map((cal) => {
+        <SortableList
+          className="flex flex-col gap-2"
+          items={data.calendars}
+          idOf={(cal) => cal.linkId}
+          labelOf={(cal) => `${cal.email} (/${cal.slug})`}
+          enabled={isAdmin}
+          onReorder={(ids) => void reorder(ids)}
+        >
+          {(cal, handle) => {
             const meta = RESOURCE_PROVIDER_META.calendar[cal.provider];
             const open = expanded === cal.linkId;
             const canEdit = isAdmin || cal.ownedByMe;
@@ -227,6 +256,7 @@ export function WorkspaceCalendarsInner() {
                 )}
               >
                 <div className="flex flex-wrap items-center gap-3 p-3">
+                  {handle}
                   {cal.image ? (
                     // oxlint-disable-next-line nextjs/no-img-element --avatars are data URLs / external CDN; next/image adds no value here
                     <img
@@ -308,8 +338,8 @@ export function WorkspaceCalendarsInner() {
                 )}
               </div>
             );
-          })}
-        </div>
+          }}
+        </SortableList>
       )}
 
       <AlertDialog

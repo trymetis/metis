@@ -92,7 +92,10 @@ export async function getAddressBookSession(
   return addressBookSessionFor(appUser, addressBookSlug);
 }
 
+export async function workspaceAddressBookSlugs(workspaceId: string): Promise<string[]> {
+  return (await listWorkspaceAddressBooks(workspaceId)).map((row) => row.slug);
+}
+
 export async function firstAddressBookSlug(workspaceId: string): Promise<string | null> {
-  const all = await listWorkspaceAddressBooks(workspaceId);
-  return all[0]?.slug ?? null;
+  return (await workspaceAddressBookSlugs(workspaceId))[0] ?? null;
 }

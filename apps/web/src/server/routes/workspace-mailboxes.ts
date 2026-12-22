@@ -8,7 +8,9 @@ import {
   getWorkspaceMailboxByLinkId,
   listUnattachedMailboxes,
   listWorkspaceMailboxes,
+  reorderWorkspaceMailboxes,
 } from "@/connections";
+import { isAdmin } from "@/workspace";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
@@ -19,6 +21,7 @@ import {
   listWorkspaceMailboxesOutputSchema,
   successSchema,
   workspaceScopeSchema,
+  reorderWorkspaceResourcesInputSchema,
 } from "../schema";
 
 export const workspaceMailboxesRouter = {
@@ -97,8 +100,7 @@ export const workspaceMailboxesRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Mailbox not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can remove someone else's mailbox",
         });
@@ -115,6 +117,23 @@ export const workspaceMailboxesRouter = {
         targetUserId: link.userId,
         targetLabel: link.email,
       });
+      return { success: true as const };
+    }),
+
+  reorder: workspaceSession(reorderWorkspaceResourcesInputSchema)
+    .output(successSchema)
+    .handler(async ({ input, context }) => {
+      const { appUser } = context;
+      if (!isAdmin(appUser.workspaceRole)) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only a workspace admin can change the order",
+        });
+      }
+      if (!(await reorderWorkspaceMailboxes(appUser.workspaceId, input.linkIds))) {
+        throw new ORPCError("CONFLICT", {
+          message: "The list changed while you were ordering it. Reload the page and try again.",
+        });
+      }
       return { success: true as const };
     }),
 };

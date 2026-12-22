@@ -9,8 +9,10 @@ import {
   listUnattachedAddressBooks,
   listWorkspaceAddressBooks,
   setAddressBookVisibility,
+  reorderWorkspaceAddressBooks,
 } from "@/connections";
 import { listProviderBooks } from "@/ops/contacts";
+import { isAdmin } from "@/workspace";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
@@ -24,6 +26,7 @@ import {
   successSchema,
   workspaceAddressBookLinkInputSchema,
   workspaceScopeSchema,
+  reorderWorkspaceResourcesInputSchema,
 } from "../schema";
 
 export const workspaceAddressBooksRouter = {
@@ -114,8 +117,7 @@ export const workspaceAddressBooksRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Address book not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can remove someone else's address book",
         });
@@ -145,8 +147,7 @@ export const workspaceAddressBooksRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Address book not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can change what someone else's account shows",
         });
@@ -162,5 +163,22 @@ export const workspaceAddressBooksRouter = {
         linkId: link.linkId,
         visibleBookIds: input.visibleBookIds,
       };
+    }),
+
+  reorder: workspaceSession(reorderWorkspaceResourcesInputSchema)
+    .output(successSchema)
+    .handler(async ({ input, context }) => {
+      const { appUser } = context;
+      if (!isAdmin(appUser.workspaceRole)) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only a workspace admin can change the order",
+        });
+      }
+      if (!(await reorderWorkspaceAddressBooks(appUser.workspaceId, input.linkIds))) {
+        throw new ORPCError("CONFLICT", {
+          message: "The list changed while you were ordering it. Reload the page and try again.",
+        });
+      }
+      return { success: true as const };
     }),
 };

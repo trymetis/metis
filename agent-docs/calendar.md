@@ -73,7 +73,7 @@ The calendar resource, per-workspace visibility, `CalendarAdapter` and its Googl
 
 ## How it works
 
-- **Landing.** `/w/[slug]/c` redirects to the `all` calendar slug (`ALL_CALENDARS_SLUG`) when the workspace has any calendar, else shows the attach card.
+- **Landing.** `/w/[slug]/c` opens the calendar last open in this browser ([workspaces.md](workspaces.md)), else the `all` slug (`ALL_CALENDARS_SLUG`), when the workspace has any calendar; without one it shows the attach card.
 - **`CalendarAdapter` mirrors `MailAdapter` without pagination: the time window is the cursor.**
   - `CalendarSession` mirrors `MailSession`.
   - Cross-account reads merge-sort by start time and report per-account failures in `calendarErrors`.

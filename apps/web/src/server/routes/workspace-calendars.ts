@@ -9,8 +9,10 @@ import {
   listUnattachedCalendars,
   listWorkspaceCalendars,
   setCalendarVisibility,
+  reorderWorkspaceCalendars,
 } from "@/connections";
 import { listProviderCalendars } from "@/ops/calendar";
+import { isAdmin } from "@/workspace";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
@@ -25,6 +27,7 @@ import {
   successSchema,
   workspaceCalendarLinkInputSchema,
   workspaceScopeSchema,
+  reorderWorkspaceResourcesInputSchema,
 } from "../schema";
 
 export const workspaceCalendarsRouter = {
@@ -115,8 +118,7 @@ export const workspaceCalendarsRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Calendar not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can remove someone else's calendar",
         });
@@ -146,8 +148,7 @@ export const workspaceCalendarsRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Calendar not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can change what someone else's account shows",
         });
@@ -163,5 +164,22 @@ export const workspaceCalendarsRouter = {
         linkId: link.linkId,
         visibleCalendarIds: input.visibleCalendarIds,
       };
+    }),
+
+  reorder: workspaceSession(reorderWorkspaceResourcesInputSchema)
+    .output(successSchema)
+    .handler(async ({ input, context }) => {
+      const { appUser } = context;
+      if (!isAdmin(appUser.workspaceRole)) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only a workspace admin can change the order",
+        });
+      }
+      if (!(await reorderWorkspaceCalendars(appUser.workspaceId, input.linkIds))) {
+        throw new ORPCError("CONFLICT", {
+          message: "The list changed while you were ordering it. Reload the page and try again.",
+        });
+      }
+      return { success: true as const };
     }),
 };

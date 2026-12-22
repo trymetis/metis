@@ -27,6 +27,7 @@ Every member of a workspace has one of three roles. Each workspace has exactly o
 | Remove a resource they connected from the workspace                                                        | Yes                           | Yes         | Yes                          |
 | Remove a resource someone else connected                                                                   | Yes                           | Yes         | No                           |
 | Detach a mailbox, calendar, drive or address book with the **Detach from this workspace** action in search | Yes                           | Yes         | No                           |
+| [Change the order](/guide/workspaces/add-resources#change-the-order) of the workspace's resources          | Yes                           | Yes         | No                           |
 | Choose which calendars, address books and drive folders the workspace shows                                | Any account                   | Any account | Only accounts they connected |
 | See, create, edit and delete contacts in the address books the workspace shows                             | Yes                           | Yes         | Yes                          |
 

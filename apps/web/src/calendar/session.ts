@@ -96,7 +96,10 @@ export async function getCalendarSession(
   return calendarSessionFor(appUser, calendarSlug);
 }
 
+export async function workspaceCalendarSlugs(workspaceId: string): Promise<string[]> {
+  return (await listWorkspaceCalendars(workspaceId)).map((row) => row.slug);
+}
+
 export async function firstCalendarSlug(workspaceId: string): Promise<string | null> {
-  const all = await listWorkspaceCalendars(workspaceId);
-  return all[0]?.slug ?? null;
+  return (await workspaceCalendarSlugs(workspaceId))[0] ?? null;
 }

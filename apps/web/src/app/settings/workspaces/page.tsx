@@ -17,7 +17,7 @@ import {
   calendarRootPath,
   contactsRootPath,
   driveRootPath,
-  mailPath,
+  mailRootPath,
   onboardingPath,
 } from "@/workspace/path";
 
@@ -44,7 +44,7 @@ function resourceSummary(
 }
 
 function workspaceHref(w: WorkspaceItem) {
-  if (w.inboxMailboxSlug) return mailPath(w.slug, w.inboxMailboxSlug, "inbox");
+  if (w.inboxMailboxSlug) return mailRootPath(w.slug);
   if (w.firstCalendarSlug) return calendarRootPath(w.slug);
   if (w.firstDriveSlug) return driveRootPath(w.slug);
   if (w.firstAddressBookSlug) return contactsRootPath(w.slug);

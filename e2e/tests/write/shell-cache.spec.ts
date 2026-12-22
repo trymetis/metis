@@ -4,6 +4,7 @@ import { z } from "zod";
 import { enterCode, signIn } from "../auth";
 import { expect, type Rpc, rpcFor, test } from "../fixtures";
 import { APP, harness, SIGNED_OUT } from "../harness";
+import { lastOpened } from "../last-opened";
 import {
   enrollTotp,
   inviteToSignUp,
@@ -50,16 +51,21 @@ async function signInForm(page: Page) {
 }
 
 export default function shellCacheSpecs() {
-  test("Sign out deletes the browser's shell cache", async ({ browser, account }) => {
+  test("Sign out deletes the browser's shell cache and what was last open", async ({
+    browser,
+    account,
+  }) => {
     const { context, page } = await freshPage(browser);
     try {
       await signIn(page, account, () => harness.totp());
       await shellCached(page);
+      await expect.poll(() => lastOpened(page)).toHaveLength(1);
 
       await page.getByRole("button", { name: account.name, exact: true }).click();
       await page.getByRole("menuitem", { name: "Sign out" }).click();
       await signInForm(page);
       await expect.poll(() => hasShellCache(page)).toBe(false);
+      expect(await lastOpened(page)).toEqual([]);
     } finally {
       await context.close();
     }

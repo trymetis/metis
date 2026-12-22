@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 
 import { getAppUser, isWorkspaceUser } from "@/auth/session";
 import { AttachResourceCard } from "@/components/attach-resource-card";
-import { firstAddressBookSlug } from "@/contacts/session";
-import { ALL_ADDRESS_BOOKS_SLUG, contactsPath } from "@/workspace/path";
+import { workspaceAddressBookSlugs } from "@/contacts/session";
+import { ALL_ADDRESS_BOOKS_SLUG } from "@/workspace/path";
+
+import { OpenLast } from "../_components/open-last";
 
 export default async function ContactsIndexPage({ params }: PageProps<"/w/[slug]/p">) {
   const { slug } = await params;
@@ -12,8 +14,16 @@ export default async function ContactsIndexPage({ params }: PageProps<"/w/[slug]
   if (!appUser) redirect("/");
   if (!isWorkspaceUser(appUser)) redirect("/");
 
-  const first = await firstAddressBookSlug(appUser.workspaceId);
-  if (first) redirect(contactsPath(slug, ALL_ADDRESS_BOOKS_SLUG));
+  const slugs = await workspaceAddressBookSlugs(appUser.workspaceId);
+  if (slugs.length > 0) {
+    return (
+      <OpenLast
+        section="contacts"
+        slugs={[ALL_ADDRESS_BOOKS_SLUG, ...slugs]}
+        fallback={ALL_ADDRESS_BOOKS_SLUG}
+      />
+    );
+  }
 
   return <AttachResourceCard resource="addressbook" workspaceSlug={slug} />;
 }

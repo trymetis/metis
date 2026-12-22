@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 
 import { db } from "@/db";
 import { connection, mailbox, mailboxWorkspace, workspace, workspaceMember } from "@/db/schema";
@@ -13,7 +13,14 @@ import {
   getConnection,
   revokeConnectionIfUnused,
 } from "./connection-store";
+import { nextSortOrder, type OrderedLinks, planOrder } from "./link-order";
 import { type ConnectionProvider, hasProvider, isMailProvider, type MailProvider } from "./types";
+
+const LINKS: OrderedLinks = {
+  table: mailboxWorkspace,
+  workspaceId: mailboxWorkspace.workspaceId,
+  sortOrder: mailboxWorkspace.sortOrder,
+};
 
 export interface Mailbox extends Omit<Connection, "provider"> {
   id: string;
@@ -104,7 +111,7 @@ function workspaceMailboxQuery() {
 export async function listWorkspaceMailboxes(workspaceId: string): Promise<WorkspaceMailboxRow[]> {
   const rows = await workspaceMailboxQuery()
     .where(visibilityWhere(workspaceId))
-    .orderBy(desc(mailboxWorkspace.createdAt));
+    .orderBy(asc(mailboxWorkspace.sortOrder), desc(mailboxWorkspace.createdAt));
   return rows.map(withPolicy);
 }
 
@@ -248,6 +255,7 @@ export async function attachMailbox(args: {
     mailboxId,
     workspaceId,
     slug,
+    sortOrder: await nextSortOrder(LINKS, workspaceId),
     createdAt: new Date(),
   });
   return { linkId, slug };
@@ -266,4 +274,28 @@ export async function deleteMailbox(target: Mailbox): Promise<boolean> {
   const owner = await getConnection(target.connectionId, target.userId);
   if (!owner) return false;
   return revokeConnectionIfUnused(owner);
+}
+
+export async function reorderWorkspaceMailboxes(
+  workspaceId: string,
+  linkIds: readonly string[],
+): Promise<boolean> {
+  const visible = (await listWorkspaceMailboxes(workspaceId)).map((row) => row.linkId);
+  const current = (
+    await db
+      .select({ id: mailboxWorkspace.id })
+      .from(mailboxWorkspace)
+      .where(eq(mailboxWorkspace.workspaceId, workspaceId))
+      .orderBy(asc(mailboxWorkspace.sortOrder))
+  ).map((row) => row.id);
+  const order = planOrder(visible, current, linkIds);
+  if (!order) return false;
+  const [first, ...rest] = order.map((id, position) =>
+    db
+      .update(mailboxWorkspace)
+      .set({ sortOrder: position })
+      .where(and(eq(mailboxWorkspace.id, id), eq(mailboxWorkspace.workspaceId, workspaceId))),
+  );
+  if (first) await db.batch([first, ...rest]);
+  return true;
 }

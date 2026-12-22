@@ -33,11 +33,13 @@ import {
   serverProviders,
   serversForResource,
 } from "@/components/provider-meta";
+import { SortableList } from "@/components/sortable-list";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
 import type { MailProvider } from "@/connections/types";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
+import { invalidateWorkspaces } from "@/hooks/use-workspaces";
 import { orpc, rpc } from "@/lib/orpc";
-import { refreshQuery } from "@/lib/query-client";
+import { getQueryClient, refreshQuery } from "@/lib/query-client";
 import type { WorkspaceMailbox } from "@/server/schema";
 import { workspaceSettingsPath } from "@/workspace/path";
 
@@ -71,6 +73,26 @@ export function WorkspaceMailboxesInner() {
       refreshQuery(rpc.workspaces.getPolicy.queryKey({ input: scope })),
     ]);
   }
+  async function reorder(linkIds: string[]) {
+    const key = rpc.workspaceMailboxes.list.queryKey({ input: scope });
+    getQueryClient().setQueryData(key, (prev) =>
+      prev
+        ? {
+            ...prev,
+            mailboxes: linkIds.flatMap((id) => prev.mailboxes.filter((row) => row.linkId === id)),
+          }
+        : prev,
+    );
+    try {
+      await orpc.workspaceMailboxes.reorder({ ...scope, linkIds });
+      invalidateWorkspaces();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change the mailbox order");
+    } finally {
+      await refresh();
+    }
+  }
+
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmOn, setConfirmOn] = useState<{
     linkId: string;
@@ -153,6 +175,7 @@ export function WorkspaceMailboxesInner() {
   }
 
   const attachNotice = attachPolicyNotice(workspacePolicy, "mailbox");
+  const isAdmin = data?.viewerRole === "owner" || data?.viewerRole === "admin";
 
   return (
     <TooltipProvider delay={200}>
@@ -206,8 +229,15 @@ export function WorkspaceMailboxesInner() {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          {data.mailboxes.map((acc) => {
+        <SortableList
+          className="flex flex-col gap-2"
+          items={data.mailboxes}
+          idOf={(acc) => acc.linkId}
+          labelOf={(acc) => `${acc.email} (/${acc.slug})`}
+          enabled={isAdmin}
+          onReorder={(ids) => void reorder(ids)}
+        >
+          {(acc, handle) => {
             const meta = serverMeta(
               RESOURCE_PROVIDER_META.mailbox[acc.provider],
               acc.provider,
@@ -224,6 +254,7 @@ export function WorkspaceMailboxesInner() {
                 key={acc.linkId}
                 className="flex flex-wrap items-center gap-3 rounded-xl border p-3 transition-colors border-border bg-surface"
               >
+                {handle}
                 {acc.image ? (
                   // oxlint-disable-next-line nextjs/no-img-element --avatars are data URLs / external CDN; next/image adds no value here
                   <img
@@ -309,8 +340,8 @@ export function WorkspaceMailboxesInner() {
                 </Button>
               </div>
             );
-          })}
-        </div>
+          }}
+        </SortableList>
       )}
 
       <AlertDialog

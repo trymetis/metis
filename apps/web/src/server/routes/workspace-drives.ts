@@ -9,8 +9,10 @@ import {
   listUnattachedDrives,
   listWorkspaceDrives,
   setDriveVisibility,
+  reorderWorkspaceDrives,
 } from "@/connections";
 import { listProviderRoots } from "@/ops/drive";
+import { isAdmin } from "@/workspace";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
@@ -25,6 +27,7 @@ import {
   successSchema,
   workspaceDriveLinkInputSchema,
   workspaceScopeSchema,
+  reorderWorkspaceResourcesInputSchema,
 } from "../schema";
 
 export const workspaceDrivesRouter = {
@@ -98,8 +101,7 @@ export const workspaceDrivesRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Drive not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can remove someone else's drive",
         });
@@ -129,8 +131,7 @@ export const workspaceDrivesRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Drive not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can change what someone else's drive shows",
         });
@@ -153,8 +154,7 @@ export const workspaceDrivesRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Drive not found" });
       }
 
-      const isAdmin = appUser.workspaceRole === "owner" || appUser.workspaceRole === "admin";
-      if (!isAdmin && link.userId !== appUser.userId) {
+      if (!isAdmin(appUser.workspaceRole) && link.userId !== appUser.userId) {
         throw new ORPCError("FORBIDDEN", {
           message: "Only an admin can change what someone else's drive shows",
         });
@@ -167,5 +167,22 @@ export const workspaceDrivesRouter = {
       });
 
       return { linkId: link.linkId, visibleRootIds: input.visibleRootIds };
+    }),
+
+  reorder: workspaceSession(reorderWorkspaceResourcesInputSchema)
+    .output(successSchema)
+    .handler(async ({ input, context }) => {
+      const { appUser } = context;
+      if (!isAdmin(appUser.workspaceRole)) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only a workspace admin can change the order",
+        });
+      }
+      if (!(await reorderWorkspaceDrives(appUser.workspaceId, input.linkIds))) {
+        throw new ORPCError("CONFLICT", {
+          message: "The list changed while you were ordering it. Reload the page and try again.",
+        });
+      }
+      return { success: true as const };
     }),
 };

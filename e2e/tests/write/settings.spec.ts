@@ -3,8 +3,10 @@ import type { Page } from "@playwright/test";
 
 import { withTotp } from "../../clients/totp";
 import { enterCode, signIn } from "../auth";
+import { dragOnto } from "../chat";
 import { expect, test, uniqueName } from "../fixtures";
 import { type Account, APP, calendarPath, harness, SIGNED_OUT, workspacePath } from "../harness";
+import { lastOpened } from "../last-opened";
 import { enrollTotp, ensureSecondUser, secondUserContext, totpFor } from "../second-user";
 
 function accountCard(page: Page, email: string) {
@@ -502,6 +504,73 @@ export default function settingsSpecs() {
       }
     } finally {
       await second.context.close();
+    }
+  });
+
+  test("a workspace admin drags a drive to the top and Drive opens it", async ({
+    page,
+    account,
+    rpc,
+  }) => {
+    const list = () =>
+      rpc<{ drives: { linkId: string; email: string; slug: string }[] }>("workspaceDrives.list", {
+        workspaceSlug: account.workspaceSlug,
+      });
+    const { drives } = await list();
+    const original = drives.map((d) => d.linkId);
+    const last = drives.at(-1);
+    if (!last || drives.length < 2) throw new Error("the seeded workspace needs two drives");
+    try {
+      await page.goto(workspacePath(account, "/settings/drives"));
+      const handle = page.getByRole("button", { name: `Move ${last.email} (/${last.slug})` });
+      await expect(handle).toBeVisible();
+      const saved = page.waitForResponse("**/rpc/workspaceDrives/reorder");
+      await dragOnto(page, handle, page.getByRole("heading", { name: "Drives", exact: true }));
+      expect((await saved).ok()).toBe(true);
+      await expect.poll(async () => (await list()).drives[0]?.linkId).toBe(last.linkId);
+
+      await page.goto(workspacePath(account, "/d"));
+      await expect(page).toHaveURL(new RegExp(`/d/${last.slug}(?:[/?#]|$)`));
+    } finally {
+      await rpc("workspaceDrives.reorder", {
+        workspaceSlug: account.workspaceSlug,
+        linkIds: original,
+      });
+    }
+  });
+
+  test("Drive opens the first drive once the last opened one is removed from the workspace", async ({
+    page,
+    rpc,
+  }, testInfo) => {
+    const { slug: workspaceSlug } = await rpc<{ slug: string }>("workspaces.create", {
+      name: uniqueName(testInfo),
+    });
+    try {
+      const { drives } = await rpc<{ drives: { driveId: string }[] }>(
+        "workspaceDrives.attachable",
+        { workspaceSlug },
+      );
+      const [one, two] = drives;
+      if (!one || !two) throw new Error("Ana needs two drives to link");
+      const attach = (driveId: string) =>
+        rpc<{ linkId: string; slug: string }>("workspaceDrives.attach", { workspaceSlug, driveId });
+      const first = await attach(one.driveId);
+      const last = await attach(two.driveId);
+
+      const root = `/w/${workspaceSlug}/d`;
+      await page.goto(root);
+      await expect(page).toHaveURL(new RegExp(`${root}/${first.slug}$`));
+      await page.goto(`${root}/${last.slug}`);
+      await expect.poll(() => lastOpened(page)).toContain(last.slug);
+      await page.goto(root);
+      await expect(page).toHaveURL(new RegExp(`${root}/${last.slug}$`));
+
+      await rpc("workspaceDrives.detach", { workspaceSlug, linkId: last.linkId });
+      await page.goto(root);
+      await expect(page).toHaveURL(new RegExp(`${root}/${first.slug}$`));
+    } finally {
+      await withTotp((code) => rpc("workspaces.delete", { workspaceSlug, code }));
     }
   });
 }

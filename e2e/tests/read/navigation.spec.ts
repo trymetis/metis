@@ -1,5 +1,6 @@
 import { expect, test } from "../fixtures";
-import { mailPath, workspacePath } from "../harness";
+import { calendarPath, mailPath, workspacePath } from "../harness";
+import { lastOpened } from "../last-opened";
 import { mailList, mailRow, messageToolbar, openMail, showTab } from "../mail";
 
 test("an unknown workspace or mailbox redirects to one the user can reach, and an unknown page is a 404", async ({
@@ -11,6 +12,42 @@ test("an unknown workspace or mailbox redirects to one the user can reach, and a
   await page.goto(workspacePath(account, "/m/no-such-mailbox/inbox"));
   await expect(page).toHaveURL(new RegExp(`${mailPath(account)}$`));
   expect((await page.goto("/dashboard/no-such-page"))?.status()).toBe(404);
+});
+
+test("Mail, Calendar, Drive and Contacts reopen what was last open in this browser", async ({
+  page,
+  account,
+  rpc,
+}) => {
+  const ws = { workspaceSlug: account.workspaceSlug };
+  const { drives } = await rpc<{ drives: { slug: string }[] }>("workspaceDrives.list", ws);
+  const { addressBooks } = await rpc<{ addressBooks: { slug: string }[] }>(
+    "workspaceAddressBooks.list",
+    ws,
+  );
+  const drive = drives.at(-1)?.slug;
+  const book = addressBooks.at(-1)?.slug;
+  if (!drive || drives.length < 2 || !book) {
+    throw new Error("the seeded workspace needs two drives and an address book");
+  }
+  const rail = page.getByRole("navigation", { name: "App navigation" });
+  const opened = [
+    ["Mail", "all", workspacePath(account, "/m/all/inbox")],
+    ["Calendar", account.calendarSlug, calendarPath(account)],
+    ["Drive", drive, workspacePath(account, `/d/${drive}`)],
+    ["Contacts", book, workspacePath(account, `/p/${book}/all`)],
+  ] as const;
+
+  for (const [name, slug, path] of opened) {
+    await page.goto(path);
+    await expect.poll(() => lastOpened(page), name).toContain(slug);
+    await page.goto(workspacePath(account, "/settings/general"));
+    await rail.getByRole("link", { name, exact: true }).click();
+    await expect(page, name).toHaveURL(new RegExp(`${path}(?:[?#]|$)`));
+  }
+
+  await page.goto(workspacePath(account));
+  await expect(page).toHaveURL(new RegExp(`${workspacePath(account, "/m/all/inbox")}$`));
 });
 
 test("? opens the keyboard shortcut help on mail, calendar and drive", async ({

@@ -27,6 +27,9 @@ What a workspace is, how it borrows mailboxes, calendars, drives and address boo
 - **A workspace only borrows a resource; the link row carries everything per-workspace.**
   - `mailbox_workspace`, `calendar_workspace`, `drive_workspace` and `address_book_workspace` hold the per-workspace `slug` and `ai_enabled`, unique per (resource, workspace) and per (workspace, slug).
   - The mailbox link also carries `phishing_detection_enabled`, the calendar link `visible_calendar_ids` ([calendar.md](calendar.md)), the drive link `visible_root_ids` ([drive.md](drive.md)), the address-book link `visible_book_ids` ([contacts.md](contacts.md)).
+- **Each kind's links are ordered by their `sort_order`, and the first is that kind's default** (`firstMailboxSlug` and its siblings, `workspaces.list` → `first*Slug`).
+  - Attach appends (`nextSortOrder`); a workspace admin reorders with `workspaceMailboxes.reorder` and its three siblings, which take the full list of link ids the workspace shows and refuse a list that no longer matches it (`planOrder` in `src/connections/link-order.ts`); links it hides, such as quarantined ones, keep their relative order after them.
+  - The order lives on the link rows, never in a JSON list, so it can't drift from the links that exist; the settings pages drag it through `src/components/sortable-list.tsx`.
 - **Every member sees every resource linked to the workspace; a resource is hidden from a workspace by detaching it.**
   - `visibilityWhere` in `src/connections/{mailbox,calendar,drive,address-book}-store.ts` filters only by workspace and quarantine, so lookups take no user or role.
   - A link's `visible_calendar_ids`, `visible_root_ids` and `visible_book_ids` narrow what the workspace shows of a resource, for every member alike.
@@ -93,7 +96,12 @@ What a workspace is, how it borrows mailboxes, calendars, drives and address boo
 
 ## How it works
 
-- **Landing.** `/w` redirects to the default workspace, or to `/settings/workspaces` when there is none. `/w/[slug]` lands on the first mailbox's inbox, else calendars, else drives, else onboarding (`onboardingPath`, the mailboxes settings page).
+- **Landing.** `/w` redirects to the default workspace, or to `/settings/workspaces` when there is none. `/w/[slug]` redirects to Mail when the workspace has a mailbox, else Calendar, else Drive, else Contacts, else onboarding (`onboardingPath`, the mailboxes settings page).
+- **Each section root (`/m`, `/c`, `/d`, `/p`) opens what this browser last had open there** (`src/workspace/last-opened.ts`, `localStorage`, one slug per workspace and section, composite `all` included).
+  - `RememberOpened` in the workspace layout records the slug from the URL. The root page lists the slugs that exist and `OpenLast` picks in the browser, because the server cannot read `localStorage`.
+  - With nothing remembered, or a slug that is not in the workspace, Mail and Drive open the first link and Calendar and Contacts open `all`.
+  - A link to a section goes to its root path, never to a resource it picked as the default.
+  - It never reaches the server, so no record exists there of what someone was working in, and each device keeps its own. The key names no user, so `clearLocalData` clears it on every web sign-out.
 - **Gate.** When the current workspace lacks what a surface needs and another workspace has it, `workspace-gate.tsx` renders an in-place chooser from `getWorkspaceGateData(userId, workspaceId, destination)`, ordered by `user_prefs.workspace_order`.
 - **AI policy.** A resource reaches any AI surface only when `workspaceAllowsAi` holds (the instance LLM is on and the workspace's `ai_policy` is not `off`) and its own link has `ai_enabled`.
 - **Phishing policy** resolves per mailbox link (`resolveMailboxPolicy`), and nothing runs while `phishingDetectionEnabled()` is false. The workspace's `phishing_detection_policy` is:

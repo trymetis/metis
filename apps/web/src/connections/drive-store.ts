@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 
 import { db } from "@/db";
 import { connection, drive, driveWorkspace, workspace, workspaceMember } from "@/db/schema";
@@ -13,7 +13,14 @@ import {
   getConnection,
   revokeConnectionIfUnused,
 } from "./connection-store";
+import { nextSortOrder, type OrderedLinks, planOrder } from "./link-order";
 import { type ConnectionProvider, type DriveProvider, hasProvider, isDriveProvider } from "./types";
+
+const LINKS: OrderedLinks = {
+  table: driveWorkspace,
+  workspaceId: driveWorkspace.workspaceId,
+  sortOrder: driveWorkspace.sortOrder,
+};
 
 export interface Drive extends Omit<Connection, "provider"> {
   id: string;
@@ -103,7 +110,7 @@ function workspaceDriveQuery() {
 export async function listWorkspaceDrives(workspaceId: string): Promise<WorkspaceDriveRow[]> {
   const rows = await workspaceDriveQuery()
     .where(visibilityWhere(workspaceId))
-    .orderBy(desc(driveWorkspace.createdAt));
+    .orderBy(asc(driveWorkspace.sortOrder), desc(driveWorkspace.createdAt));
   return rows.map(withPolicy);
 }
 
@@ -247,6 +254,7 @@ export async function attachDrive(args: {
     workspaceId,
     slug,
     visibleRootIds: [],
+    sortOrder: await nextSortOrder(LINKS, workspaceId),
     createdAt: new Date(),
   });
   return { linkId, slug };
@@ -278,4 +286,28 @@ export async function deleteDrive(target: Drive): Promise<boolean> {
   const owner = await getConnection(target.connectionId, target.userId);
   if (!owner) return false;
   return revokeConnectionIfUnused(owner);
+}
+
+export async function reorderWorkspaceDrives(
+  workspaceId: string,
+  linkIds: readonly string[],
+): Promise<boolean> {
+  const visible = (await listWorkspaceDrives(workspaceId)).map((row) => row.linkId);
+  const current = (
+    await db
+      .select({ id: driveWorkspace.id })
+      .from(driveWorkspace)
+      .where(eq(driveWorkspace.workspaceId, workspaceId))
+      .orderBy(asc(driveWorkspace.sortOrder))
+  ).map((row) => row.id);
+  const order = planOrder(visible, current, linkIds);
+  if (!order) return false;
+  const [first, ...rest] = order.map((id, position) =>
+    db
+      .update(driveWorkspace)
+      .set({ sortOrder: position })
+      .where(and(eq(driveWorkspace.id, id), eq(driveWorkspace.workspaceId, workspaceId))),
+  );
+  if (first) await db.batch([first, ...rest]);
+  return true;
 }

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 
 import { forgetCalendarLists } from "@/calendar/list-cache";
 import { uniqueCalendarSlug } from "@/calendar/slug";
@@ -14,12 +14,19 @@ import {
   getConnection,
   revokeConnectionIfUnused,
 } from "./connection-store";
+import { nextSortOrder, type OrderedLinks, planOrder } from "./link-order";
 import {
   type CalendarProvider,
   type ConnectionProvider,
   hasProvider,
   isCalendarProvider,
 } from "./types";
+
+const LINKS: OrderedLinks = {
+  table: calendarWorkspace,
+  workspaceId: calendarWorkspace.workspaceId,
+  sortOrder: calendarWorkspace.sortOrder,
+};
 
 export interface Calendar extends Omit<Connection, "provider"> {
   id: string;
@@ -109,7 +116,7 @@ function workspaceCalendarQuery() {
 export async function listWorkspaceCalendars(workspaceId: string): Promise<WorkspaceCalendarRow[]> {
   const rows = await workspaceCalendarQuery()
     .where(visibilityWhere(workspaceId))
-    .orderBy(desc(calendarWorkspace.createdAt));
+    .orderBy(asc(calendarWorkspace.sortOrder), desc(calendarWorkspace.createdAt));
   return rows.map(withPolicy);
 }
 
@@ -258,6 +265,7 @@ export async function attachCalendar(args: {
     workspaceId,
     slug,
     visibleCalendarIds: [],
+    sortOrder: await nextSortOrder(LINKS, workspaceId),
     createdAt: new Date(),
   });
   await forgetCalendarLists(workspaceId);
@@ -298,4 +306,29 @@ export async function deleteCalendar(target: Calendar): Promise<boolean> {
   const owner = await getConnection(target.connectionId, target.userId);
   if (!owner) return false;
   return revokeConnectionIfUnused(owner);
+}
+
+export async function reorderWorkspaceCalendars(
+  workspaceId: string,
+  linkIds: readonly string[],
+): Promise<boolean> {
+  const visible = (await listWorkspaceCalendars(workspaceId)).map((row) => row.linkId);
+  const current = (
+    await db
+      .select({ id: calendarWorkspace.id })
+      .from(calendarWorkspace)
+      .where(eq(calendarWorkspace.workspaceId, workspaceId))
+      .orderBy(asc(calendarWorkspace.sortOrder))
+  ).map((row) => row.id);
+  const order = planOrder(visible, current, linkIds);
+  if (!order) return false;
+  const [first, ...rest] = order.map((id, position) =>
+    db
+      .update(calendarWorkspace)
+      .set({ sortOrder: position })
+      .where(and(eq(calendarWorkspace.id, id), eq(calendarWorkspace.workspaceId, workspaceId))),
+  );
+  if (first) await db.batch([first, ...rest]);
+  await forgetCalendarLists(workspaceId);
+  return true;
 }

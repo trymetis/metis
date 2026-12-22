@@ -10,7 +10,7 @@ import {
   calendarRootPath,
   contactsRootPath,
   driveRootPath,
-  mailPath,
+  mailRootPath,
   onboardingPath,
 } from "@/workspace/path";
 
@@ -22,8 +22,9 @@ export default async function WorkspaceIndexPage({ params }: PageProps<"/w/[slug
   }
 
   const { workspaceId, workspaceSlug } = appUser;
-  const inbox = await firstMailboxSlug(workspaceId);
-  if (inbox) redirect(mailPath(workspaceSlug, inbox, "inbox"));
+  if (await firstMailboxSlug(workspaceId)) {
+    redirect(mailRootPath(workspaceSlug));
+  }
   if (await firstCalendarSlug(workspaceId)) {
     redirect(calendarRootPath(workspaceSlug));
   }

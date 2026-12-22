@@ -37,6 +37,16 @@ export function writeStoredItem(key: string, value: string | null): void {
   for (const listener of listeners) listener();
 }
 
+export function clearStoredItems(prefix: string): void {
+  let keys: string[] = [];
+  try {
+    keys = Object.keys(window.localStorage).filter((key) => key.startsWith(prefix));
+  } catch {
+    return;
+  }
+  for (const key of keys) writeStoredItem(key, null);
+}
+
 function subscribeNothing() {
   return () => {};
 }

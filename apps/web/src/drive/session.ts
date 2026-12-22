@@ -110,7 +110,10 @@ export async function getDriveSession(
   return driveSessionFor(appUser, driveSlug);
 }
 
+export async function workspaceDriveSlugs(workspaceId: string): Promise<string[]> {
+  return (await listWorkspaceDrives(workspaceId)).map((row) => row.slug);
+}
+
 export async function firstDriveSlug(workspaceId: string): Promise<string | null> {
-  const all = await listWorkspaceDrives(workspaceId);
-  return all[0]?.slug ?? null;
+  return (await workspaceDriveSlugs(workspaceId))[0] ?? null;
 }

@@ -22,13 +22,33 @@ Every account gets a personal workspace when it is created. It is named after yo
 
 ## Where a workspace opens
 
-When you open a workspace, Metis Suite takes you to the inbox of its first mailbox.
+When you open a workspace, Metis Suite takes you to the **Inbox** of the mailbox you last had open there. The first time, it opens the first mailbox. See [What each section opens](#what-each-section-opens).
 
 - If the workspace has no mailbox, it opens the calendar instead, then the drive, then Contacts.
 - If it has none of these, it opens a page titled "Nothing in this workspace yet", where you can add a mailbox. See [Connect your first mailbox](/guide/get-started/connect-your-first-mailbox).
 - If you open a link to a workspace you cannot reach, Metis Suite takes you to one you can.
 
 Signing in takes you to your default workspace. See [Switch between workspaces](/guide/workspaces/switch-workspaces#choose-your-default-workspace).
+
+### What each section opens
+
+When you come to **Mail**, **Calendar**, **Drive** or **Contacts** from somewhere else, the section opens what you last had open in it:
+
+| Section      | The first time                            | After that                                                     |
+| ------------ | ----------------------------------------- | -------------------------------------------------------------- |
+| **Mail**     | The **Inbox** of the first mailbox        | The **Inbox** of the mailbox you last had open                 |
+| **Calendar** | **All calendars**                         | The calendar account you last had open                         |
+| **Drive**    | The top level of the first drive          | The top level of the drive you last had open                   |
+| **Contacts** | **All contacts** in **All address books** | **All contacts** in the address book account you last had open |
+
+"First" means first in the order the workspace's owners and admins set. See [Change the order](/guide/workspaces/add-resources#change-the-order).
+
+- **All inboxes**, **All calendars**, **All drives** and **All address books** count too. If you last had **All inboxes** open, **Mail** opens **All inboxes**.
+- It does not matter how you opened it: with the switcher, from search or from a link.
+- Each workspace has its own last opened mailbox, calendar account, drive and address book account.
+- They are kept in this browser only. Another browser, the desktop app and the mobile app each keep their own.
+- If the one you last had open is no longer in the workspace, the section opens as it does the first time. What it opens then counts as the last one you had open.
+- [Signing out](/guide/account/sign-in#sign-out) clears them for every workspace. So does clearing this site's data in your browser. After that, each section opens as it does the first time.
 
 ## Who sees what
 

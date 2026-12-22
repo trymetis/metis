@@ -8,17 +8,21 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
+- One migration adds the order of each workspace's mailboxes, calendars, address books and drives, keeping today's order; preflight applies it on upgrade.
 - One migration adds the **Time format** preference (Automatic for everyone); preflight applies it on upgrade.
 - One migration renames the **Clean tracking from links** preference's column, keeping each user's choice; preflight applies it on upgrade.
 
 ### Added
 
+- Workspace admins drag a workspace's mailboxes, calendars, address books and drives into order in its settings.
 - **Time format** in Settings › Account › Date and time shows every time in 12-hour or 24-hour form, or follows your browser's language (Automatic), across the calendar, the event editor, mail, search, summary cards, workflows, the dashboard, printed messages and sign-in alert emails.
 - Web links in a calendar event's location and description, a contact's website and notes, and the search preview open in a new tab. A location that is only a link gets a copy button.
 - **Add device** in Settings › Account signs in the Metis desktop or mobile app with a QR code or a 10-character code, after you confirm it's you, without signing in through a browser on that device. The code works once, for one minute, and the dialog shows which device used it with a button to sign it out again.
 
 ### Changed
 
+- Mail, Calendar, Contacts and Drive open the mailbox, calendar, address book or drive you last had open in that workspace on that browser. Until you open one there, or once it is removed, Mail and Drive open the workspace's first one, and Calendar and Contacts show all of them. Signing out forgets it.
+- A mailbox, calendar, address book or drive added to a workspace goes to the end of its list instead of the top.
 - **Where you're signed in**, sign-in alert emails and Security activity name a session of the desktop or mobile app "Metis app on" its operating system. Mobile app sessions need the app version that ships with this change.
 - **Clean tracking from links** in Settings › Privacy also cleans links in calendar events, contacts and the search preview, not only in mail.
 - The event popover and the search preview show an event's whole description, and the search preview shows a message's whole text, instead of cutting them off.

@@ -32,11 +32,13 @@ import {
   serverProviders,
   serversForResource,
 } from "@/components/provider-meta";
+import { SortableList } from "@/components/sortable-list";
 import { TotpConfirmDialog } from "@/components/totp-confirm-dialog";
 import type { AddressBookProvider } from "@/connections/types";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
+import { invalidateWorkspaces } from "@/hooks/use-workspaces";
 import { orpc, rpc } from "@/lib/orpc";
-import { refreshQuery } from "@/lib/query-client";
+import { getQueryClient, refreshQuery } from "@/lib/query-client";
 import type { WorkspaceAddressBook } from "@/server/schema";
 import { workspaceSettingsPath } from "@/workspace/path";
 
@@ -71,6 +73,28 @@ export function WorkspaceAddressBooksInner() {
       refreshQuery(rpc.workspaces.getPolicy.queryKey({ input: scope })),
     ]);
   }
+  async function reorder(linkIds: string[]) {
+    const key = rpc.workspaceAddressBooks.list.queryKey({ input: scope });
+    getQueryClient().setQueryData(key, (prev) =>
+      prev
+        ? {
+            ...prev,
+            addressBooks: linkIds.flatMap((id) =>
+              prev.addressBooks.filter((row) => row.linkId === id),
+            ),
+          }
+        : prev,
+    );
+    try {
+      await orpc.workspaceAddressBooks.reorder({ ...scope, linkIds });
+      invalidateWorkspaces();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change the address book order");
+    } finally {
+      await refresh();
+    }
+  }
+
   const [busy, setBusy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [flashing, setFlashing] = useState<string | null>(null);
@@ -214,8 +238,15 @@ export function WorkspaceAddressBooksInner() {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          {data.addressBooks.map((book) => {
+        <SortableList
+          className="flex flex-col gap-2"
+          items={data.addressBooks}
+          idOf={(book) => book.linkId}
+          labelOf={(book) => `${book.email} (/${book.slug})`}
+          enabled={isAdmin}
+          onReorder={(ids) => void reorder(ids)}
+        >
+          {(book, handle) => {
             const meta = RESOURCE_PROVIDER_META.addressbook[book.provider];
             const open = expanded === book.linkId;
             const canEdit = isAdmin || book.ownedByMe;
@@ -231,6 +262,7 @@ export function WorkspaceAddressBooksInner() {
                 )}
               >
                 <div className="flex flex-wrap items-center gap-3 p-3">
+                  {handle}
                   {book.image ? (
                     // oxlint-disable-next-line nextjs/no-img-element --avatars are data URLs / external CDN; next/image adds no value here
                     <img
@@ -312,8 +344,8 @@ export function WorkspaceAddressBooksInner() {
                 )}
               </div>
             );
-          })}
-        </div>
+          }}
+        </SortableList>
       )}
 
       <AlertDialog
