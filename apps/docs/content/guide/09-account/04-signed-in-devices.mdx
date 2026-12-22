@@ -1,11 +1,13 @@
 ---
 title: Manage signed-in devices
-description: See every browser signed in to your account and sign out the ones you do not recognize.
+description: See every browser and Metis app signed in to your account, sign in the desktop or mobile app with a code, and sign out the ones you do not recognize.
 ---
 
-The **Account** settings page shows your profile and every browser that is signed in to your account right now. Check it if you signed in on a shared computer, lost a device, or see something you do not recognize.
+The **Account** settings page shows your profile and every browser and Metis app that is signed in to your account right now. Check it if you signed in on a shared computer, lost a device, or see something you do not recognize.
 
-The same page also has the **Date and time** card, where you choose how times show. See [Choose how times show](/guide/account/time-format). Below the list of browsers is the **Export your data** card. See [Export your data](/guide/account/export-your-data).
+From the same page, you can also sign in the Metis Suite desktop or mobile app with a code. See [Add a device](#add-a-device).
+
+The page also has the **Date and time** card, where you choose how times show. See [Choose how times show](/guide/account/time-format). Below the list of devices is the **Export your data** card. See [Export your data](/guide/account/export-your-data).
 
 The **Review your sessions** button in a [sign-in alert](/guide/account/sign-in-alerts) email opens this page.
 
@@ -16,7 +18,7 @@ The **Review your sessions** button in a [sign-in alert](/guide/account/sign-in-
 
 <Shot
   name="account/account"
-  alt="The Account settings page with your profile, the Date and time card and the list of signed-in browsers"
+  alt="The Account settings page with your profile, the Date and time card, and the list of signed-in browsers and apps with the Add device button"
 />
 
 ## Your profile
@@ -25,19 +27,64 @@ The **Profile** card shows your **Name** and **Email**. You cannot change them i
 
 ## See where you are signed in
 
-The section **Where you're signed in** lists "Every browser currently signed into this account." Each row shows:
+The section **Where you're signed in** lists "Every browser and Metis app currently signed into this account." Each row shows:
 
-- The browser and system, for example "Chrome 130 on Windows".
-- A **This device** badge on the browser you are using now.
+- The browser and system, for example "Chrome 130 on Windows". The [desktop app](/guide/apps/desktop-app) and the [mobile app](/guide/apps/mobile-app) show as "Metis app on" followed by the system, for example "Metis app on Android" or "Metis app on macOS". If the system is not known, the row says "Metis app".
+- A **This device** badge on the browser or app you are using now.
 - The network address it signed in from, when it was last active, and when the session expires.
 
-## Sign out one browser
+## Add a device
 
-Click **Sign out** on that browser's row. It is signed out right away. You do not need a code for this.
+**Add device** signs in the Metis Suite desktop app or mobile app as you, with a code from a device where you are already signed in. You do not need to sign in through a browser on the new device. You can show the code in a browser, or in a Metis app that is already signed in.
 
-You cannot sign out the browser you are using from this list. To do that, use **Sign out** in your account menu.
+This is not **Add another device** on the **Security** page, which adds your authenticator app on a second phone. See [Add another device](/guide/account/two-factor-authentication#add-another-device).
 
-## Sign out every other browser
+1. On the **Account** page, under **Where you're signed in**, click **Add device**. The box **Add a device** opens.
+2. Confirm it's you with a code from your authenticator app, a backup code or a passkey. See [Confirm it's you](/guide/workspaces/about-workspaces#confirm-its-you). Here, you can click **Show code** 10 times a minute instead. See [If something goes wrong](#if-something-goes-wrong).
+3. Click **Show code**. The box shows a QR code and a code of 10 characters, in two groups of five, for example `7KD2M-QX40P`.
+
+<Shot
+  name="account/add-device"
+  alt="The Add a device box with a QR code, the 10-character device code below it and the time left before it expires"
+/>
+
+4. In the app on the other device, choose **Sign in with another device**. Then scan the QR code, or type the code. See [Desktop app](/guide/apps/desktop-app#sign-in-with-another-device) or [Mobile app](/guide/apps/mobile-app#sign-in-with-another-device).
+5. When the app is signed in, the box says **Device added** and names the device, for example "Metis app on Android is signed in. If that wasn't you, sign it out now." The new device also shows in the list under **Where you're signed in**.
+6. Click **Done**.
+
+If the device in **Device added** is not yours, click **Sign out** in the box. The device is signed out right away, and the box says **Device signed out**. You do not need a code for this. If it fails, the box shows what went wrong, or "Could not sign that device out".
+
+### About the code
+
+- The code works for 60 seconds. The box counts down: "Expires in 42 seconds. Anyone with this code can sign in as you until then, so never send it to anyone."
+- The code works once, and signs in one device. The QR code and the typed code go together: when one is used, the other stops working too.
+- The code has the digits 0 to 9 and the letters A to Z, except I, L, O and U. A round character is always the digit zero. The box draws zero with a slash.
+- Your account has one code at a time. If you show a new code, for example in a second browser, the earlier code stops working. Within a few seconds, the earlier box says **Code expired**.
+- To stop a code before it is used, click **Cancel**, press Escape or click outside the box. The code stops working right away.
+
+### If the code expires
+
+If no device uses the code within 60 seconds, the box says **Code expired** and "No device used the code in time. Get a new one to try again."
+
+- Click **New code** to start again. You must confirm it's you again before the new code shows.
+- Click **Close** to stop.
+
+### If something goes wrong
+
+These messages show in the box after you click **Show code**:
+
+- "Invalid authenticator or backup code": the code you typed to confirm it's you is wrong. Type a new code from your authenticator app, or another backup code.
+- "Your passkey confirmation expired. Confirm with your passkey again.": confirm with your passkey again, then click **Show code**.
+- "Could not create a code": something else went wrong. Try again.
+- "Too many requests. Try again in 42 seconds.", or the time left: you clicked **Show code** too often. By default, you can click it 10 times a minute. The person who runs your server can change this. Wait for the time shown (at most 1 minute with the default), then try again.
+
+## Sign out one browser or app
+
+Click **Sign out** on that row. It is signed out right away. You do not need a code for this.
+
+You cannot sign out the browser or app you are using from this list. To do that, use **Sign out** in your account menu.
+
+## Sign out every other browser and app
 
 The **Sign out all** button appears when you are signed in somewhere else too.
 
@@ -49,4 +96,4 @@ The **Sign out all** button appears when you are signed in somewhere else too.
 
 The other sessions end immediately.
 
-Changing your password also signs out every other browser. See [Change or reset your password](/guide/account/change-or-reset-your-password).
+Changing your password also signs out every other browser and Metis app. See [Change or reset your password](/guide/account/change-or-reset-your-password).

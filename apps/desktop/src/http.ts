@@ -4,6 +4,13 @@ import { z } from "zod";
 export interface JsonResponse {
   status: number;
   json: unknown;
+  retryAfter: number | null;
+}
+
+function retryAfterSeconds(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const seconds = Number(raw);
+  return raw !== undefined && Number.isFinite(seconds) ? seconds : null;
 }
 
 export function requestJson(
@@ -22,6 +29,7 @@ export function requestJson(
       redirect: "error",
     });
     request.setHeader("Accept", "application/json");
+    request.setHeader("User-Agent", session.getUserAgent());
     if (body !== undefined) {
       request.setHeader("Content-Type", "application/json");
     }
@@ -38,7 +46,13 @@ export function requestJson(
         } catch {
           json = null;
         }
-        resolve({ status: response.statusCode, json });
+        resolve({
+          status: response.statusCode,
+          json,
+          retryAfter: retryAfterSeconds(
+            response.headers["x-retry-after"] ?? response.headers["retry-after"],
+          ),
+        });
       });
     });
     request.on("error", reject);

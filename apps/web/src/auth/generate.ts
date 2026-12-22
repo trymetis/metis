@@ -27,6 +27,7 @@ export const auth = {
     sendVerificationEmail: async () => {},
     onSignIn: async () => {},
     onTwoFactorEvent: async () => {},
+    onDeviceLinked: async () => {},
     onTwoFactorRedirect: () => {},
   }),
 };

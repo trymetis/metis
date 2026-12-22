@@ -20,6 +20,7 @@ import { useState } from "react";
 import { authClient } from "@/auth/client";
 import { clearLocalData } from "@/auth/local-data";
 import { describeUserAgent } from "@/auth/user-agent";
+import { AddDeviceDialog } from "@/components/add-device-dialog";
 import { TwoFactorInput } from "@/components/two-factor-input";
 import { useTwoFactorCode } from "@/hooks/use-two-factor-code";
 import { orpc, rpc } from "@/lib/orpc";
@@ -49,6 +50,7 @@ export function SessionsSection() {
     actionError ?? (query.error ? query.error.message || "Could not load your sessions" : null);
   const [includeCurrent, setIncludeCurrent] = useState(false);
   const [revokeOpen, setRevokeOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const code = useTwoFactorCode();
 
   async function load() {
@@ -106,72 +108,79 @@ export function SessionsSection() {
         <div>
           <h2 className="text-[15px] font-medium text-foreground">Where you&rsquo;re signed in</h2>
           <p className="mt-1 text-[13px] text-faint">
-            Every browser currently signed into this account.
+            Every browser and Metis app currently signed into this account.
           </p>
         </div>
 
-        {others.length > 0 && (
-          <AlertDialog
-            open={revokeOpen}
-            onOpenChange={(open) => {
-              setRevokeOpen(open);
-              if (!open) {
-                setIncludeCurrent(false);
-                code.reset();
-              }
-            }}
-          >
-            <AlertDialogTrigger
-              render={
-                <Button variant="outline" className="shrink-0">
-                  Sign out all
-                </Button>
-              }
-            />
-            <AlertDialogContent size="lg">
-              <AlertDialogHeader>
-                <AlertDialogTitle>Sign out other browsers?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {others.length} other {others.length === 1 ? "session" : "sessions"} will end
-                  immediately.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" onClick={() => setAddOpen(true)}>
+            Add device
+          </Button>
+          <AddDeviceDialog open={addOpen} onOpenChange={setAddOpen} onLinked={load} />
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-panel px-3 py-2.5">
-                <Checkbox
-                  checked={includeCurrent}
-                  onCheckedChange={(v) => setIncludeCurrent(v)}
-                  className="mt-0.5"
-                />
-                <span>
-                  <span className="block text-[13px] font-medium text-foreground">
-                    Also sign out this device
+          {others.length > 0 && (
+            <AlertDialog
+              open={revokeOpen}
+              onOpenChange={(open) => {
+                setRevokeOpen(open);
+                if (!open) {
+                  setIncludeCurrent(false);
+                  code.reset();
+                }
+              }}
+            >
+              <AlertDialogTrigger
+                render={
+                  <Button variant="outline" className="shrink-0">
+                    Sign out all
+                  </Button>
+                }
+              />
+              <AlertDialogContent size="lg">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Sign out other browsers?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {others.length} other {others.length === 1 ? "session" : "sessions"} will end
+                    immediately.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-panel px-3 py-2.5">
+                  <Checkbox
+                    checked={includeCurrent}
+                    onCheckedChange={(v) => setIncludeCurrent(v)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-medium text-foreground">
+                      Also sign out this device
+                    </span>
+                    <span className="mt-0.5 block text-[12px] text-faint">
+                      You will be signed out here too and sent back to the sign-in page.
+                    </span>
                   </span>
-                  <span className="mt-0.5 block text-[12px] text-faint">
-                    You will be signed out here too and sent back to the sign-in page.
-                  </span>
-                </span>
-              </label>
+                </label>
 
-              <TwoFactorInput autoFocus field={code.field} />
-              {error && busy === "bulk" && (
-                <p className="text-center text-xs text-destructive-text">{error}</p>
-              )}
+                <TwoFactorInput autoFocus field={code.field} />
+                {error && busy === "bulk" && (
+                  <p className="text-center text-xs text-destructive-text">{error}</p>
+                )}
 
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={busy !== null}>Cancel</AlertDialogCancel>
-                <Button
-                  variant="destructive"
-                  disabled={busy !== null || !code.complete}
-                  onClick={revokeBulk}
-                >
-                  {busy === "bulk" && <Loader2 className="size-4 animate-spin" />}
-                  {includeCurrent ? "Sign out everywhere" : "Sign out others"}
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        )}
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={busy !== null}>Cancel</AlertDialogCancel>
+                  <Button
+                    variant="destructive"
+                    disabled={busy !== null || !code.complete}
+                    onClick={revokeBulk}
+                  >
+                    {busy === "bulk" && <Loader2 className="size-4 animate-spin" />}
+                    {includeCurrent ? "Sign out everywhere" : "Sign out others"}
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </div>
       </div>
 
       {error && (

@@ -80,6 +80,27 @@ export async function nativeLoginCode(challenge: string): Promise<string> {
   return z.object({ code: z.string() }).parse(await res.json()).code;
 }
 
+export async function devicePairing(): Promise<{ code: string; payload: string }> {
+  const account = await harness.account();
+  const cookie = await signIn(account.email, account.password, () => harness.totp());
+  const res = await fetch(`${APP}/api/auth/native/pair`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: APP,
+      cookie,
+      "x-totp-code": await harness.totp(),
+    },
+    body: "{}",
+  });
+  if (!res.ok) throw new Error(`/native/pair: HTTP ${res.status} ${await res.text()}`);
+  const { code, token, server } = z
+    .object({ code: z.string(), token: z.string(), server: z.string() })
+    .parse(await res.json());
+  const params = new URLSearchParams({ server, token });
+  return { code, payload: `metis-pair:v1?${params.toString()}` };
+}
+
 export async function deliverLink(shell: Shell, link: string): Promise<void> {
   const second = spawn(ELECTRON, ["--no-sandbox", X11, DESKTOP, link], {
     env: shell.env,

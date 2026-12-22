@@ -1,7 +1,9 @@
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { parseDeepLink, SCHEME, USER_AGENT_TOKEN } from "@metis/shell-core/links";
 import { decide, parse } from "@metis/shell-core/navigation";
+import { PAIR_INVALID_INPUT, planPairing } from "@metis/shell-core/pair";
 import { isRestorablePath, normalizeServer } from "@metis/shell-core/store";
 import {
   app,
@@ -17,7 +19,9 @@ import {
   net,
   powerMonitor,
   shell,
+  systemPreferences,
 } from "electron";
+import { z } from "zod";
 
 import {
   beginLogin,
@@ -25,6 +29,7 @@ import {
   completeLogin,
   connectTicketUrl,
   hasSession,
+  redeemPairing,
   StaleLoginError,
   signOut,
 } from "./auth";
@@ -34,7 +39,13 @@ import { findDeepLink } from "./links";
 import { log, logFile, urlPath } from "./log";
 import { attachNavigation } from "./navigation";
 import { DEFAULT_SETTINGS, MAX_ZOOM, MIN_ZOOM, readSettings, writeSettings } from "./settings";
-import type { OfflineReason, Settings, SettingsPayload, SettingsSection } from "./settings-types";
+import type {
+  OfflineReason,
+  PairResult,
+  Settings,
+  SettingsPayload,
+  SettingsSection,
+} from "./settings-types";
 import { readLastPath, readServer, resetStore, writeLastPath, writeServer } from "./store";
 import { hasTray, setTray } from "./tray";
 import {
@@ -54,6 +65,13 @@ const ICON = path.join(APP_PATH, "static", "icon.png");
 const PRELOAD = path.join(APP_PATH, "dist", "preload.js");
 const ZOOM_STEP = 0.1;
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write", "fullscreen", "notifications"]);
+const PAIR_PAGE = "pair";
+
+const pairRequestSchema = z.object({
+  text: z.string().max(2048),
+  server: z.string().max(2048).optional(),
+  confirmedServer: z.string().max(2048).optional(),
+});
 
 const NETWORK_ERRORS = new Set([
   -7, -15, -21, -100, -101, -102, -104, -105, -106, -109, -118, -130, -137, -324,
@@ -192,7 +210,7 @@ function rememberServerPage(raw: string) {
   }
 }
 
-function showLocal(page: "setup" | "signin", query: Record<string, string> = {}) {
+function showLocal(page: "setup" | "signin" | "pair", query: Record<string, string> = {}) {
   log("showing local screen", { page, ...query });
   window()
     .loadFile(rendererPage(page), { query })
@@ -317,6 +335,44 @@ async function handleLink(raw: string, source: string): Promise<boolean> {
     showLocal("signin", { error: errorText(error) });
   }
   return true;
+}
+
+async function pairDevice(input: unknown): Promise<PairResult> {
+  const request = pairRequestSchema.safeParse(input).data;
+  if (!request) return { ok: false, error: PAIR_INVALID_INPUT };
+
+  const plan = planPairing(request, readServer());
+
+  if (plan.kind === "error") return { ok: false, error: plan.error };
+  if (plan.kind === "confirm") return { ok: false, confirm: plan.confirm, server: plan.server };
+
+  const { server } = plan;
+
+  if (!(await checkServer(appSession(), server))) {
+    return { ok: false, error: `No Metis server answered at ${server}.` };
+  }
+
+  if (plan.switchFrom) {
+    log("switching server for pairing");
+    await signOut(appSession(), plan.switchFrom);
+    writeServer(null);
+    writeLastPath(null);
+    lastServerPath = null;
+  }
+
+  try {
+    await redeemPairing(appSession(), server, plan.secret);
+  } catch (error) {
+    log("pairing failed", { message: errorText(error) });
+    if (plan.switchFrom) showLocal(PAIR_PAGE, { error: errorText(error) });
+    return { ok: false, error: errorText(error) };
+  }
+
+  writeServer(server);
+  log("pairing completed");
+  await showServer(HOME_PATH);
+
+  return { ok: true };
 }
 
 async function connectInBrowser(url: string) {
@@ -652,6 +708,16 @@ function registerIpc() {
     await shell.openExternal(beginLogin(server));
   });
 
+  ipcMain.handle("metis:open-pair", (event) => {
+    if (!fromLocalPage(event)) return;
+    showLocal(PAIR_PAGE);
+  });
+
+  ipcMain.handle("metis:pair", async (event, input: unknown) => {
+    if (!fromLocalPage(event)) return { ok: false, error: "Not allowed." };
+    return pairDevice(input);
+  });
+
   ipcMain.handle("metis:change-server", async (event) => {
     if (!fromLocalPage(event)) return;
     closeSettings();
@@ -766,11 +832,53 @@ function registerIpc() {
   });
 }
 
+function isPairPage(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (
+      url.protocol === "file:" && url.pathname === pathToFileURL(rendererPage(PAIR_PAGE)).pathname
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function cameraAllowed(): Promise<boolean> {
+  if (process.platform !== "darwin") return true;
+  if (systemPreferences.getMediaAccessStatus("camera") === "granted") return true;
+  return systemPreferences.askForMediaAccess("camera");
+}
+
+async function answerCamera(callback: (granted: boolean) => void) {
+  let granted = false;
+
+  try {
+    granted = await cameraAllowed();
+  } catch {
+    granted = false;
+  }
+
+  callback(granted);
+}
+
 function guardPermissions() {
-  appSession().setPermissionRequestHandler((contents, permission, callback) => {
+  appSession().setPermissionRequestHandler((contents, permission, callback, details) => {
+    const url = contents.getURL();
+
+    if (permission === "media" && isPairPage(url)) {
+      const types = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
+      if (types.length === 0 || types.some((type) => type !== "video")) {
+        callback(false);
+        return;
+      }
+
+      void answerCamera(callback);
+      return;
+    }
+
     let origin: string | null = null;
     try {
-      origin = new URL(contents.getURL()).origin;
+      origin = new URL(url).origin;
     } catch {
       origin = null;
     }

@@ -12,7 +12,7 @@ import { CLIENT_IP_HEADER } from "@/lib/client-ip-header";
 import type { rateLimit } from "@/services/rate-limit";
 import { AUTH_RATE_LIMIT_SCOPE, type AuthRateLimits, RATE_LIMITS } from "@/services/rate-limits";
 
-import { native } from "./native";
+import { type LinkedDevice, native } from "./native";
 import { type CompletedSignIn, signInNotifier } from "./sign-in-notifier";
 import { twoFactor, type TwoFactorEvent, type TwoFactorOptions } from "./two-factor";
 
@@ -32,6 +32,7 @@ export interface AuthDeps {
   sendVerificationEmail: NonNullable<Options["emailVerification"]>["sendVerificationEmail"];
   onSignIn: (signIn: CompletedSignIn) => Promise<void>;
   onTwoFactorEvent: (event: TwoFactorEvent) => Promise<void>;
+  onDeviceLinked: (linked: LinkedDevice) => Promise<void>;
   onTwoFactorRedirect: TwoFactorOptions["onRedirect"];
 }
 
@@ -100,7 +101,7 @@ export function authOptions(deps: AuthDeps) {
         rateLimit: deps.rateLimits.twoFactor,
       }),
       signInNotifier(deps.onSignIn),
-      native(),
+      native({ onDeviceLinked: deps.onDeviceLinked }),
       jwt({
         jwt: {
           // FIXME(auth): pass workspaceId and role

@@ -17,6 +17,7 @@ const METHOD_LABELS: Record<SignInMethod, string> = {
   "backup-code": "Backup code",
   passkey: "Passkey",
   "native-app": "Desktop or mobile app, from a signed-in browser",
+  "device-link": "Desktop or mobile app, added from another signed-in device",
 };
 
 async function alertPrefs(userId: string): Promise<{ on: boolean; timeFormat: TimeFormat }> {

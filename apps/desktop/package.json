@@ -26,6 +26,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "catalog:",
     "electron-builder": "^26.18.0",
+    "jsqr": "^1.4.0",
     "lucide-react": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
@@ -66,7 +67,10 @@
     "mac": {
       "category": "public.app-category.productivity",
       "target": "dmg",
-      "identity": "-"
+      "identity": "-",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Metis Suite uses the camera to scan the QR code that signs this app in from another device."
+      }
     },
     "win": {
       "target": "nsis"

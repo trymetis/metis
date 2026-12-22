@@ -310,6 +310,59 @@ export default function settingsSpecs() {
     await expect(toggle).toHaveAttribute("aria-checked", "true");
   });
 
+  test("Add device shows a code that signs an app in once, and the new device can be signed out from the dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/account");
+    await page.getByRole("button", { name: "Add device", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a device" });
+    await enterCode(page, await harness.totp());
+    await dialog.getByRole("button", { name: "Show code", exact: true }).click();
+    await expect(dialog.getByRole("img", { name: "QR code for adding a device" })).toBeVisible();
+    const code = (await dialog.getByLabel("Device code").innerText()).trim();
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
+
+    const redeem = () =>
+      fetch(`${APP}/api/auth/native/pair/redeem`, {
+        method: "POST",
+        headers: {
+          origin: APP,
+          "content-type": "application/json",
+          "user-agent": "Mozilla/5.0 (Linux; Android 15) MetisSuite/0.1.1",
+        },
+        body: JSON.stringify({ code }),
+      });
+    expect((await redeem()).status).toBe(200);
+
+    const added = page.getByRole("dialog", { name: "Device added" });
+    await expect(added.getByText("Metis app on Android is signed in.")).toBeVisible();
+    expect((await redeem()).status).toBe(400);
+    await added.getByRole("button", { name: "Sign out", exact: true }).click();
+    const signedOut = page.getByRole("dialog", { name: "Device signed out" });
+    await expect(signedOut).toBeVisible();
+    await signedOut.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(signedOut).toBeHidden();
+  });
+
+  test("cancelling Add device stops its code from working", async ({ page }) => {
+    await page.goto("/settings/account");
+    await page.getByRole("button", { name: "Add device", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a device" });
+    await enterCode(page, await harness.totp());
+    await dialog.getByRole("button", { name: "Show code", exact: true }).click();
+    const code = (await dialog.getByLabel("Device code").innerText()).trim();
+    const cancelled = page.waitForResponse("**/api/auth/native/pair/cancel");
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect((await cancelled).ok()).toBe(true);
+    const res = await fetch(`${APP}/api/auth/native/pair/redeem`, {
+      method: "POST",
+      headers: { origin: APP, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   test("detach and delete a calendar the test connected itself", async ({ page, rpc, account }) => {
     const email = `${env.caldavStress.user}@demo.trymetis.email`;
     await rpc("connections.createCredential", {

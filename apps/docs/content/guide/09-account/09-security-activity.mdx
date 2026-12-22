@@ -7,10 +7,10 @@ The **Security activity** card lists security-relevant changes that involve you.
 
 It shows two kinds of change:
 
-- **Changes you made.** For example, you turned off two-factor authentication, added a passkey or an authenticator app, connected a mailbox, approved an MCP client, removed a member or sent an invite.
+- **Changes you made.** For example, you turned off two-factor authentication, added a passkey or an authenticator app, signed in an app with a code from **Add device**, connected a mailbox, approved an MCP client, removed a member or sent an invite.
 - **Changes other people made to you.** Someone changed your role in a workspace, removed you from a workspace, made you the owner of a workspace, changed your instance role, banned or unbanned your account, or detached your mailbox, calendar, drive or address book from a workspace. If the person who runs your server set up your account for you, you also see when they created it and handed it over to you.
 
-Metis Suite records only the changes in the [list below](#what-is-recorded). Each one is recorded after it succeeds. Signing in and everyday use, such as reading mail or opening files, are not recorded. The content of your mail, events, files and contacts is never recorded.
+Metis Suite records only the changes in the [list below](#what-is-recorded). Each one is recorded after it succeeds. Signing in is not recorded, except when the desktop or mobile app signs in with a code from **Add device**. Everyday use, such as reading mail or opening files, is not recorded. The content of your mail, events, files and contacts is never recorded.
 
 To find out each time someone signs in to your account, use [sign-in alerts](/guide/account/sign-in-alerts) instead. They send you an email for every sign-in.
 
@@ -41,9 +41,9 @@ How people are named in the sentence:
 - **The person who made the change, and a member it was done to,** are shown by the name on their account today.
 - **If the account has no name, or it was deleted,** the row shows their email address instead.
 - **If neither is known,** the row says "A deleted account" (or "a deleted account" in the middle of the sentence).
-- **Invited people, MCP clients, passkeys, mailboxes, calendars, drives, connected accounts and workflows** are shown as they were named when the change was made, such as an email address, a client's name, a passkey's name or a workflow's name.
+- **Invited people, MCP clients, passkeys, added devices, mailboxes, calendars, drives, connected accounts and workflows** are shown as they were named when the change was made, such as an email address, a client's name, a passkey's name, a device's name or a workflow's name.
 
-Names in the sentence are in curly quotes, such as “Design” or “Work laptop”. This covers workspaces, passkeys, MCP clients, workflows and the reason for a ban. A connected account, mailbox, calendar, drive or address book is in quotes too, unless its name is an email address. People, invited email addresses, tool names, roles and versions are not in quotes.
+Names in the sentence are in curly quotes, such as “Design” or “Work laptop”. This covers workspaces, passkeys, MCP clients, added devices, workflows and the reason for a ban. A connected account, mailbox, calendar, drive or address book is in quotes too, unless its name is an email address. People, invited email addresses, tool names, roles and versions are not in quotes.
 
 The second line is smaller and lighter. It lists these parts, separated by a dot (·), leaving out any that do not apply:
 
@@ -71,9 +71,9 @@ Search looks through all your security activity, not only the rows already on sc
 
 Search finds rows where your text appears in:
 
-- the event type, such as **Member removed** or **Workspace invite revoked**. These are the names in the [event type list](#filter-by-event-type);
+- the event type, such as **Member removed**, **Workspace invite revoked** or **Device added**. These are the names in the [event type list](#filter-by-event-type);
 - the fixed words of the sentence, without the names, email addresses, workspaces, roles, tools or versions in it. For example, "revoked the invite", "turned off", "role from" and "accepted the invite" all find rows, but "role from member" does not;
-- what the change was about: the invited person's or member's email address, the client's name, the passkey's name, the email address of the mailbox, calendar, drive or address book, the workflow's name, or the versions of an undone upgrade;
+- what the change was about: the invited person's or member's email address, the client's name, the passkey's name, the email address of the mailbox, calendar, drive or address book, the workflow's name, the name of an added device (such as "Metis app on Android"), or the versions of an undone upgrade;
 - the email address of the person who made the change. Their name is not searched;
 - the workspace's name;
 - the IP address.
@@ -85,7 +85,7 @@ Search does not look at:
 - people's names. Search for their email address instead;
 - the roles and the names of tools in a sentence, such as "member to admin";
 - the notes at the end of a workflow row, such as "which runs as ben@example.com" or "which can add a Bcc to mail members send";
-- the device, such as "Chrome 130 on Windows";
+- the device on the second line, such as "Chrome 130 on Windows". A **Device added** row is still found by the device named in its sentence;
 - the date and time;
 - the words **Workspace Assistant**, **MCP client** and **Server CLI** on the second line. Typing "MCP client" still finds rows whose event type or sentence contains it, such as **MCP client approved** or "added the MCP client";
 - "a deleted account".
@@ -111,6 +111,7 @@ Pick a type to show only those rows:
 - **Passkey added**
 - **Passkey removed**
 - **Sign-in alerts turned off**
+- **Device added**
 - **MCP client added**
 - **MCP client approved**
 - **MCP client re-enabled**
@@ -176,6 +177,7 @@ The **Event type** column holds the names in the [event type list](#filter-by-ev
 | **Passkey added**                      | "… added the passkey “Work laptop”"                                                    | Someone adds a passkey to their account, either during the first two-factor setup or later. The row shows the name the passkey had when it was added. See [Add a passkey](/guide/account/two-factor-authentication#add-a-passkey).                                                                                                                                                   |
 | **Passkey removed**                    | "… removed the passkey “Work laptop”"                                                  | Someone removes a passkey from their account. The row shows the name the passkey had when it was removed. Renaming a passkey, changing **Ask me first with**, and the passkeys deleted when two-factor authentication is turned off are not recorded. See [Remove a passkey](/guide/account/two-factor-authentication#remove-a-passkey).                                             |
 | **Sign-in alerts turned off**          | "… turned off sign-in alerts"                                                          | Someone turns off the **Sign-in alerts** switch. Turning it back on is not recorded. See [Sign-in alerts](/guide/account/sign-in-alerts#turn-sign-in-alerts-off-or-on).                                                                                                                                                                                                              |
+| **Device added**                       | "… added “Metis app on Android” from a signed-in device"                               | Someone signs in the desktop or mobile app with a code from **Add device**. The row is recorded each time a code is used. The second line shows the IP address and device of the app that used the code. See [Add a device](/guide/account/signed-in-devices#add-a-device).                                                                                                          |
 | **MCP client added**                   | "… added the MCP client “Notes App”"                                                   | Someone adds an MCP client by hand under **Settings**, **MCP clients**.                                                                                                                                                                                                                                                                                                              |
 | **MCP client approved**                | "… approved the MCP client “Notes App”"                                                | Someone approves an AI app's request to connect. If sensitive tools were turned on too, the row adds "with sensitive tools" and their names.                                                                                                                                                                                                                                         |
 | **MCP client re-enabled**              | "… re-enabled the MCP client “Notes App”"                                              | Someone turns a client that was off back on.                                                                                                                                                                                                                                                                                                                                         |
@@ -239,10 +241,11 @@ To keep your own copy, [export your data](/guide/account/export-your-data). The 
 
 Act quickly:
 
-- Sign out every browser you do not recognize. See [Manage signed-in devices](/guide/account/signed-in-devices).
+- Sign out every browser and Metis app you do not recognize. See [Manage signed-in devices](/guide/account/signed-in-devices).
 - Change your password. See [Change or reset your password](/guide/account/change-or-reset-your-password).
 - Check your passkeys under **Settings**, **Security**, and remove any you do not know. See [Remove a passkey](/guide/account/two-factor-authentication#remove-a-passkey).
 - If a row says someone added or removed an authenticator app and you did not, check the **Authenticator app** card. Remove an authenticator app you did not set up, then set up your own again. See [Remove your authenticator app](/guide/account/two-factor-authentication#remove-your-authenticator-app).
+- If a **Device added** row names a device you did not add, sign out that Metis app under **Where you're signed in**. See [Manage signed-in devices](/guide/account/signed-in-devices).
 - Check your MCP clients, and turn off or remove any you do not know. See [Manage MCP clients](/guide/assistant/manage-mcp-clients).
 - If the change happened in a workspace, tell its owner or an admin.
 

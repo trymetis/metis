@@ -30,6 +30,14 @@ function SignIn() {
       <Button size="lg" className="mt-1 w-full" onClick={() => void signIn()}>
         {waiting ? "Open the browser again" : "Sign in with browser"}
       </Button>
+      <Button
+        variant="outline"
+        size="lg"
+        className="w-full"
+        onClick={() => void window.metis.openPair()}
+      >
+        Sign in with another device
+      </Button>
       <ScreenLinks changeServer />
     </Screen>
   );

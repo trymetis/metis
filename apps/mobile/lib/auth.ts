@@ -1,3 +1,4 @@
+import { type PairSecret, tooManyRequestsMessage } from "@metis/shell-core/pair";
 import {
   CryptoDigestAlgorithm,
   CryptoEncoding,
@@ -83,6 +84,25 @@ export async function completeLogin(server: string, code: string, state: string)
   }
   const signedIn = await hasSession(server);
   log("session check after exchange", { signedIn });
+  if (!signedIn) {
+    throw new Error("Sign-in failed. Try again.");
+  }
+}
+
+export async function redeemPairing(server: string, secret: PairSecret): Promise<void> {
+  const response = await requestJson("POST", `${server}/api/auth/native/pair/redeem`, secret);
+  log("pairing redeem answered", { status: response.status });
+
+  if (response.status === 429) {
+    throw new Error(tooManyRequestsMessage(response.retryAfter));
+  }
+
+  if (response.status !== 200) {
+    throw new Error(errorMessage(response, "That code isn't valid or has expired."));
+  }
+
+  const signedIn = await hasSession(server);
+  log("session check after pairing", { signedIn });
   if (!signedIn) {
     throw new Error("Sign-in failed. Try again.");
   }

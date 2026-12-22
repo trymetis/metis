@@ -18,3 +18,8 @@ name: Setup and the sign-in screen
 - assertVisible: "http://localhost:3000"
 - tapOn: "Close settings"
 - assertVisible: "Sign in with browser"
+- tapOn: "Sign in with another device"
+- assertVisible: "Device code"
+- assertNotVisible: "Server address"
+- tapOn: "Back"
+- assertVisible: "Sign in with browser"

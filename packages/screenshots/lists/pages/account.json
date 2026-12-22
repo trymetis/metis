@@ -140,6 +140,29 @@
     ]
   },
   {
+    "name": "account/add-device",
+    "target": "docs",
+    "path": "/settings/account",
+    "steps": [
+      {
+        "waitFor": "role=button[name=\"Add device\"]"
+      },
+      {
+        "click": "role=button[name=\"Add device\"]"
+      },
+      {
+        "totp": "input[autocomplete=\"one-time-code\"]"
+      },
+      {
+        "click": "role=dialog >> role=button[name=\"Show code\"]"
+      },
+      {
+        "waitFor": "role=img[name=\"QR code for adding a device\"]"
+      }
+    ],
+    "element": "role=dialog"
+  },
+  {
     "name": "account/time-format",
     "target": "docs",
     "path": "/settings/account",

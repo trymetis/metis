@@ -14,8 +14,9 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [downloads.md](dow
 | Incoming links           | `app/+native-intent.tsx` → `redirectSystemPath` · `lib/lifecycle.ts` → `startShell`                                                                                                                                                             |
 | Shell state              | `lib/shell.ts` → `useShell`                                                                                                                                                                                                                     |
 | Webview and navigation   | `components/shell/server-view.tsx` · `components/shell/web-view-rules.ts` → `useServerRequests`, `apply`, `openPopup` · `decide` from `@metis/shell-core/navigation` ([desktop.md](desktop.md))                                                 |
-| Login, session, tickets  | `lib/auth.ts` → `beginLogin`, `connectTicketUrl` · `lib/http.ts` → `requestJson`                                                                                                                                                                |
+| Login, session, tickets  | `lib/auth.ts` → `beginLogin`, `connectTicketUrl`, `redeemPairing` · `lib/http.ts` → `requestJson`, `USER_AGENT`                                                                                                                                 |
 | Links and constants      | `@metis/shell-core/links` → `SCHEME`, `USER_AGENT_TOKEN`, `SETTINGS_PATH`, `parseDeepLink` · `lib/navigation.ts` → `openExternal`                                                                                                               |
+| Device pairing           | `lib/shell.ts` → `showPair`, `pairDevice` · `components/shell/pair-screen.tsx` → `PairScreen`, `CameraScanner` · `expo-camera` plugin and `android.blockedPermissions` in `app.json` ([desktop.md](desktop.md))                                 |
 | Stored state             | `lib/store.ts` → `readServer`                                                                                                                                                                                                                   |
 | Settings                 | `lib/settings-types.ts` → `Settings` · `lib/settings.ts` → `readSettings`, `writeSettings`                                                                                                                                                      |
 | Update notices (Android) | `lib/update.ts` → `checkForUpdatesIfDue`, `useUpdate`, `downloadUpdate`                                                                                                                                                                         |
@@ -28,7 +29,7 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [downloads.md](dow
 
 ## Rules
 
-- **The mobile shell follows the desktop shell's rules and speaks the same protocol** ([desktop.md](desktop.md)); sign-in and connecting accounts open the system browser through `Linking.openURL`.
+- **The mobile shell follows the desktop shell's rules and speaks the same protocol** ([desktop.md](desktop.md)); sign-in and connecting accounts open the system browser through `Linking.openURL`, and device pairing runs `planPairing` as the desktop does.
 - **`lib/` mirrors the desktop main process module for module**, minus the desktop-only `tray`, `autostart` and `preload` and the deep-link argument scan in the desktop's `links.ts`. `lib/shell.ts` plays `main.ts`, a zustand store whose `screen` replaces swapping window contents, and `lib/lifecycle.ts` holds its event wiring.
 - **The logic both shells share comes from `@metis/shell-core`** ([desktop.md](desktop.md)); Metro resolves the workspace package through its `exports`.
 - **Development builds only**: Expo Go cannot register `metis-suite://` or load `modules/metis-shell`.
@@ -37,6 +38,10 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [downloads.md](dow
   - Android shares it natively: React Native's cookie handler is `android.webkit.CookieManager`.
   - iOS needs `sharedCookiesEnabled`, which copies `NSHTTPCookieStorage` into the WKWebView store on load and copies WKWebView changes back.
 - **Every POST sends `Origin: <server>` explicitly** (`requestJson`), because Better Auth's origin check rejects a cookie-carrying POST without one (`MISSING_OR_NULL_ORIGIN`).
+- **Every `requestJson` call sends a user agent with the platform and `MetisSuite/<version>`** (`USER_AGENT`), because React Native's `fetch` would otherwise send the HTTP library's, and the session a sign-in or pairing creates takes its device name from that request.
+- **Scanning a device code asks for the camera only on iOS.** Android uses Google's code scanner (`CameraView.launchScanner`), which needs no permission, so `app.json` blocks `CAMERA` and the scan button shows only where `isModernBarcodeScannerAvailable` is true.
+  - iOS asks when Scan is pressed (`cameraPermission` text from the `expo-camera` plugin) and uses the system scanner on iOS 16+, or an in-app `CameraView` before that.
+  - Enter code needs no camera at all; a QR whose text is not a `metis-pair:` payload is refused with a note.
 - **`modules/metis-shell` is the app's only native code.**
 - **Sign-out, server change and reset call `clearStorageData()`, so they work with the server unreachable**, as on the desktop.
   - iOS: all WKWebView website data and `HTTPCookieStorage`.

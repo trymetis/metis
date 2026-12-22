@@ -15,7 +15,7 @@ The alert is sent when the sign-in is complete:
 
 - If Metis Suite asks you to confirm it's you, the alert is sent after it accepts your code or passkey.
 - If you ticked **Trust this device for 30 days** and Metis Suite skips the code, the alert is sent right after your password or sign-in link.
-- Signing in to the [desktop app](/guide/apps/desktop-app) or the [mobile app](/guide/apps/mobile-app) sends its own alert.
+- Signing in to the [desktop app](/guide/apps/desktop-app) or the [mobile app](/guide/apps/mobile-app) sends its own alert. This includes signing in an app with a code from **Add device**. See [Add a device](/guide/account/signed-in-devices#add-a-device).
 
 You get no alert when you enter a code or use a passkey while you are already signed in. For example, setting up two-factor authentication, adding a passkey or an authenticator app, or confirming a password change sends no alert.
 
@@ -25,33 +25,34 @@ If the alert email cannot be sent, you can still sign in.
 
 The email has the subject "New sign-in to your Metis Suite account". It says "Someone just signed in to your Metis Suite account. If this was you, there's nothing to do." Then it lists these details:
 
-| Detail             | What it shows                                                                                                                                                                                                                                                   |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Account**        | Your account's email address.                                                                                                                                                                                                                                   |
-| **When**           | The date and time of the sign-in, in UTC (Coordinated Universal Time), for example "22 Dec 2026, 14:05 UTC". It can differ from your local time. The time is 24-hour unless you picked **12-hour (3:30 PM)** as your [time format](/guide/account/time-format). |
-| **Device**         | The browser, its version and the system, for example "Chrome 130 on Windows". If Metis Suite cannot tell, it says "Unknown device".                                                                                                                             |
-| **IP address**     | The network address the sign-in came from. If Metis Suite does not know it, it says "Unknown".                                                                                                                                                                  |
-| **Signed in with** | How the sign-in was completed. See the next table.                                                                                                                                                                                                              |
+| Detail             | What it shows                                                                                                                                                                                                                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Account**        | Your account's email address.                                                                                                                                                                                                                                                                  |
+| **When**           | The date and time of the sign-in, in UTC (Coordinated Universal Time), for example "22 Dec 2026, 14:05 UTC". It can differ from your local time. The time is 24-hour unless you picked **12-hour (3:30 PM)** as your [time format](/guide/account/time-format).                                |
+| **Device**         | The browser, its version and the system, for example "Chrome 130 on Windows". For the desktop or mobile app, it says "Metis app on" and the system, for example "Metis app on Android". If the system is not known, it says "Metis app". If Metis Suite cannot tell, it says "Unknown device". |
+| **IP address**     | The network address the sign-in came from. If Metis Suite does not know it, it says "Unknown".                                                                                                                                                                                                 |
+| **Signed in with** | How the sign-in was completed. See the next table.                                                                                                                                                                                                                                             |
 
-| Signed in with                                      | Meaning                                                                                                                                       |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Authenticator code**                              | The last step was a code from an authenticator app.                                                                                           |
-| **Backup code**                                     | The last step was a backup code.                                                                                                              |
-| **Passkey**                                         | The last step was a passkey.                                                                                                                  |
-| **Password**                                        | The sign-in used a password and no code was asked for. This happens when two-factor authentication is not set up yet, or on a trusted device. |
-| **Email sign-in link**                              | The sign-in used a sign-in link and no code was asked for, for example on a trusted device.                                                   |
-| **Desktop or mobile app, from a signed-in browser** | The desktop app or the mobile app was signed in from a browser that was already signed in.                                                    |
+| Signed in with                                                 | Meaning                                                                                                                                       |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Authenticator code**                                         | The last step was a code from an authenticator app.                                                                                           |
+| **Backup code**                                                | The last step was a backup code.                                                                                                              |
+| **Passkey**                                                    | The last step was a passkey.                                                                                                                  |
+| **Password**                                                   | The sign-in used a password and no code was asked for. This happens when two-factor authentication is not set up yet, or on a trusted device. |
+| **Email sign-in link**                                         | The sign-in used a sign-in link and no code was asked for, for example on a trusted device.                                                   |
+| **Desktop or mobile app, from a signed-in browser**            | The desktop app or the mobile app was signed in from a browser that was already signed in.                                                    |
+| **Desktop or mobile app, added from another signed-in device** | The desktop app or the mobile app was signed in with a code from **Add device** on another device that was already signed in.                 |
 
 When a sign-in asks you to confirm it's you, the alert names how you confirmed (an authenticator code, a backup code or a passkey), not the password or sign-in link that came before it.
 
-The email has a **Review your sessions** button. It opens your **Account** settings page, where you can see every browser that is signed in. If the button does not work, the email also has the link as text that you can paste into your browser.
+The email has a **Review your sessions** button. It opens your **Account** settings page, where you can see every browser and Metis app that is signed in. If the button does not work, the email also has the link as text that you can paste into your browser.
 
 ## If the sign-in was not you
 
 Act quickly:
 
-1. Click **Review your sessions** in the alert. Under **Where you're signed in**, sign out any browser you do not recognize. See [Manage signed-in devices](/guide/account/signed-in-devices).
-2. Change your password under **Settings**, **Security**. This signs out every other browser. See [Change or reset your password](/guide/account/change-or-reset-your-password).
+1. Click **Review your sessions** in the alert. Under **Where you're signed in**, sign out any browser or Metis app you do not recognize. See [Manage signed-in devices](/guide/account/signed-in-devices).
+2. Change your password under **Settings**, **Security**. This signs out every other browser and Metis app. See [Change or reset your password](/guide/account/change-or-reset-your-password).
 3. Check your [Security activity](/guide/account/security-activity) for changes you did not make.
 
 ## Turn sign-in alerts off or on

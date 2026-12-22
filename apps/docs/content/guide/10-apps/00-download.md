@@ -3,7 +3,7 @@ title: Download the apps
 description: Download the Metis Suite app for macOS, Windows, Linux or Android, pick the right file, install it and check your download.
 ---
 
-The Metis Suite apps work with any Metis Suite server. You download them from this page and install them yourself. The first time you open an app, it asks for your server address. Then you sign in through your browser. The sign-in steps are in [Desktop app](/guide/apps/desktop-app) and [Mobile app](/guide/apps/mobile-app).
+The Metis Suite apps work with any Metis Suite server. You download them from this page and install them yourself. The first time you open an app, it asks for your server address. Then you sign in through your browser, or with a code from a device where you are already signed in. The sign-in steps are in [Desktop app](/guide/apps/desktop-app) and [Mobile app](/guide/apps/mobile-app).
 
 Every link on this page gives you the newest version.
 

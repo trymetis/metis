@@ -1,3 +1,5 @@
+import type { PairRequest, PairResult } from "@metis/shell-core/pair";
+
 export type DownloadMode = "ask" | "folder";
 
 export interface Settings {
@@ -41,10 +43,14 @@ export interface SettingsPayload {
 
 export type OfflineReason = "offline" | "unreachable";
 
+export type { PairRequest, PairResult } from "@metis/shell-core/pair";
+
 export interface MetisBridge {
   info(): Promise<{ server: string | null } | null>;
   setServer(url: string): Promise<{ ok: boolean; error?: string }>;
   signIn(): Promise<void>;
+  openPair(): Promise<void>;
+  pair(request: PairRequest): Promise<PairResult>;
   signOut(): Promise<void>;
   changeServer(): Promise<void>;
   retryConnection(): Promise<{ ok: boolean; reason?: OfflineReason }>;

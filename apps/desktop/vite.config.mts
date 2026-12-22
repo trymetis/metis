@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const root = resolve(import.meta.dirname, "renderer");
-const PAGES = ["loading", "setup", "signin", "offline", "settings"];
+const PAGES = ["loading", "setup", "signin", "pair", "offline", "settings"];
 
 export default defineConfig({
   root,

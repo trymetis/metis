@@ -8,7 +8,7 @@ These pages cover your own Metis Suite account: how you sign in, how you keep it
 - [Sign in](/guide/account/sign-in): sign in with a password or a sign-in link, confirm with your authenticator app, a passkey or a backup code, create an account, and sign out.
 - [Two-factor authentication](/guide/account/two-factor-authentication): backup codes, setting up and removing an authenticator app, adding another device, adding passkeys, choosing which way you are asked first, turning it off and on, and what to do if you lose your phone or passkey.
 - [Change or reset your password](/guide/account/change-or-reset-your-password): change it in settings, or reset it by email if you forgot it.
-- [Manage signed-in devices](/guide/account/signed-in-devices): see every browser signed in to your account and sign out the ones you do not want.
+- [Manage signed-in devices](/guide/account/signed-in-devices): see every browser and Metis app signed in to your account, sign in the desktop or mobile app with a code, and sign out the ones you do not want.
 - [Choose how times show](/guide/account/time-format): show clock times as 12-hour or 24-hour, or let your browser decide.
 - [Sign-in alerts](/guide/account/sign-in-alerts): get an email each time someone signs in to your account, and turn these emails off or on.
 - [Security activity](/guide/account/security-activity): see the security-relevant changes you made, and the changes other people made to your place in a workspace.

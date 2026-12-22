@@ -398,6 +398,10 @@ These limits count per IP address. `auth` has three keys:
 | `/native/code`               | 10              | 60                  | **Continue as** (followed by the account's email) on the browser page that signs in the desktop or mobile app                   |
 | `/native/exchange`           | 10              | 60                  | The desktop or mobile app finishing its sign-in                                                                                 |
 | `/native/connect-ticket`     | 20              | 60                  | Connecting an account from the desktop or mobile app                                                                            |
+| `/native/pair`               | 10              | 60                  | **Show code** in the **Add a device** box                                                                                       |
+| `/native/pair/redeem`        | 10              | 60                  | The desktop or mobile app signing in with a code from **Add device**                                                            |
+| `/native/pair/status`        | 60              | 60                  | The **Add a device** box checking whether its code was used                                                                     |
+| `/native/pair/cancel`        | 20              | 60                  | Closing the **Add a device** box before its code is used                                                                        |
 | `/magic-link/verify`         | 5               | 60                  | Opening the link from an **Email me a sign-in link** email                                                                      |
 | `/oauth2/authorize`          | 30              | 60                  | The browser page where you sign in and approve an MCP client that asks for access                                               |
 | `/oauth2/token`              | 20              | 60                  | An MCP client getting or renewing its access                                                                                    |

@@ -1,6 +1,6 @@
 ---
 title: Desktop app
-description: Sign in to your Metis Suite server from the desktop app, move back and forward, get update notices, and set how the app starts and downloads files.
+description: Sign in to your Metis Suite server from the desktop app with your browser or a code from another device, move back and forward, get update notices, and set how the app starts and downloads files.
 ---
 
 The Metis Suite desktop app opens your Metis Suite server in its own window, on macOS, Windows and Linux. Everything you can do in the browser works in the app, with a few extras such as a tray icon and a downloads folder.
@@ -55,11 +55,66 @@ To get the app, see [Download the apps](/guide/apps/download). It has the file f
 
 The app has its own sign-in, separate from your browser. Signing out in the browser does not sign the app out, and signing out of the app does not sign the browser out.
 
-Signing in to the app sends its own [sign-in alert](/guide/account/sign-in-alerts) email. It says **Desktop or mobile app, from a signed-in browser** next to **Signed in with**.
-
 If the browser says **Set up two-factor first**, your account has no two-factor authentication yet. Follow **Set up two-factor authentication**, then start again from the app. If it says **Link not valid**, start signing in again from the app.
 
-You can click **Continue as** 10 times a minute. After that, the browser shows "Too many requests. Try again in 20 seconds.", or the time left. Wait for that time (at most 1 minute), then click it again.
+By default, you can click **Continue as** 10 times a minute. The person who runs your server can change this. After that, the browser shows "Too many requests. Try again in 20 seconds.", or the time left. Wait for that time (at most 1 minute with the default), then click it again.
+
+Signing in to the app sends its own [sign-in alert](/guide/account/sign-in-alerts) email. Next to **Signed in with**, it says **Desktop or mobile app, from a signed-in browser** when you signed in with your browser, or **Desktop or mobile app, added from another signed-in device** when you signed in with a code. Next to **Device**, it says "Metis app on" and your system, for example "Metis app on Windows".
+
+## Sign in with another device
+
+Instead of signing in through your browser, you can sign in the app with a code from a device where you are already signed in, such as your phone or another computer.
+
+1. On the device where you are signed in, open **Account** in your account menu and click **Add device**. Confirm it's you, then click **Show code**. A QR code and a 10-character code show. See [Add a device](/guide/account/signed-in-devices#add-a-device).
+2. In the app, click **Sign in with another device**. It is under **Continue** on the "Connect to your Metis Suite server" screen, and under **Sign in with browser** on the sign-in screen. The screen **Sign in with another device** opens. It says "On a device where you're signed in, open Account from your account menu and choose Add device".
+3. Scan the QR code, or type the code. See the two sections below.
+4. The app signs in and opens Metis Suite.
+
+The code works once, for 60 seconds. If it expires, click **New code** on the other device, confirm it's you again, and click **Show code**. Then use the new code.
+
+To go back without signing in, click **Back**.
+
+### Type the code
+
+1. If the app has no server yet, type your server's address into **Server address**, for example `mail.example.com`. If the app already has a server, the screen shows it and has no **Server address** box.
+2. Type the code into **Device code**, for example `7KD2M-QX40P`.
+3. Click **Sign in**. The button says "Signing in…" while it works.
+
+Upper and lower case both work, and you can leave out the dash or add spaces. A round character is the digit zero. If you type the letter O, the code is not valid. See [About the code](/guide/account/signed-in-devices#about-the-code).
+
+A typed code always signs in to the server the app already has, or to the one you typed in **Server address**. To use a code from a different server, first change the server with **Change server…** in the **File** menu or under **Server** in the app settings, or with **Use a different server** on the sign-in screen.
+
+### Scan the QR code
+
+**Scan a QR code** shows only when your computer has a camera.
+
+1. Click **Scan a QR code**. The app shows your camera's picture and says "Point the camera at the QR code on your other device."
+2. Hold the QR code on your other device up to the camera. The app reads it and signs in. If the code is for another server, it asks you first (see below). The camera turns off when the scanner closes.
+
+To stop scanning, click **Type the code instead**.
+
+On macOS, the system asks for the camera the first time, with the text "Metis Suite uses the camera to scan the QR code that signs this app in from another device." Allow it to scan. If you do not, type the code instead.
+
+The QR code also holds your server's address, so you do not need to type one. If the code is for a server the app does not have yet, the app asks first:
+
+- With no server yet, it asks **Sign in to this server?** and "The code is for mail.example.com. Only continue if that is your Metis server." Click **Continue** only if it is your server. Otherwise click **Cancel**.
+- With a different server, it asks **Switch servers?** and "This code is for mail.example.com. Switching signs this app out of old.example.com." Click **Continue** to sign out of the old server and sign in to the new one, or **Cancel** to stay.
+
+If signing in with the code then fails, the app stays signed out of the old server and has no server. The screen shows the error and the **Server address** box again. Get a new code and scan it, or type your server's address and the new code. To start again from "Connect to your Metis Suite server", click **Back**.
+
+### If signing in with a code fails
+
+| Message                                                     | What to do                                                                                                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| "That isn't a valid code. Check it and try again."          | The text you typed is not a code. Check each character and try again.                                                         |
+| "Enter your server's address, for example mail.example.com" | The app has no server yet, and **Server address** is empty or not valid. Type the address you use in the browser.             |
+| "No Metis server answered at https://mail.example.com."     | Check the address with the person who runs your server.                                                                       |
+| "That code isn't valid or has expired."                     | The code is wrong, was already used, has expired, or was cancelled or replaced by a newer code. Get a new code and try again. |
+| "Sign-in failed. Try again."                                | Try again. If it keeps failing, get a new code.                                                                               |
+| "The camera isn't available. Type the code instead."        | The app cannot use the camera, or you did not allow it. The scanner closes. Type the code instead.                            |
+| "That QR code isn't a Metis device code."                   | The camera sees a QR code that is not from **Add device**. The scanner keeps looking. Show it the right QR code.              |
+
+By default, you can try to sign in with a code 10 times a minute. The person who runs your server can change this. After that, the app shows "Too many requests. Try again in 42 seconds.", or the time left. Wait for that time (at most 1 minute with the default), then try again. Sometimes the message is "Too many requests. Try again in a minute." Then wait a minute. The code still expires 60 seconds after it was shown, so you may need a new one.
 
 ## What works in the app
 

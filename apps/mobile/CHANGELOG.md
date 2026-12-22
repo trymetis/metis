@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Added
+
+- **Sign in with another device** on the setup and sign-in screens signs the app in by scanning the QR code from **Add device** on a signed-in device, with no server address or password to type, or by entering its code. On Android the scanner needs no camera permission.
+
 ### Changed
 
 - **Clear cache** in Settings also resets light or dark mode, layouts, views, hidden calendars and recent searches. You stay signed in.

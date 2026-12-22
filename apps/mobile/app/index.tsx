@@ -1,5 +1,6 @@
 import { LoadingScreen } from "@/components/shell/loading-screen";
 import { OfflineScreen } from "@/components/shell/offline-screen";
+import { PairScreen } from "@/components/shell/pair-screen";
 import { ServerView } from "@/components/shell/server-view";
 import { SetupScreen } from "@/components/shell/setup-screen";
 import { SignInScreen } from "@/components/shell/signin-screen";
@@ -14,6 +15,8 @@ export default function Shell() {
       return <SetupScreen />;
     case "signin":
       return <SignInScreen error={screen.error} />;
+    case "pair":
+      return <PairScreen />;
     case "offline":
       return <OfflineScreen reason={screen.reason} />;
     case "server":

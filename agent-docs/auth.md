@@ -130,7 +130,7 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
 - **Every completed sign-in emails the account an alert unless the user turned alerts off** (`user_prefs.sign_in_alerts`, on when no row exists). The alert names the time in UTC, the device, the IP address and the method, and links to the sessions list in account settings.
 - **A sign-in is complete when a session survives the second-factor challenge**, so one sign-in sends one alert.
   - `signInNotifier` must stay after `twoFactorPlugin` in `authOptions` → `plugins`. Better Auth runs `hooks.after` first and plugin hooks in plugin order, and the two-factor hook is what deletes the pre-challenge session and nulls `newSession`.
-  - It fires on `/sign-in/email` and `/magic-link/verify` (no challenge: no 2FA yet, or a trusted device), `/two-factor/verify` (the challenge passed, the method read from the body) and `/native/exchange` (the desktop and mobile apps, [desktop.md](desktop.md), [mobile.md](mobile.md)).
+  - It fires on `/sign-in/email` and `/magic-link/verify` (no challenge: no 2FA yet, or a trusted device), `/two-factor/verify` (the challenge passed, the method read from the body) `/native/exchange` (the desktop and mobile apps, [desktop.md](desktop.md), [mobile.md](mobile.md)) and `/native/pair/redeem` (an app added from a signed-in device).
   - A second-factor request that already carries a session cookie is enabling 2FA or a step-up, never a sign-in, so it sends nothing.
 - **`signInNotifier` reaches the database and mailer only through `AuthDeps.onSignIn`**, because `base.ts` must stay free of `server-only` imports (below).
 - **A failed alert never fails the sign-in.** `sendSignInAlert` catches and logs `[auth] failed to send sign-in alert`; it is awaited inside the sign-in request, like every other auth mail.
@@ -143,7 +143,7 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
   - `protectedPath` limits its session and 2FA gates to `/w/*`, `/settings/*`, `/dashboard/*` ([dashboard.md](dashboard.md)), `/invite/accept` and `/api/*`; every other path goes on untouched.
   - Within `/api/*` it skips `/api/auth/*`, `/api/mcp*` (bearer), `/api/workflows/tick` (secret), `/api/inbound/*` (each endpoint's own secret), `/api/drive/relay/*` (SigV4 signature) and the health endpoints.
   - `appSession` covers `/rpc` and in-process server calls, where no proxy runs; `/rpc` also carries the public `signup.*` procedures, so the proxy cannot gate it.
-  - The native plugin endpoints `/api/auth/native/code` and `/api/auth/native/connect-ticket` check 2FA themselves.
+  - The native plugin endpoints `/api/auth/native/code`, `/api/auth/native/connect-ticket` and `/api/auth/native/pair` check 2FA themselves.
 - **Every second-factor field takes a TOTP, a backup code or a step-up proof, and `verify2FA` is the only server entry point** for them; it calls the server-only `verifyStepUp`, which runs `requireSecondFactor`.
   - Its callers: `requireTotp` (oRPC), the `x-totp-code` header check on Better Auth endpoints in `server.ts`, and the procedures that rate-limit on their own scope.
   - The plugin's own endpoints that need a second factor take it as `code` in the body and call `requireSecondFactor` themselves.
@@ -203,7 +203,7 @@ See also [AGENTS.md](../AGENTS.md), [desktop.md](desktop.md), [connections.md](c
   - No 2FA: a redirect to `/2fa/setup` (403 on `/api/*`) with the page stored in `metis-2fa-callback`, which `/2fa/setup` returns to.
   - `proxy` lets `/invite/accept` through without a session, connection callbacks through on their signed state and nonce cookie (the callback page and its Connect action, [connections.md](connections.md)), and native-ticket connection starts through on the ticket.
 - **Pages that check 2FA too.** The server pages and layouts under `/w` that redirect before rendering check `twoFactorEnabled` after `getAppUser` and redirect to `/2fa/setup`.
-- **Step-up on Better Auth endpoints.** `hooks.before` in `src/auth/server.ts` requires a code in `x-totp-code` for the password- and session-changing endpoints and for accepting `/oauth2/consent`.
+- **Step-up on Better Auth endpoints.** `hooks.before` in `src/auth/server.ts` requires a code in `x-totp-code` for the password- and session-changing endpoints, for starting a device pairing (`/native/pair`, [desktop.md](desktop.md)) and for accepting `/oauth2/consent`.
 - **Session cost.** `proxy` reads the real session (`getAuth().api.getSession`), which is cheap behind the cookie cache; turning 2FA on or off refreshes that cache.
 - **Rate limiting.** Better Auth's limits run through `rateLimit` as its `customStorage` (scope `auth`), so their `X-Retry-After` is the bucket's time left, not the rule's window; `rateLimit` does an atomic `incr(key, ttl)` on the cache driver. It resolves the driver per call (`getCache()`), so a cache switch drops the counters and nothing else.
 - **The CLI and the `@/` alias.** `scripts/auth-generate.ts` symlinks `apps/web/node_modules/@ → ../src`, runs `bunx auth@latest generate` against `src/auth/generate.ts`, and removes the symlink in a `finally`, because the CLI's jiti loader cannot resolve `@/`.

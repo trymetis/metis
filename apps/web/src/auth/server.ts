@@ -23,6 +23,7 @@ import { BANNED_MESSAGE, userBanned } from "./ban";
 import { authOptions } from "./base";
 import { recordSignIn } from "./last-sign-in";
 import { attachLegalConsent, enforceLegalConsent } from "./legal-consent";
+import type { LinkedDevice } from "./native";
 import { isOwnerEmail } from "./owner";
 import { sendSignInAlert } from "./sign-in-alert";
 import type { TwoFactorEvent } from "./two-factor";
@@ -86,6 +87,13 @@ async function recordTwoFactorEvent(event: TwoFactorEvent) {
   );
 }
 
+async function recordDeviceLinked(linked: LinkedDevice) {
+  await recordAuditEvent(
+    { userId: linked.userId, via: "app", headers: linked.headers },
+    { action: "device.linked", targetLabel: linked.device },
+  );
+}
+
 function buildAuth(cfg: InstanceConfig) {
   return betterAuth({
     ...authOptions({
@@ -111,6 +119,7 @@ function buildAuth(cfg: InstanceConfig) {
         await sendSignInAlert(signIn);
       },
       onTwoFactorEvent: recordTwoFactorEvent,
+      onDeviceLinked: recordDeviceLinked,
       onTwoFactorRedirect: (ctx) => {
         const callbackURL = isRecord(ctx.query) ? ctx.query.callbackURL : undefined;
         const target = toCallbackPath(
@@ -182,6 +191,11 @@ function buildAuth(cfg: InstanceConfig) {
 
         if (ctx.path === "/change-password") {
           await requireTotpCode(ctx.headers, "Confirm it's you to change your password");
+          return;
+        }
+
+        if (ctx.path === "/native/pair") {
+          await requireTotpCode(ctx.headers, "Confirm it's you to add a device");
           return;
         }
 

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-import type { MetisBridge, Settings } from "./settings-types";
+import type { MetisBridge, PairRequest, Settings } from "./settings-types";
 
 const HISTORY_BUTTONS: Record<number, "back" | "forward"> = { 3: "back", 4: "forward" };
 
@@ -16,6 +16,8 @@ if (location.protocol === "file:") {
     info: () => ipcRenderer.invoke("metis:info"),
     setServer: (url: string) => ipcRenderer.invoke("metis:set-server", url),
     signIn: () => ipcRenderer.invoke("metis:sign-in"),
+    openPair: () => ipcRenderer.invoke("metis:open-pair"),
+    pair: (request: PairRequest) => ipcRenderer.invoke("metis:pair", request),
     signOut: () => ipcRenderer.invoke("metis:sign-out"),
     changeServer: () => ipcRenderer.invoke("metis:change-server"),
     retryConnection: () => ipcRenderer.invoke("metis:retry-connection"),

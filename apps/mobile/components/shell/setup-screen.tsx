@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
-import { setServer } from "@/lib/shell";
+import { setServer, showPair } from "@/lib/shell";
 
 export function SetupScreen() {
   const [address, setAddress] = useState("");
@@ -56,6 +56,9 @@ export function SetupScreen() {
         onPress={() => void submit()}
       >
         <Text>{checking ? "Checking…" : "Continue"}</Text>
+      </Button>
+      <Button variant="outline" size="lg" className="w-full" disabled={checking} onPress={showPair}>
+        <Text>Sign in with another device</Text>
       </Button>
       <ScreenLinks />
     </Screen>

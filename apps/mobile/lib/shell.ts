@@ -1,4 +1,5 @@
 import { parseDeepLink } from "@metis/shell-core/links";
+import { type PairRequest, type PairResult, planPairing } from "@metis/shell-core/pair";
 import { isRestorablePath, normalizeServer } from "@metis/shell-core/store";
 import { fetch as fetchNetworkState } from "@react-native-community/netinfo";
 import { Alert, Linking } from "react-native";
@@ -12,6 +13,7 @@ import {
   completeLogin,
   connectTicketUrl,
   hasSession,
+  redeemPairing,
   StaleLoginError,
   signOut,
 } from "./auth";
@@ -28,6 +30,7 @@ export type Screen =
   | { kind: "loading"; status: LoadingStatus }
   | { kind: "setup" }
   | { kind: "signin"; error: string | null }
+  | { kind: "pair" }
   | { kind: "offline"; reason: OfflineReason }
   | { kind: "server"; url: string; load: number };
 
@@ -239,6 +242,45 @@ export async function setServer(input: string): Promise<{ ok: boolean; error?: s
   }
   writeServer(server);
   await route();
+  return { ok: true };
+}
+
+export function showPair() {
+  log("showing local screen", { page: "pair" });
+  setScreen({ kind: "pair" });
+}
+
+export async function pairDevice(request: PairRequest): Promise<PairResult> {
+  const plan = planPairing(request, readServer());
+
+  if (plan.kind === "error") return { ok: false, error: plan.error };
+  if (plan.kind === "confirm") return { ok: false, confirm: plan.confirm, server: plan.server };
+
+  const { server } = plan;
+
+  if (!(await checkServer(server))) {
+    return { ok: false, error: `No Metis server answered at ${server}.` };
+  }
+
+  if (plan.switchFrom) {
+    log("switching server for pairing");
+    await signOut(plan.switchFrom);
+    writeServer(null);
+    writeLastPath(null);
+    lastServerPath = null;
+  }
+
+  try {
+    await redeemPairing(server, plan.secret);
+  } catch (error) {
+    log("pairing failed", { message: errorText(error) });
+    return { ok: false, error: errorText(error) };
+  }
+
+  writeServer(server);
+  log("pairing completed");
+  showServer(HOME_PATH);
+
   return { ok: true };
 }
 

@@ -17,7 +17,8 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#000000"
-      }
+      },
+      "blockedPermissions": ["android.permission.CAMERA"]
     },
     "plugins": [
       "expo-router",
@@ -62,6 +63,14 @@
               }
             ]
           }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Metis Suite uses the camera to scan the QR code that signs this app in from another device.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "./plugins/with-loopback-cleartext.js",

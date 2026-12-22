@@ -51,6 +51,16 @@ function Setup() {
         <Button type="submit" size="lg" className="mt-1 w-full" disabled={checking}>
           {checking ? "Checking…" : "Continue"}
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={checking}
+          onClick={() => void window.metis.openPair()}
+        >
+          Sign in with another device
+        </Button>
         <ScreenLinks />
       </form>
     </Screen>

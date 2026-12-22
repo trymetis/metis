@@ -1,5 +1,7 @@
 import Bowser from "bowser";
 
+import { isNativeUserAgent } from "./native-link";
+
 export function describeUserAgent(userAgent: string | null): string {
   if (!userAgent?.trim()) return "Unknown device";
 
@@ -11,6 +13,8 @@ export function describeUserAgent(userAgent: string | null): string {
   }
 
   const { browser, os } = parsed;
+
+  if (isNativeUserAgent(userAgent)) return os.name ? `Metis app on ${os.name}` : "Metis app";
 
   const browserPart = [browser.name, browser.version?.split(".")[0]].filter(Boolean).join(" ");
 

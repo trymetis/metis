@@ -6,6 +6,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Added
+
+- **Sign in with another device** on the setup and sign-in screens signs the app in with a code from **Add device** on a signed-in device: type the code, paste it, or scan its QR code with the computer's camera. A scanned code fills in the server address.
+
 ### Changed
 
 - The app's own screens use Inter and JetBrains Mono instead of DM Sans and DM Mono.

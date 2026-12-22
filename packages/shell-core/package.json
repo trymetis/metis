@@ -7,6 +7,7 @@
   "exports": {
     "./links": "./src/links.ts",
     "./navigation": "./src/navigation.ts",
+    "./pair": "./src/pair.ts",
     "./store": "./src/store.ts",
     "./update": "./src/update.ts"
   },

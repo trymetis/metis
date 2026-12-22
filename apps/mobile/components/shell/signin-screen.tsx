@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Screen, ScreenError, ScreenLinks, ScreenNote } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { signIn, useShell } from "@/lib/shell";
+import { showPair, signIn, useShell } from "@/lib/shell";
 
 export function SignInScreen({ error: initialError }: { error: string | null }) {
   const server = useShell((state) => state.server);
@@ -37,6 +37,9 @@ export function SignInScreen({ error: initialError }: { error: string | null }) 
       />
       <Button size="lg" className="mt-1 w-full" onPress={() => void start()}>
         <Text>{waiting ? "Open the browser again" : "Sign in with browser"}</Text>
+      </Button>
+      <Button variant="outline" size="lg" className="w-full" onPress={showPair}>
+        <Text>Sign in with another device</Text>
       </Button>
       <ScreenLinks changeServer />
     </Screen>

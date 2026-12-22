@@ -7,6 +7,7 @@ const SIGN_IN_METHODS = {
   "/sign-in/email": "password",
   "/magic-link/verify": "magic-link",
   "/native/exchange": "native-app",
+  "/native/pair/redeem": "device-link",
 } as const;
 
 const SECOND_FACTOR_PATH = "/two-factor/verify";

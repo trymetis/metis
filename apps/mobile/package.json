@@ -25,6 +25,7 @@
     "clsx": "^2.1.1",
     "expo": "~58.0.19",
     "expo-application": "~58.1.2",
+    "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.13",
     "expo-crypto": "~58.0.7",
     "expo-dev-client": "~58.0.15",
