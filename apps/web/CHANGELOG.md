@@ -42,6 +42,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Fixed
 
+- **All inboxes** and long folders stay in date order. When the list checked for new mail, older messages could land above newer ones until you reloaded the page: after a mailbox that failed to load answered again, after a mailbox was added to the workspace, or after mail left the inbox in another app.
 - Outlook calendar events show their whole description instead of only its first lines, and editing one no longer saves the shortened text back to Outlook.
 - Google Calendar and Zoho Calendar descriptions written with formatting show as text with their line breaks and links instead of raw HTML tags.
 - Outlook and Microsoft 365 folders load past their first 50 messages, and the Starred folder lists flagged mail.

@@ -99,6 +99,9 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
 - **Editing a custom label changes its name and color, never its key** (`updateCustomLabel`), because label rows and workflows store the key.
 - **The list, its search results, labels, mute and read later live in the TanStack Query cache** (`mail-cache.ts`); `mail-store` keeps only UI state and the `updateEmail` / `removeEmail(s)` actions, which write into every cached list and search result.
   - `useMailList` pages `messages.list` with `useInfiniteQuery` (staleTime `Infinity`); polling and re-entering a folder fetch the first page and merge it in (`refreshMailListHead`), so loaded pages stay.
+  - The merge puts each new message where the refreshed page has it (`mergeHead`), never simply on top: a mailbox that answers late, one added to the workspace, or mail leaving a full first page all bring in older messages.
+  - It keeps the provider's order instead of sorting by date, because Gmail's and IMAP's dates come from the sender's `Date` header, which can be wrong; the date only places a message among rows the refreshed page does not have.
+  - Such a refresh can stretch the first page into the next one, so `uniqueEmails` drops the repeats.
   - The list polls every 5 minutes (`MAIL_POLL_MS`), because each tick is a provider list call per mailbox; the header's **Refresh** runs the same refresh at once (a search or a filtered tab refetches its own list) and pushes the next tick back (`markRan`).
   - Other readers of the list (shortcuts, agent panel, detail) observe the cache without fetching (`useCurrentEmails`); `selectedView` tells them whether the folder list or the read-later list is showing.
 - **The unread badge on Inbox is the provider's own count of the inbox, never a count of loaded rows** (`MailAdapter.inboxUnread`, `mail.messages.unreadCount`, `useInboxUnread` in `mail-cache.ts`).

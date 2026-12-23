@@ -951,6 +951,83 @@ export default function mailSpecs() {
     }
   });
 
+  test("Refresh keeps the list in date order after mail left the inbox elsewhere, and loading more shows each message once", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const name = uniqueName(testInfo);
+    const list = (pageToken?: string) =>
+      rpc<{ emails: ListedEmail[]; nextPageToken?: string }>("mail.messages.list", {
+        ...scope(account),
+        folder: "inbox",
+        limit: 100,
+        pageToken,
+      });
+    const topRows = async () => (await mailList(page).allInnerTexts()).slice(0, 8);
+    const listAnswer = (paged: boolean) =>
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/rpc/mail/messages/list") &&
+          (response.request().postData() ?? "").includes('"pageToken":"') === paged,
+      );
+    await setMailboxAi(rpc, account, false);
+    const fixtures: FixtureMail[] = [];
+    try {
+      for (let i = 1; i <= 5; i += 1) {
+        fixtures.push(
+          await appendFixture(env.imap, {
+            from: `${PEOPLE.sam.name} <${PEOPLE.sam.email}>`,
+            subject: `${name} ${i}`,
+          }),
+        );
+      }
+      const { emails: before } = await list();
+      await page.goto(mailPath(account));
+      await showTab(page, "All");
+      await expect(mailList(page).first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+
+      for (const fixture of fixtures) await deleteFixture(env.imap, fixture);
+      const { emails: after, nextPageToken } = await list();
+      const { emails: older } = await list(nextPageToken);
+      const inbox = [...after, ...older];
+      const moved = after.find(
+        (email) =>
+          !before.some((was) => was.id === email.id) &&
+          inbox.filter((other) => other.subject === email.subject).length === 1 &&
+          inbox.filter((other) => other.threadId === email.threadId).length === 1,
+      );
+      if (!moved) throw new Error("No message moved up to the first page");
+
+      const newest = await topRows();
+      const refreshed = listAnswer(false);
+      await page.getByRole("main").getByRole("button", { name: "Refresh", exact: true }).click();
+      await (await refreshed).finished();
+
+      const more = listAnswer(true);
+      const row = mailRow(page, moved.subject);
+      await mailList(page).first().hover();
+      const scrollToMoved = () =>
+        expect(async () => {
+          await page.mouse.wheel(0, 600);
+          await expect(row).toBeVisible({ timeout: 250 });
+        }).toPass({ timeout: 30_000 });
+      await scrollToMoved();
+      await page.mouse.wheel(0, -100_000);
+      await expect.poll(topRows, "the older message is not on top").toEqual(newest);
+
+      await page.mouse.wheel(0, 100_000);
+      await (await more).finished();
+      await page.mouse.wheel(0, -100_000);
+      await scrollToMoved();
+      await expect(row.getByText("2", { exact: true }), "listed once").toHaveCount(0);
+    } finally {
+      for (const fixture of fixtures) await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
   test("a long message scrolls to its last line, with its subject and Reply always in view", async ({
     page,
     rpc,

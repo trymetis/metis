@@ -128,6 +128,14 @@ export function mailSearchOptions(scope: MailboxScope, q: string) {
   };
 }
 
+function uniqueEmails(pages: ListPage[]): Email[] {
+  const byId = new Map<string, Email>();
+  for (const email of pages.flatMap((page) => page.emails)) {
+    if (!byId.has(email.id)) byId.set(email.id, email);
+  }
+  return [...byId.values()];
+}
+
 export function useMailList(
   scope: MailboxScope,
   folder: MailFolder,
@@ -143,7 +151,7 @@ export function useMailList(
     enabled: fetching && Boolean(search),
   });
   const pages = list.data?.pages;
-  const listed = useMemo(() => pages?.flatMap((page) => page.emails) ?? NO_EMAILS, [pages]);
+  const listed = useMemo(() => (pages ? uniqueEmails(pages) : NO_EMAILS), [pages]);
   const { isFetching, fetchNextPage } = list;
   const loadMore = useCallback(() => {
     if (!isFetching) void fetchNextPage();
@@ -308,6 +316,29 @@ export function useEmailSource(
   return folderList;
 }
 
+function mergeHead(pages: ListPage[], head: Email[]): Email[][] {
+  const incoming = new Map(head.map((email) => [email.id, email]));
+  const rows = pages.flatMap((page, index) => page.emails.map((email) => ({ email, page: index })));
+  const known = new Set(rows.map((row) => row.email.id));
+  let at = 0;
+  for (const email of head) {
+    if (known.has(email.id)) {
+      at = rows.findIndex((row) => row.email.id === email.id) + 1;
+      continue;
+    }
+    for (let next = rows[at]; next; next = rows[at]) {
+      if (incoming.has(next.email.id) || Date.parse(next.email.date) <= Date.parse(email.date))
+        break;
+      at += 1;
+    }
+    rows.splice(at, 0, { email, page: rows[at - 1]?.page ?? 0 });
+    at += 1;
+  }
+  return pages.map((_, index) =>
+    rows.flatMap(({ email, page }) => (page === index ? [incoming.get(email.id) ?? email] : [])),
+  );
+}
+
 export async function refreshMailListHead(scope: MailboxScope, folder: MailFolder) {
   const client = getQueryClient();
   const { queryKey } = mailListOptions(scope, folder);
@@ -324,15 +355,13 @@ export async function refreshMailListHead(scope: MailboxScope, folder: MailFolde
   }
   client.setQueryData(queryKey, (old) => {
     if (!old) return old;
-    const byId = new Map(incoming.map((e) => [e.id, e]));
-    const known = new Set(old.pages.flatMap((p) => p.emails.map((e) => e.id)));
-    const fresh = incoming.filter((e) => !known.has(e.id));
+    const merged = mergeHead(old.pages, incoming);
     return {
       ...old,
       pages: old.pages.map((p, index) => ({
         ...p,
         ...(index === 0 ? { mailboxErrors: page.mailboxErrors } : {}),
-        emails: [...(index === 0 ? fresh : []), ...p.emails.map((e) => byId.get(e.id) ?? e)],
+        emails: merged[index] ?? p.emails,
       })),
     };
   });
