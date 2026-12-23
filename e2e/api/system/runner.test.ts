@@ -9,6 +9,7 @@ import { ana } from "../support/session";
 import { labelMap, restoreLabels, runWorkflow } from "../support/workflow";
 
 const INTERNAL_DRAIN_MS = 10_000;
+const WORKER_STOP_MS = 35_000;
 const TICK_WAIT_MS = 150_000;
 
 interface Runner {
@@ -77,6 +78,7 @@ test(
         if (status.driver !== "internal") {
           await setSection(rpc, "workflowRunner", { driver: "internal" });
         }
+        await new Promise((resolve) => setTimeout(resolve, WORKER_STOP_MS));
       } finally {
         await restoreLabels(rpc, account, before);
       }

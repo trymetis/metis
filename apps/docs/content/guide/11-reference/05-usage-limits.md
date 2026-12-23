@@ -71,6 +71,7 @@ The wait is the time your provider asked for. When your provider gives no time, 
 - Mail lists. See [Read your mail](/guide/mail/read-your-mail#when-a-list-waits-for-a-limit).
 - The phishing check. See [Phishing warnings](/guide/mail/phishing-warnings#if-the-check-could-not-run).
 - Summary cards. See [AI help in mail](/guide/mail/ai-help#summary-cards).
+- The **Security** row in Message details. See [Read your mail](/guide/mail/read-your-mail#message-details).
 - Workflow runs. See [Automatic retries](/guide/workflows/run-and-check-history#automatic-retries).
 
 Some mail servers do not say how long to wait. Then the message ends with "too many requests just now. Wait a moment and try again." Wait a moment, then try again. Mail lists, the phishing check and summary cards do not try again on their own after this message.

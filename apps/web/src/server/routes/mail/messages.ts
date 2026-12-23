@@ -26,6 +26,7 @@ import {
   listMessages,
   mailHandleOf,
   markRead,
+  messageAuthentication,
   restore,
   searchMessages,
   send,
@@ -50,6 +51,7 @@ import {
   mailboxScopeSchema,
   markReadInputSchema,
   markReadOutputSchema,
+  messageAuthenticationOutputSchema,
   messageIdInputSchema,
   searchMessagesInputSchema,
   searchMessagesOutputSchema,
@@ -341,6 +343,16 @@ export const messagesRouter = {
       try {
         await restore(mailHandleOf(mail), input.id);
         return { success: true as const };
+      } catch (err) {
+        throw adapterError(err);
+      }
+    }),
+
+  authentication: mailSession(messageIdInputSchema)
+    .output(messageAuthenticationOutputSchema)
+    .handler(async ({ input, context }) => {
+      try {
+        return await messageAuthentication(mailHandleOf(context.mail), input.id);
       } catch (err) {
         throw adapterError(err);
       }

@@ -360,6 +360,90 @@
     "element": "[role=\"toolbar\"][aria-label=\"Message actions\"]"
   },
   {
+    "name": "mail/more-menu",
+    "target": "docs",
+    "viewport": {
+      "width": 1440,
+      "height": 420
+    },
+    "path": "{workspace}/m/{mailbox}/inbox",
+    "steps": [
+      {
+        "click": "role=tab[name=/^All$/]"
+      },
+      {
+        "click": "main [aria-roledescription=\"draggable\"] >> text=\"Rebrand kickoff\""
+      },
+      {
+        "waitFor": "main h2:has-text(\"Rebrand kickoff\")"
+      },
+      {
+        "click": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"More\"]"
+      },
+      {
+        "waitFor": "role=menu[name=\"More\"]"
+      }
+    ],
+    "element": "div:has(> [role=\"toolbar\"][aria-label=\"Message actions\"])"
+  },
+  {
+    "name": "mail/reply-menu",
+    "target": "docs",
+    "viewport": {
+      "width": 1440,
+      "height": 560
+    },
+    "path": "{workspace}/m/{mailbox}/inbox",
+    "steps": [
+      {
+        "click": "role=tab[name=/^All$/]"
+      },
+      {
+        "click": "main [aria-roledescription=\"draggable\"] >> text=\"Rebrand kickoff\""
+      },
+      {
+        "waitFor": "main h2:has-text(\"Rebrand kickoff\")"
+      },
+      {
+        "waitFor": "role=group[name=\"Smart replies\"] >> role=button >> nth=2"
+      },
+      {
+        "click": "role=button[name=\"Reply menu\"]"
+      },
+      {
+        "waitFor": "role=menu[name=\"Reply menu\"]"
+      }
+    ],
+    "element": "div:has(> [role=\"toolbar\"][aria-label=\"Message actions\"])"
+  },
+  {
+    "name": "mail/message-details",
+    "target": "docs",
+    "viewport": {
+      "width": 1440,
+      "height": 560
+    },
+    "path": "{workspace}/m/{mailbox}/inbox",
+    "steps": [
+      {
+        "click": "role=tab[name=/^All$/]"
+      },
+      {
+        "click": "main [aria-roledescription=\"draggable\"] >> text=\"Your order A-42 has shipped\""
+      },
+      {
+        "waitFor": "main h2:has-text(\"Your order A-42 has shipped\")"
+      },
+      {
+        "click": "role=button[name=\"Message details\"]"
+      },
+      {
+        "waitFor": "role=dialog[name=\"Message details\"] >> role=button[name=\"SPF pass\"]"
+      }
+    ],
+    "element": "div:has(> [role=\"toolbar\"][aria-label=\"Message actions\"])"
+  },
+  {
     "name": "mail/view-original",
     "target": "docs",
     "element": "main",
@@ -375,7 +459,10 @@
         "waitFor": "main h2:has-text(\"Rebrand kickoff\")"
       },
       {
-        "follow": "role=link[name=\"View original\"]"
+        "click": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"More\"]"
+      },
+      {
+        "follow": "role=menuitem[name=\"View original\"]"
       },
       {
         "waitFor": "role=heading[level=1][name=\"Original message\"]"
@@ -403,7 +490,10 @@
         "waitFor": "main h2:has-text(\"Rebrand kickoff\")"
       },
       {
-        "follow": "role=link[name=\"Print\"]"
+        "click": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"More\"]"
+      },
+      {
+        "follow": "role=menuitem[name=\"Print\"]"
       },
       {
         "waitFor": "role=heading[level=1][name=\"Rebrand kickoff\"]"
@@ -579,7 +669,10 @@
         "waitFor": "main h2:has-text(\"Rebrand kickoff\")"
       },
       {
-        "click": "role=button[name=\"Draft apology\"]"
+        "click": "role=button[name=\"Reply menu\"]"
+      },
+      {
+        "click": "role=menuitem[name=\"Draft apology\"]"
       },
       {
         "fill": "#apology-situation",
@@ -691,10 +784,10 @@
         "waitFor": "main h2:has-text(\"Your order A-42 has shipped\")"
       },
       {
-        "click": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"Read later\"]"
+        "click": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"More\"]"
       },
       {
-        "waitFor": "[role=\"toolbar\"][aria-label=\"Message actions\"] >> role=button[name=\"Remove from Read later\"]"
+        "click": "role=menuitem[name=\"Read later\"]"
       },
       {
         "wait": 800

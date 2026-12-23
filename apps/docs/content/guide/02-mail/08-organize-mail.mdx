@@ -3,29 +3,42 @@ title: Organize mail
 description: Star, archive, delete, restore, mute and mark messages as read or unread, one at a time or in bulk.
 ---
 
-The toolbar above an open message holds the everyday actions. Most of them also have a keyboard shortcut, and several work on many messages at once.
+The toolbar above an open message holds the everyday actions. Some of them also have a keyboard shortcut, and several work on many messages at once. The buttons for replying are not in the toolbar. They are beside the subject. See [Compose and send](/guide/mail/compose-and-send#reply).
 
 <Shot
   name="mail/message-toolbar"
-  alt="The message toolbar with the reply icons on the left, then the label button and the other actions on the right"
+  alt="The message toolbar, a row of icons, with Forward and the buttons that move between messages on the left and the other actions on the right"
 />
 
 ## The message toolbar
 
-Some buttons in the toolbar are icons only. Point at an icon to see its name. From left to right, the toolbar shows:
+Every button in the toolbar is an icon. Point at one to see its name. From left to right, the toolbar shows:
 
-1. **Back**, **Previous message** and **Next message** (icons). See [Open a message](/guide/mail/read-your-mail#open-a-message).
-2. On a draft, **Edit draft**. On other messages, **Reply**, **Reply all** and **Forward** (icons). **Reply all** shows only when the message went to more than one address in **To** and **Cc** together. See [Compose and send](/guide/mail/compose-and-send#reply).
-3. The label button, which shows the message's label, or **Label** when it has none. See [Labels](/guide/mail/labels).
-4. **Star** (a star icon). It shows **Starred** and a filled star when the message is starred.
-5. **Read later** (a bookmark icon). When you already saved the message, it is a bookmark with a check mark, named **Remove from Read later**. See [Snooze and read later](/guide/mail/snooze-and-read-later).
-6. **Unsubscribe**, when the sender offers a way to unsubscribe. It can also show greyed out after you open many messages very quickly. See [Unsubscribe from mailing lists](/guide/mail/unsubscribe).
-7. **Mute** (a crossed-out bell icon) or **Unmute** (a bell icon), on conversations.
-8. **Snooze**, except in **Trash**.
-9. **Archive** (an icon), or **Restore** in **Trash**.
-10. **Delete** (an icon).
-11. **Draft apology** (an icon), when AI is on for the workspace and the mailbox, and the message is not a draft. See [AI help in mail](/guide/mail/ai-help#draft-an-apology).
-12. **Print** and **View original** (icons). See [Print and view the original](/guide/mail/print-and-view-original).
+1. **Back**, **Previous message** and **Next message**. See [Open a message](/guide/mail/read-your-mail#open-a-message).
+2. **Forward**. On a draft, **Edit draft** (a pencil) shows instead. See [Compose and send](/guide/mail/compose-and-send#forward).
+3. **Change label** (a tag in the label's color). See [Labels](/guide/mail/labels#change-the-label-of-one-message).
+4. **Star**. When the message is starred, the star is filled in and its name is **Starred**.
+5. **Unsubscribe** (an envelope with an X), when the sender offers a way to unsubscribe. It can also show greyed out after you open many messages very quickly. See [Unsubscribe from mailing lists](/guide/mail/unsubscribe).
+6. **Snooze** (a clock), except in **Trash**. See [Snooze and read later](/guide/mail/snooze-and-read-later).
+7. **Archive**, or **Restore** in **Trash**.
+8. **Delete** (a trash can).
+9. **More** (three dots). See [The More menu](#the-more-menu).
+
+On a phone, or when the message has little room, **Forward**, **Star** and **Unsubscribe** are in the **More** menu instead. **Edit draft** stays in the toolbar. A message can have little room on a larger screen too, for example beside the list on a tablet.
+
+### The More menu
+
+Click **More** at the right end of the toolbar to see these actions:
+
+1. **Read later**, or **Remove from Read later** when you already saved the message. See [Save a message to read later](/guide/mail/snooze-and-read-later#save-a-message-to-read-later).
+2. **Mute** or **Unmute**, on conversations. See [Mute a conversation](#mute-a-conversation).
+3. **Print** and **View original**. See [Print and view the original](/guide/mail/print-and-view-original).
+
+On a phone, or when the message has little room, the menu starts with these actions:
+
+1. **Forward**, except on a draft. See [Compose and send](/guide/mail/compose-and-send#forward).
+2. **Star**, or **Unstar** when the message is starred. See [Star a message](#star-a-message).
+3. **Unsubscribe**, when the sender offers a way to unsubscribe. See [Unsubscribe from mailing lists](/guide/mail/unsubscribe#unsubscribe-from-one-message).
 
 :::note
 Starring, archiving, deleting and marking read change the message at your mail provider, so everyone who shares the mailbox sees the change. **Mute** and **Read later** are personal: only you see them.
@@ -34,6 +47,8 @@ Starring, archiving, deleting and marking read change the message at your mail p
 ## Star a message
 
 Click the star on the message row, click the star icon (**Star**) in the toolbar, or press **m** then **x**. The toolbar star fills in, and its name changes to **Starred**. Click it again to remove the star.
+
+On a phone, or when the message has little room, the star is not in the toolbar of an open message. Click **More**, then **Star**. To remove the star, click **More**, then **Unstar**.
 
 Starred messages appear in the **Starred** folder and on the **Starred** tab.
 
@@ -62,9 +77,9 @@ How long messages stay in Trash depends on your provider. Gmail, Outlook and Zoh
 
 ## Mute a conversation
 
-Click **Mute** in the toolbar. The conversation is hidden from your Inbox. It still shows in other folders, such as **Archive** or **Sent**.
+Open the conversation, click **More** in the toolbar, then **Mute**. The conversation is hidden from your Inbox. It still shows in other folders, such as **Archive** or **Sent**.
 
-To undo it, find the conversation in another folder, open it and click **Unmute**.
+To undo it, find the conversation in another folder, open it, click **More**, then **Unmute**.
 
 Muting is personal and stays in place after you reload the page.
 
@@ -98,7 +113,7 @@ On a mailbox connected over IMAP, a message can be deleted or moved in another m
 | **Delete**                          | "Couldn't delete that email. It may have been moved or deleted."  |
 | **Star**, or marking read or unread | "Couldn't update that email. It may have been moved or deleted."  |
 
-When the list reloads, the message is no longer in it. In **Read later**, its row stays and says "(message details unavailable)". Open it and click **Remove from Read later** to take it off the list. To find a message that was moved, look in your other folders.
+When the list reloads, the message is no longer in it. In **Read later**, its row stays and says "(message details unavailable)". To take it off the list, open it, click **More**, then **Remove from Read later**. To find a message that was moved, look in your other folders.
 
 With some IMAP mail servers, **Archive**, **Restore** or **Delete** can show "The message was moved, but the mail server did not say where it is now. Refresh the folder." The message did move. Open the folder it went to, such as **Archive**, **Inbox** or **Trash**, to see it there.
 
@@ -122,7 +137,7 @@ The selection clears after the action.
 
 ### When some of the messages are gone
 
-On a mailbox connected over IMAP, some of the messages you selected may have been deleted or moved in another mail app or on another device. **Read**, **Unread** and **Delete** then change only the messages that are still there. A red message says how many were gone, for example "1 of 2 messages was no longer there. The other one was moved to Trash." The numbers count messages, not rows. With **Read** and **Unread**, one row can hold several messages, so the total can be higher than the number of rows you selected. When the list reloads, the gone messages drop out of it. In **Read later**, their rows stay and say "(message details unavailable)". Open each one and click **Remove from Read later** to take it off the list.
+On a mailbox connected over IMAP, some of the messages you selected may have been deleted or moved in another mail app or on another device. **Read**, **Unread** and **Delete** then change only the messages that are still there. A red message says how many were gone, for example "1 of 2 messages was no longer there. The other one was moved to Trash." The numbers count messages, not rows. With **Read** and **Unread**, one row can hold several messages, so the total can be higher than the number of rows you selected. When the list reloads, the gone messages drop out of it. In **Read later**, their rows stay and say "(message details unavailable)". To take them off the list, open each one, click **More**, then **Remove from Read later**.
 
 The end of the message says what happened to the rest:
 

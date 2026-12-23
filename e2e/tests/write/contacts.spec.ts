@@ -1,6 +1,13 @@
 import { expect, test, uniqueName } from "../fixtures";
 import { mailPath, workspacePath } from "../harness";
-import { expandSummary, mailRow, openMail, rowLabel, summaryCard } from "../mail";
+import {
+  expandSummary,
+  mailRow,
+  openMail,
+  openMessageDetails,
+  rowLabel,
+  summaryCard,
+} from "../mail";
 
 interface Match {
   email: string;
@@ -81,8 +88,8 @@ export default function contactSpecs() {
 
     await page.goto(mailPath(account));
     await openMail(page, "Rebrand kickoff");
-    await page.getByRole("button", { name: /^To: / }).click();
-    const person = page.getByRole("button", {
+    const details = await openMessageDetails(page);
+    const person = details.getByRole("button", {
       name: new RegExp(`\\(${address.replaceAll(".", "\\.")}\\)$`),
     });
     await person.click();
@@ -95,6 +102,7 @@ export default function contactSpecs() {
 
     try {
       await expect.poll(async () => (await lookup()).length).toBe(1);
+      if (!(await details.isVisible())) await openMessageDetails(page);
       await person.click();
       await expect(
         page.getByRole("menu").getByRole("menuitem", { name: "Open contact" }),

@@ -17,6 +17,7 @@ const OPERATIONS: Record<string, string> = {
   "mail.messages.restore": "restore that email",
   "mail.messages.snooze": "snooze that email",
   "mail.messages.star": "update that email",
+  "mail.messages.authentication": "check the sender",
   "mail.messages.markRead": "update that email",
   "mail.messages.getRaw": "load the original message",
   "mail.drafts.save": "save your draft",

@@ -14,6 +14,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- **Message details**, the arrow beside the sender, lists From, Reply to, To, Cc, the full date, the message ID and the server's SPF, DKIM and DMARC checks, with a link to all headers.
 - **Inbox** in the mail sidebar shows how many unread messages your provider counts there, for Gmail, Outlook, Microsoft 365 and IMAP mailboxes, and their sum in **All inboxes**. The mailbox switcher shows each mailbox's count when you open it. Zoho Mail and gateway mailboxes show no count.
 - Workspace admins drag a workspace's mailboxes, calendars, address books and drives into order in its settings.
 - **Time format** in Settings › Account › Date and time shows every time in 12-hour or 24-hour form, or follows your browser's language (Automatic), across the calendar, the event editor, mail, search, summary cards, workflows, the dashboard, printed messages and sign-in alert emails.
@@ -22,6 +23,9 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- An open message has larger toolbar icons, and **Read later**, **Mute**, **Print** and **View original** are under **More**. The label and **Snooze** show as icons. Where the message has little room, such as on a phone, **Forward**, **Star** and **Unsubscribe** are under **More** too.
+- **Reply**, **Reply all** and the smart replies are on the subject row, which stays in view while you scroll. The stances and **Draft apology** are in the **Reply menu** beside them.
+- The sender shows on one line, with the number of other recipients, and the blocked images and trackers buttons are larger.
 - Opening a conversation marks all its messages as read instead of only the latest, a row looks unread while any of its loaded messages is unread, and **Read** and **Unread** on selected rows change every loaded message in them.
 - Mail, Calendar, Contacts and Drive open the mailbox, calendar, address book or drive you last had open in that workspace on that browser. Until you open one there, or once it is removed, Mail and Drive open the workspace's first one, and Calendar and Contacts show all of them. Signing out forgets it.
 - A mailbox, calendar, address book or drive added to a workspace goes to the end of its list instead of the top.
@@ -33,6 +37,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Removed
 
+- **Show full message** and **Show less**: a long message shows in full.
 - The number at the right of the mail list's tabs, which counted only the conversations loaded so far.
 
 ### Fixed

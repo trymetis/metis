@@ -1,16 +1,9 @@
 import "server-only";
+import { AUTH_LABELS, AUTH_METHODS, type AuthMethod } from "../authentication";
 import { rawText } from "../raw";
-import {
-  AUTH_METHODS,
-  type AuthMethod,
-  type OriginalSummary,
-  SHOWN_LIMIT,
-  summarizeOriginal,
-} from "./original";
+import { type OriginalSummary, SHOWN_LIMIT, summarizeOriginal } from "./original";
 import { PageDocument } from "./page-document";
 import { newNonce, pagePolicy, renderPage } from "./render";
-
-const AUTH_LABELS: Record<AuthMethod, string> = { spf: "SPF", dkim: "DKIM", dmarc: "DMARC" };
 
 const COPY_SCRIPT = `
 const button = document.getElementById("copy");

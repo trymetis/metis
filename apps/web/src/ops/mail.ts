@@ -5,6 +5,7 @@ import { looksTextual, TEXT_LIMIT } from "@/lib/file-utils";
 import { htmlToText, truncate } from "@/lib/utils";
 import type { MailAdapter } from "@/mail/adapter";
 import { isParsableAttachment, parseAttachment } from "@/mail/attachment-data";
+import { type AuthenticationResults, authenticationResults } from "@/mail/authentication";
 import { getCachedSubjects } from "@/mail/cache";
 import { rawText } from "@/mail/raw";
 import type { MailScope } from "@/mail/session";
@@ -288,6 +289,14 @@ export async function getThread(handle: MailHandle, threadId: string): Promise<T
 
 export async function inboxUnread(handle: MailHandle): Promise<number | null> {
   return (await handle.adapter.inboxUnread?.()) ?? null;
+}
+
+export async function messageAuthentication(
+  handle: MailHandle,
+  id: string,
+): Promise<AuthenticationResults["results"]> {
+  const headers = await handle.adapter.getHeaders(id, ["authentication-results"]);
+  return authenticationResults(headers["authentication-results"]).results;
 }
 
 export async function markRead(

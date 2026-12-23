@@ -168,24 +168,36 @@ A few buttons need more explanation:
 
 ## Smart replies
 
-At the end of a message, after its attachments, rows of round buttons can write a reply for you. In the Inbox, the first row has smart replies. The stance buttons (see the next section) come after them, or alone in other folders.
+Smart replies are short suggested replies. They show only for messages in your **Inbox**. Each one is a round button with a short label. They are between the subject and **Reply** when there is room, and on their own line under the subject when there is not. They stay in view while you scroll.
 
 <Shot
   name="mail/quick-replies"
-  alt="An open message with smart replies and the stance buttons at its end"
+  alt="An open message with smart replies and the reply buttons at the right of the subject"
 />
 
-Smart replies are short suggested replies, each with a short label. They show only for messages in your Inbox. A small spinner shows while they load.
+A small spinner shows while they load. Then a sparkle icon takes its place, before the first suggestion. Point at the icon to read "Suggested by AI".
 
-1. Scroll to the end of the message.
-2. Point at a suggestion to read its full text.
-3. Click it. The composer opens as a reply with that text filled in. Edit it if you like, then send.
+To use a suggestion:
+
+1. Point at a suggestion to read its full text.
+2. Click it. The composer opens as a reply with that text filled in. Edit it if you like, then send.
+
+On a phone, or when the message has little room, smart replies are the first items in the **Reply menu** (the small down arrow after **Reply** and **Reply all**). They are under the heading **Suggested replies**, each with a sparkle icon. There is no spinner there. The items appear once they have loaded, and show only their short labels. To read the full text, tap one: it opens in the composer.
 
 ## Reply with stance
 
-The stance row lets you pick how you want to answer: **Accept**, **Polite decline**, **Negotiate**, **Buy time**, **Clarify** or **Defer**. Point at one to see what it does, for example "Draft a reply: Accept". Unlike smart replies, these buttons show in every folder except **Drafts**.
+A stance is the kind of answer you want to give, such as yes or no. You pick the stance, and the AI writes the reply. This works in every folder except **Drafts**.
 
-The AI writes a short reply of two to four sentences in that stance. While it writes, the button you clicked shows a spinner and all six buttons are greyed out. The composer then opens with the reply and the original message quoted, ready for you to check and send.
+1. Open the message you want to answer.
+2. Click the **Reply menu**, the small down arrow after **Reply** and **Reply all**, at the right of the subject.
+3. Under **Draft a reply with AI**, pick **Accept**, **Polite decline**, **Negotiate**, **Buy time**, **Clarify** or **Defer**.
+
+<Shot
+  name="mail/reply-menu"
+  alt="The Reply menu open beside the subject, with the six stances and then Draft apology"
+/>
+
+The AI writes a short reply of two to four sentences in that stance. While it writes, the arrow of the **Reply menu** is a spinner, and you cannot open the menu. The composer then opens with the reply and the original message quoted, ready for you to check and send.
 
 If a reply cannot be written, a message at the bottom of the screen says why, for example "AI is turned off for this mailbox", or a message starting "Couldn't draft that reply".
 
@@ -232,7 +244,7 @@ If the text cannot be rewritten, a message at the bottom of the screen says why,
 
 ## Where these buttons show
 
-Smart replies, the stance buttons and **Draft apology** show only when AI is on for the workspace and for the mailbox. When AI is off, you do not see them. None of them show on messages in **Drafts**.
+Smart replies and the **Reply menu**, with its stances and **Draft apology**, show only when AI is on for the workspace and for the mailbox. When AI is off, you see only **Reply** and **Reply all** beside the subject. Messages in **Drafts** have none of these buttons.
 
 In the composer, **Rewrite** and **Stance** also need AI to be on for the workspace. Each one follows a different mailbox, so you can see one without the other:
 
@@ -245,7 +257,7 @@ In the composer, **Rewrite** and **Stance** also need AI to be on for the worksp
 
 - **Reply** or **Reply all**
 - **m** then **r**
-- a smart reply or a stance button
+- a smart reply or a stance from the **Reply menu**
 - **Draft reply** in the **Draft an apology** dialog
 - **Reply** in search
 - **Undo** after you send or discard a reply (not a reply draft you reopened with **Edit draft**)
@@ -255,7 +267,7 @@ In the composer, **Rewrite** and **Stance** also need AI to be on for the worksp
 ## Draft an apology
 
 1. Open the message you want to answer.
-2. Click **Draft apology** (the heart and handshake icon) in the toolbar.
+2. Click the **Reply menu** (the small down arrow at the right of the subject), then **Draft apology**.
 3. In **What are you apologizing for?**, describe what happened, in up to 500 characters.
 4. Pick a **Tone**: **Brief**, **Warm** or **Formal**. **Warm** is picked first.
 5. Click **Draft reply**. While it works, the button says "Drafting…". The composer then opens with the apology as a reply.
@@ -266,7 +278,7 @@ If something goes wrong, the dialog shows the problem, such as "Too many request
 
 ## If you use AI help very often
 
-These AI tools each have their own limit, by default 30 a minute: summary cards, smart replies, the stance buttons, **Rewrite** in the composer, and **Draft reply** in the **Draft an apology** dialog. The person who runs your server can change these limits. **Stance** in the composer counts toward the same limit as the stance buttons under a message.
+These AI tools each have their own limit, by default 30 a minute: summary cards, smart replies, the stances in the **Reply menu**, **Rewrite** in the composer, and **Draft reply** in the **Draft an apology** dialog. The person who runs your server can change these limits. **Stance** in the composer counts toward the same limit as the stances in the **Reply menu**.
 
 [AI labels](/guide/mail/labels#how-messages-get-a-label) have a limit of their own too. When you scroll through a lot of mail very quickly, some labels can take up to a minute to appear.
 
@@ -277,15 +289,15 @@ Other limits:
 
 When you reach a limit, the tool stops until the wait is over, at most 1 minute with the default limits. Where a message shows, it says "Too many requests. Try again in 20 seconds.", or the time left. What you see depends on the tool:
 
-| Tool                       | What you see                                                                                                                                                   |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Summary cards              | "Couldn't summarize this thread." with the message under it. After the wait, the card tries again on its own. When it works, the summary replaces the message. |
-| Smart replies              | No message. The small spinner keeps turning, and the suggestions show on their own after the wait.                                                             |
-| AI labels                  | No message. The list tries again on its own after the wait, and the labels appear.                                                                             |
-| Stance buttons             | A short message at the bottom of the screen. After the wait, pick the stance again.                                                                            |
-| **Stance** in the composer | A short message at the bottom of the screen. Your text stays as it was. After the wait, pick the stance again.                                                 |
-| **Rewrite**                | A short message at the bottom of the screen. Your text stays as it was. After the wait, select the text and pick the option again.                             |
-| **Draft reply**            | The message in the **Draft an apology** dialog. After the wait, click **Draft reply** again.                                                                   |
+| Tool                          | What you see                                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Summary cards                 | "Couldn't summarize this thread." with the message under it. After the wait, the card tries again on its own. When it works, the summary replaces the message.           |
+| Smart replies                 | No message. The small spinner keeps turning, and the suggestions show on their own after the wait. On a phone, or when the message has little room, there is no spinner. |
+| AI labels                     | No message. The list tries again on its own after the wait, and the labels appear.                                                                                       |
+| Stances in the **Reply menu** | A short message at the bottom of the screen. After the wait, pick the stance again.                                                                                      |
+| **Stance** in the composer    | A short message at the bottom of the screen. Your text stays as it was. After the wait, pick the stance again.                                                           |
+| **Rewrite**                   | A short message at the bottom of the screen. Your text stays as it was. After the wait, select the text and pick the option again.                                       |
+| **Draft reply**               | The message in the **Draft an apology** dialog. After the wait, click **Draft reply** again.                                                                             |
 
 A few details about the summary card at its limit, or at your mail provider's limit:
 

@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@metis/ui/components/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@metis/ui/components/tooltip";
 import { cn } from "@metis/ui/lib/utils";
 import { BookUser, CalendarPlus, Copy, Mail, Search, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -103,16 +104,17 @@ export function PersonMenu({
   );
 }
 
-export function SavedBadge({ className }: { className?: string }) {
+export function SavedContactMark() {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-full border border-border bg-surface text-brand-text",
-        className,
-      )}
-    >
-      <BookUser className="size-2.5" />
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span role="img" aria-label="Saved contact" className="shrink-0 text-brand-text">
+            <BookUser className="size-4" />
+          </span>
+        }
+      />
+      <TooltipContent>Saved contact</TooltipContent>
+    </Tooltip>
   );
 }

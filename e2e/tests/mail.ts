@@ -133,8 +133,34 @@ export async function expandSummary(page: Page): Promise<void> {
   await summaryCard(page).getByRole("button", { name: "Show summary" }).click();
 }
 
+export function replyGroup(page: Page): Locator {
+  return page.getByRole("main").getByRole("group", { name: "Reply", exact: true });
+}
+
 export async function openReply(page: Page): Promise<void> {
-  await messageToolbar(page).getByRole("button", { name: "Reply", exact: true }).click();
+  await replyGroup(page).getByRole("button", { name: "Reply", exact: true }).click();
+}
+
+export async function replyMenuItem(page: Page, name: string): Promise<void> {
+  await replyGroup(page).getByRole("button", { name: "Reply menu" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+export async function openMoreMenu(page: Page): Promise<Locator> {
+  await messageToolbar(page).getByRole("button", { name: "More", exact: true }).click();
+  return page.getByRole("menu", { name: "More" });
+}
+
+export async function openFromMore(page: Page, name: string): Promise<Page> {
+  const menu = await openMoreMenu(page);
+  const opened = page.context().waitForEvent("page");
+  await menu.getByRole("menuitem", { name, exact: true }).click();
+  return opened;
+}
+
+export async function openMessageDetails(page: Page): Promise<Locator> {
+  await page.getByRole("main").getByRole("button", { name: "Message details" }).click();
+  return page.getByRole("dialog", { name: "Message details" });
 }
 
 export function composerBody(page: Page): Locator {

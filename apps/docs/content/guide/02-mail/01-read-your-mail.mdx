@@ -28,6 +28,9 @@ On a phone, the screen works one column at a time:
 
 - Tap **Open sidebar** to see your folders.
 - Opening a message replaces the list. Tap **Back** to return to it.
+- **Forward**, **Star** and **Unsubscribe** are in the **More** menu, not in the toolbar above the message. See [The More menu](/guide/mail/organize-mail#the-more-menu).
+- The sender's address does not show beside the name. Open [Message details](#message-details) to see it.
+- [Smart replies](/guide/mail/ai-help#smart-replies) are in the **Reply menu**, not beside the subject.
 - The composer is a panel that slides up from the bottom and covers most of the screen.
 
 ## Folders
@@ -193,27 +196,110 @@ Opening a message marks every message in its conversation as read, not only the 
 
 To make a message unread again, see [Mark as read or unread](/guide/mail/organize-mail#mark-as-read-or-unread).
 
-The reading pane shows:
+The reading pane shows, from top to bottom:
 
-- the subject, which stays at the top while you scroll
-- the sender's name and address
-- a recipients line, such as **To:** with the first two names. Click it to see the full **To** and **Cc** lists.
-- the date, with small chips under it when remote images were blocked or trackers were removed (see [Privacy and safety when reading](/guide/mail/privacy-and-safety))
+- the toolbar (see [Organize mail](/guide/mail/organize-mail#the-message-toolbar))
+- the subject row, with the buttons for replying (see [The subject row](#the-subject-row))
+- the sender line, with the date (see [The sender line](#the-sender-line))
 - the conversation's summary card when AI is on, as the compact card, or as the full card if you left a summary card open in this browser (see [AI help in mail](/guide/mail/ai-help#summary-cards))
 - the earlier messages in the conversation, folded (see [Read a conversation](#read-a-conversation))
-- the message itself, then its attachments, then smart replies and the stance buttons (**Accept**, **Polite decline** and the rest) when AI is on
+- the message itself, in full
+- its attachments
 
-Click the sender's picture, the sender's name or address, or a person in the full **To** and **Cc** lists to open a menu for that person. It offers **Open contact** if they are already saved, or **Add to contacts** if not, then **Email**, **Invite to an event**, **Search everything with** and their name, and **Copy email**. A small book icon shows who is saved already: a badge on the sender's picture, and an icon after each saved person in the **To** and **Cc** lists. See [Save contacts from mail](/guide/contacts/save-contacts-from-mail).
+The toolbar and the subject row stay in view while you scroll, so you can reply from anywhere in a long message.
 
-A long message is cut short with **Show full message**. Click it to read the rest, and **Show less** to fold it again.
-
-The toolbar above the message starts with three icons: **Back**, **Previous message** and **Next message**. Point at an icon to see its name. Use **Previous message** and **Next message** to move through the list without going back to it. They are greyed out at either end of the list. When the list shows beside the message, it scrolls to show the row of each message you move to. **Back** closes the message. For the other buttons in the toolbar, see [Organize mail](/guide/mail/organize-mail).
+The toolbar above the message starts with three icons: **Back**, **Previous message** and **Next message**. Point at an icon to see its name. Use **Previous message** and **Next message** to move through the list without going back to it. They are greyed out at either end of the list. When the list shows beside the message, it scrolls to show the row of each message you move to. **Back** closes the message. For the other buttons in the toolbar, see [Organize mail](/guide/mail/organize-mail#the-message-toolbar).
 
 When nothing is open, the pane says **Select a message to read**.
 
 :::note
 Messages in **Trash** show a banner about when they are deleted for good. Gmail, Outlook and Zoho Mail delete them after 30 days. For other mail servers, your mail server decides. Click **Restore** to move a message back to your Inbox.
 :::
+
+### The subject row
+
+The subject shows on at most two lines. A longer one is cut short. Point at it to read all of it, or open [Message details](#message-details), which shows the full subject.
+
+When phishing detection is on, a round shield shows after the subject. See [Phishing warnings](/guide/mail/phishing-warnings).
+
+The buttons for replying are at the right of the subject. When there is very little room, they move under it.
+
+- **Reply** and **Reply all**. See [Compose and send](/guide/mail/compose-and-send#reply).
+- The **Reply menu**, when AI is on. See [Reply with stance](/guide/mail/ai-help#reply-with-stance).
+
+When AI is on, smart replies can show too. They are between the subject and **Reply** when there is room, and on their own line under the subject when there is not. On a phone, or when the message has little room, they are in the **Reply menu**. See [Smart replies](/guide/mail/ai-help#smart-replies).
+
+A message in **Drafts** has no buttons for replying.
+
+### The sender line
+
+The line under the subject shows, from left to right:
+
+- the sender's picture, name and address. When the sender has no name, only the address shows. On a phone, or when the message has little room, the address does not show beside the name. Open [Message details](#message-details) to see it.
+- the **Message details** button, a small down arrow. When the message went to more than one person, it also shows how many more, such as **+4**. Point at it to read "Sent to 4 more".
+- round chips when remote images were blocked or trackers were removed. See [Privacy and safety when reading](/guide/mail/privacy-and-safety#remote-images-are-blocked).
+- how long ago the message was sent, such as "about 2 hours ago". Point at it to see the full date and time, such as "Mon, Sep 21, 2026, 9:15 AM", in your [time format](/guide/account/time-format).
+
+In **Sent** and **Drafts**, the line shows the first recipient after the sender's name, such as "to Ana Lima", and leaves out the sender's address. A draft with no recipient yet shows only the sender's name.
+
+Click the sender's picture, name or address to open a menu for that person, for example to save them as a contact. See [Save contacts from mail](/guide/contacts/save-contacts-from-mail).
+
+### Message details
+
+To see everyone a message went to, its exact date and the checks on its sender, click **Message details**, the small down arrow on the sender line. A panel opens under it.
+
+<Shot
+  name="mail/message-details"
+  alt="The Message details panel open under the sender line, with the From, To, Date, Subject, Message ID and Security rows and the View all headers link"
+/>
+
+| Row            | What it shows                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| **From**       | The sender's name and address.                                                                               |
+| **Reply to**   | Where replies go. It shows only when the sender gave an address different from their own.                    |
+| **To**         | Every person in **To**. It does not show when there is nobody in **To**.                                     |
+| **Cc**         | Every person in **Cc**. It does not show when there is nobody in **Cc**.                                     |
+| **Date**       | The full date and time, in your [time format](/guide/account/time-format).                                   |
+| **Subject**    | The full subject, or "(no subject)".                                                                         |
+| **Message ID** | The message's unique ID. It does not show when your mail provider does not give one.                         |
+| **Security**   | The results of three checks on the sender: SPF, DKIM and DMARC. It does not show for messages in **Drafts**. |
+
+- On **Zoho Mail** mailboxes, **Message ID** and **Reply to** never show. On **Mail gateway** mailboxes, **Reply to** never shows.
+- People in **Bcc** are not listed.
+- Click a person in **From**, **Reply to**, **To** or **Cc** to open the same menu as on the sender line. A small book icon after a person means they are already in your contacts.
+- **View all headers**, at the bottom, opens the **Original message** page in a new tab. See [View the original message](/guide/mail/print-and-view-original#view-the-original-message).
+
+The **Security** row shows one of these:
+
+- **SPF**, **DKIM** and **DMARC** side by side, each with an icon for its result. See [What the icons mean](#what-the-icons-mean).
+- "Not reported", when the message has no result for any of the three.
+- "Checking…", while the results load.
+- **The reason it failed**, such as "Couldn't check the sender. Try again." Close the panel and open it again to try again. If the reason is "Couldn't check the sender: the provider's daily request limit is used up. Try again tomorrow.", try again the next day.
+
+The row also stays on "Checking…" when you reach the [mail limit](/guide/reference/usage-limits#mail-calendar-drive-and-contacts), by default 300 requests a minute. The instance owner or an administrator can change this limit. Keep the panel open. The results show on their own after the wait, at most 1 minute with the default limit. The same happens when your mail provider limits requests. The wait is then the time your provider gave, or 1 minute.
+
+#### What the icons mean
+
+| Icon                           | Result                                             |
+| ------------------------------ | -------------------------------------------------- |
+| Green circle with a check mark | The check passed.                                  |
+| Red circle with an X           | The check failed.                                  |
+| Grey circle with a minus       | The check has another result, or no result at all. |
+
+Point at a check to read what its result means. You can also click or tap it. The same sentence then shows under the three checks. Click the check again to hide it.
+
+| Check     | When it passed                                                      | When it failed                                                            |
+| --------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **SPF**   | "The server that sent this mail is allowed to send for its domain." | "The server that sent this mail is not allowed to send for its domain."   |
+| **DKIM**  | "The mail's signature is valid, so it was not changed on the way."  | "The mail's signature is not valid. It may have been changed on the way." |
+| **DMARC** | "The From address matches the domain that was checked."             | "The From address could not be confirmed. Be careful with this mail."     |
+
+For a grey icon, the sentence is one of these:
+
+- `Your mail server reported "softfail".`, or another result.
+- "Your mail server did not report this check."
+
+To learn how far to trust the results, see [The summary box](/guide/mail/print-and-view-original#the-summary-box).
 
 ## Read a conversation
 

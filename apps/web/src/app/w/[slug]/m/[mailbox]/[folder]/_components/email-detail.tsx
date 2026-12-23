@@ -10,7 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@metis/ui/components/alert-dialog";
-import { Button, buttonVariants } from "@metis/ui/components/button";
+import { Button } from "@metis/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,17 +25,16 @@ import { cn } from "@metis/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { cva } from "class-variance-authority";
 import {
-  BookUser,
   AlertTriangle,
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Bell,
   BellOff,
   Bookmark,
   BookmarkCheck,
   Calendar,
   ChevronDown,
-  ChevronLeft,
   ChevronUp,
   Clock,
   Download,
@@ -46,27 +45,23 @@ import {
   Loader2,
   Mail,
   MailX,
-  MessageCircleQuestion,
+  MoreHorizontal,
   Paperclip,
   Pencil,
   Printer,
-  Reply,
-  ReplyAll,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
   Star,
   Tag as TagIcon,
   Trash2,
-  type LucideIcon,
 } from "lucide-react";
-import type { Route } from "next";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { viewerTimeZone } from "@/ai/turn";
-import { PersonMenu, SavedBadge } from "@/components/contacts/person-menu";
+import { PersonMenu, SavedContactMark } from "@/components/contacts/person-menu";
 import { useSaveContact } from "@/components/contacts/use-save-contact";
 import { type DrivePick, DrivePickerDialog } from "@/components/drive-picker-dialog";
 import { IconButton } from "@/components/icon-button";
@@ -91,6 +86,7 @@ import {
   useUnsubscribeInfo,
 } from "@/hooks/use-email-detail";
 import { type MailPrivacy, useMailPrivacy, useRenderedEmail } from "@/hooks/use-mail-privacy";
+import { useNarrowerThan } from "@/hooks/use-narrower-than";
 import { useMarkOpened, useOpenEmail } from "@/hooks/use-open-email";
 import { useReplyActions } from "@/hooks/use-reply-actions";
 import { useTimeFormat } from "@/hooks/use-time-format";
@@ -98,7 +94,7 @@ import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { inOrder } from "@/lib/in-order";
 import { orpc, rpc } from "@/lib/orpc";
 import { hourLabel } from "@/lib/time-format";
-import { formatBytes, formatRelativeDate } from "@/lib/utils";
+import { formatBytes, formatFullDate, formatRelativeDate } from "@/lib/utils";
 import { reportFailedAction } from "@/mail/failed-action";
 import { customLabelMark, LABEL_OPTIONS } from "@/mail/label-meta";
 import { showLabelUndo } from "@/mail/label-undo";
@@ -112,20 +108,19 @@ import {
   useReadLaterIds,
 } from "@/mail/mail-cache";
 import type { RemoteImages } from "@/mail/render/types";
-import type {
-  AnalysisResultOutput,
-  ContactDraft,
-  ContactMatch,
-  ThreadSummaryOutput,
-} from "@/server/schema";
+import type { AnalysisResultOutput, ReplyStance, ThreadSummaryOutput } from "@/server/schema";
 import { useComposeStore } from "@/store/compose-store";
 import { useMailStore } from "@/store/mail-store";
 import type { Attachment } from "@/types/mail";
 import { ALL_DRIVES_SLUG, mailPath } from "@/workspace/path";
 
 import { MessageContent, RemoteImagesChip } from "./message-content";
+import { MessageDetails } from "./message-details";
+import { ReplyButtons, SmartReplies } from "./reply-actions";
 import { type SummaryActions, ThreadSummaryCards, useSummaryUrlCleaner } from "./thread-summary";
 import { TrackerBadge } from "./tracker-badge";
+
+const COMPACT_PANE_PX = 480;
 
 const SKELETON_WIDTHS = [92, 78, 97, 64, 85];
 
@@ -165,53 +160,6 @@ const SNOOZE_PRESETS: { label: (twelveHour: boolean) => string; when: () => Date
   },
 ];
 
-const REPLY_STANCES = [
-  { key: "accept", label: "Accept" },
-  { key: "decline", label: "Polite decline" },
-  { key: "negotiate", label: "Negotiate" },
-  { key: "buy_time", label: "Buy time" },
-  { key: "clarify", label: "Clarify" },
-  { key: "defer", label: "Defer" },
-] as const;
-
-function RecipientLine({
-  label,
-  recipients,
-  matches,
-  onSave,
-}: {
-  label: string;
-  recipients: { email: string; name?: string }[];
-  matches: Map<string, ContactMatch>;
-  onSave: (draft: ContactDraft) => void;
-}) {
-  return (
-    <div className="flex gap-2">
-      <span className="w-6 shrink-0 pt-0.5 text-[10px] uppercase tracking-wider text-faint">
-        {label}
-      </span>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        {recipients.map((r) => (
-          <div key={`${r.email}-${r.name ?? ""}`} className="flex min-w-0 items-center gap-1">
-            <PersonMenu
-              email={r.email}
-              name={r.name}
-              match={matches.get(r.email.toLowerCase())}
-              onSave={onSave}
-            >
-              {r.name && <span className="text-[12px] text-muted-foreground">{r.name} </span>}
-              <span className="break-all font-mono text-[11px] text-faint">{r.email}</span>
-            </PersonMenu>
-            {matches.has(r.email.toLowerCase()) && (
-              <BookUser aria-label="Saved contact" className="size-3 shrink-0 text-brand-text" />
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function downloadBase64File(data: string, filename: string, mimeType: string) {
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
@@ -226,6 +174,7 @@ function downloadBase64File(data: string, filename: string, mimeType: string) {
 
 export function EmailDetail() {
   const { twelveHour } = useTimeFormat();
+  const { ref: paneRef, narrow: compact } = useNarrowerThan(COMPACT_PANE_PX);
   const scope = useMailboxScope();
   const {
     selectedEmail,
@@ -278,7 +227,12 @@ export function EmailDetail() {
       selectedEmail
         ? [
             ...new Set(
-              [selectedEmail.from, ...selectedEmail.to, ...(selectedEmail.cc ?? [])]
+              [
+                selectedEmail.from,
+                ...selectedEmail.to,
+                ...(selectedEmail.cc ?? []),
+                ...(selectedEmail.replyTo ?? []).map((person) => person.email),
+              ]
                 .map((address) => address.trim().toLowerCase())
                 .filter((address) => address.includes("@")),
             ),
@@ -363,12 +317,9 @@ export function EmailDetail() {
   const [apologyTone, setApologyTone] = useState<"brief" | "warm" | "formal">("warm");
   const [apologyLoading, setApologyLoading] = useState(false);
   const [apologyError, setApologyError] = useState<string | null>(null);
-  const [stanceLoading, setStanceLoading] = useState<string | null>(null);
-  const [bodyCapped, setBodyCapped] = useState(false);
+  const [stanceDrafting, setStanceDrafting] = useState(false);
   const [blockedImages, setBlockedImages] = useState(0);
-  const [bodyOverflows, setBodyOverflows] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const [recipientsExpanded, setRecipientsExpanded] = useState(false);
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
 
   const [shownEmailId, setShownEmailId] = useState(selectedEmail?.id);
@@ -378,9 +329,8 @@ export function EmailDetail() {
     setApologySituation("");
     setApologyTone("warm");
     setApologyError(null);
-    setStanceLoading(null);
+    setStanceDrafting(false);
     setUnsubBusy(false);
-    setRecipientsExpanded(false);
   }
 
   useEffect(() => {
@@ -390,31 +340,6 @@ export function EmailDetail() {
     if (viewport) viewport.scrollTop = 0;
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- selectedEmail?.id is the intended trigger — collapse the analysis panel whenever the open email changes.
   }, [selectedEmail?.id]);
-
-  const measureDeps = [body, rendered, isFetchingBody, selectedEmail?.id] as const;
-  const [measuredDeps, setMeasuredDeps] = useState(measureDeps);
-  if (measureDeps.some((dep, i) => dep !== measuredDeps[i])) {
-    setMeasuredDeps(measureDeps);
-    setBodyOverflows(false);
-    setBodyCapped(false);
-  }
-
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    let decided = false;
-    const observer = new ResizeObserver(() => {
-      if (el.offsetHeight <= 1100) return;
-      setBodyOverflows(true);
-      if (!decided) {
-        decided = true;
-        setBodyCapped(true);
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- remeasure overflow per email and whenever the body content lands.
-  }, [body, rendered, isFetchingBody, selectedEmail?.id]);
 
   async function changeLabel(newLabel: string, newLabelName: string) {
     if (!selectedEmail) return;
@@ -469,7 +394,6 @@ export function EmailDetail() {
   }
 
   function handleShowEmail() {
-    setBodyCapped(false);
     bodyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -550,11 +474,9 @@ export function EmailDetail() {
     }
   }
 
-  async function handleDraftStance(
-    stance: "decline" | "accept" | "negotiate" | "buy_time" | "clarify" | "defer",
-  ) {
+  async function handleDraftStance(stance: ReplyStance) {
     if (!selectedEmail) return;
-    setStanceLoading(stance);
+    setStanceDrafting(true);
     try {
       const res = await orpc.ai.draftStance({
         ...scope,
@@ -565,7 +487,7 @@ export function EmailDetail() {
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : "Couldn't draft that reply");
     } finally {
-      setStanceLoading(null);
+      setStanceDrafting(false);
     }
   }
 
@@ -589,10 +511,16 @@ export function EmailDetail() {
       });
       const result = res.results[0];
       if (!result) return;
-      if (result.status === "manual" && result.url) {
-        window.open(result.url, "_blank", "noopener,noreferrer");
+      const page = result.url;
+      if (result.status === "manual" && page) {
+        const openPage = () => window.open(page, "_blank", "noopener,noreferrer");
+        openPage();
+        toast.info("We opened their unsubscribe page. Finish it there.", {
+          action: { label: "Open it", onClick: openPage },
+        });
       }
       setUnsubStatus(result.status);
+      if (result.status === "failed") toast.error("Couldn't unsubscribe. Try again.");
     } catch (err) {
       setUnsubStatus("failed");
       toast.error(err instanceof Error && err.message ? err.message : "Couldn't unsubscribe");
@@ -671,51 +599,69 @@ export function EmailDetail() {
     (selectedEmail.cc ?? []).map((email) => ({ email, name: undefined }));
 
   const activeLabelKey = labels[selectedEmail.id]?.label;
-  const activeLabelName = activeLabelKey
-    ? (LABEL_OPTIONS.find((o) => o.key === activeLabelKey)?.name ??
-      customLabels.find((c) => c.key === activeLabelKey)?.name ??
-      "Label")
-    : "Label";
+  const builtInLabel = LABEL_OPTIONS.find((o) => o.key === activeLabelKey);
+  const customLabel = customLabels.find((c) => c.key === activeLabelKey);
+  const activeLabelName = builtInLabel?.name ?? customLabel?.name;
+  const activeLabelMark =
+    builtInLabel?.mark ?? (customLabel ? customLabelMark(customLabel.color) : undefined);
+
+  const isDraft = selectedEmail.folder === "drafts";
+  const outgoing = isDraft || selectedEmail.folder === "sent";
+  const [firstRecipient] = toRecipients;
+  const recipientCount = toRecipients.length + ccRecipients.length;
+  const isMuted = selectedEmail.threadId ? mutedThreadIds.has(selectedEmail.threadId) : false;
+  const isReadLater = readLaterIds.has(selectedEmail.id);
+  const unsubscribed = unsubStatus === "done" || unsubStatus === "manual";
+  const canUnsubscribe = unsubMethods.length > 0 || Boolean(unsubLimited);
+  const unsubscribeLabel = unsubscribed ? "Unsubscribed" : "Unsubscribe";
+  const unsubscribeOff = Boolean(unsubLimited) || unsubBusy || unsubscribed;
+  const originalHref = mailPath(
+    scope.workspaceSlug,
+    scope.mailboxSlug,
+    "original",
+    `?${new URLSearchParams({ id: selectedEmail.id })}`,
+  );
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
+    <div
+      ref={paneRef}
+      className="@container flex h-full min-h-0 w-full flex-col overflow-hidden bg-background"
+    >
       <div
         role="toolbar"
         aria-label="Message actions"
-        className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-3 md:gap-2 md:px-6 border-border-soft"
+        className="flex shrink-0 flex-wrap items-center gap-0.5 border-b px-3 py-2.5 @min-[480px]:gap-1 @min-[480px]:px-6 border-border-soft"
       >
         <IconToolBtn label="Back" onClick={() => setSelectedEmail(null)}>
-          <ChevronLeft className="size-3.5" strokeWidth={2} />
+          <ArrowLeft className="size-5" />
         </IconToolBtn>
+        <div className="mx-1 h-5 w-px bg-border @max-[480px]:hidden" />
         <IconToolBtn label="Previous message" onClick={() => navigateTo(prevId)} disabled={!prevId}>
-          <ChevronUp className="size-3.5" strokeWidth={2} />
+          <ChevronUp className="size-5" />
         </IconToolBtn>
         <IconToolBtn label="Next message" onClick={() => navigateTo(nextId)} disabled={!nextId}>
-          <ChevronDown className="size-3.5" strokeWidth={2} />
+          <ChevronDown className="size-5" />
         </IconToolBtn>
-        {selectedEmail.folder === "drafts" ? (
+        {isDraft ? (
           <IconToolBtn label="Edit draft" onClick={handleEditDraft}>
-            <Pencil className="size-3.5" strokeWidth={2} />
+            <Pencil className="size-5" />
           </IconToolBtn>
         ) : (
-          <>
-            <IconToolBtn label="Reply" onClick={() => reply()}>
-              <Reply className="size-3.5" strokeWidth={2} />
-            </IconToolBtn>
-            {selectedEmail.to.length + (selectedEmail.cc?.length ?? 0) > 1 && (
-              <IconToolBtn label="Reply all" onClick={replyAll}>
-                <ReplyAll className="size-3.5" strokeWidth={2} />
-              </IconToolBtn>
-            )}
+          !compact && (
             <IconToolBtn label="Forward" onClick={forward}>
-              <Forward className="size-3.5" strokeWidth={2} />
+              <Forward className="size-5" />
             </IconToolBtn>
-          </>
+          )
         )}
 
         <div className="flex-1" />
 
-        <ToolDropdown icon={TagIcon} text={activeLabelName} label="Change label">
+        <ToolMenu
+          label="Change label"
+          tooltip={activeLabelName ? `Label: ${activeLabelName}` : "Change label"}
+          description={activeLabelName}
+          icon={<TagIcon className="size-5" style={{ color: activeLabelMark }} />}
+        >
           <DropdownMenuContent align="end" className="w-56">
             <div className="px-2 py-1.5 text-[10px] uppercase tracking-[1.5px] text-faint">
               Built-in
@@ -745,31 +691,20 @@ export function EmailDetail() {
               </>
             )}
           </DropdownMenuContent>
-        </ToolDropdown>
+        </ToolMenu>
 
-        <IconToolBtn label={selectedEmail.isStarred ? "Starred" : "Star"} onClick={handleStar}>
-          <Star
-            className="size-3.5"
-            strokeWidth={2}
-            fill={selectedEmail.isStarred ? "var(--brand)" : "none"}
-            color={selectedEmail.isStarred ? "var(--brand)" : "currentColor"}
-          />
-        </IconToolBtn>
-        <IconToolBtn
-          label={readLaterIds.has(selectedEmail.id) ? "Remove from Read later" : "Read later"}
-          onClick={handleToggleReadLater}
-        >
-          {readLaterIds.has(selectedEmail.id) ? (
-            <BookmarkCheck className="size-3.5" strokeWidth={2} />
-          ) : (
-            <Bookmark className="size-3.5" strokeWidth={2} />
-          )}
-        </IconToolBtn>
-        {(unsubMethods.length > 0 || unsubLimited) && (
+        {!compact && (
+          <IconToolBtn label={selectedEmail.isStarred ? "Starred" : "Star"} onClick={handleStar}>
+            <Star
+              className="size-5"
+              fill={selectedEmail.isStarred ? "var(--brand)" : "none"}
+              color={selectedEmail.isStarred ? "var(--brand)" : "currentColor"}
+            />
+          </IconToolBtn>
+        )}
+        {canUnsubscribe && !compact && (
           <IconToolBtn
-            label={
-              unsubStatus === "done" || unsubStatus === "manual" ? "Unsubscribed" : "Unsubscribe"
-            }
+            label={unsubscribeLabel}
             tooltip={
               unsubLimited
                 ? unsubLimited
@@ -782,35 +717,13 @@ export function EmailDetail() {
                       : "Unsubscribe from this sender"
             }
             onClick={handleUnsubscribe}
-            disabled={
-              Boolean(unsubLimited) ||
-              unsubBusy ||
-              unsubStatus === "done" ||
-              unsubStatus === "manual"
-            }
+            disabled={unsubscribeOff}
           >
-            {unsubBusy ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
-            ) : (
-              <MailX className="size-3.5" strokeWidth={2} />
-            )}
+            {unsubBusy ? <Loader2 className="size-5 animate-spin" /> : <MailX className="size-5" />}
           </IconToolBtn>
         )}
-        {selectedEmail.threadId && (
-          <IconToolBtn
-            label={mutedThreadIds.has(selectedEmail.threadId) ? "Unmute" : "Mute"}
-            onClick={handleToggleMute}
-          >
-            {mutedThreadIds.has(selectedEmail.threadId) ? (
-              <Bell className="size-3.5" strokeWidth={2} />
-            ) : (
-              <BellOff className="size-3.5" strokeWidth={2} />
-            )}
-          </IconToolBtn>
-        )}
-
         {selectedEmail.folder !== "trash" && (
-          <ToolDropdown icon={Clock} text="Snooze" label="Snooze">
+          <ToolMenu label="Snooze" icon={<Clock className="size-5" />}>
             <DropdownMenuContent align="end" className="w-56">
               {SNOOZE_PRESETS.map((p) => (
                 <DropdownMenuItem key={p.label(false)} onClick={() => handleSnooze(p.when())}>
@@ -824,54 +737,92 @@ export function EmailDetail() {
                 Pick date & time…
               </DropdownMenuItem>
             </DropdownMenuContent>
-          </ToolDropdown>
+          </ToolMenu>
         )}
         {selectedEmail.folder === "trash" ? (
           <IconToolBtn label="Restore" onClick={handleRestore}>
-            <ArchiveRestore className="size-3.5" strokeWidth={2} />
+            <ArchiveRestore className="size-5" />
           </IconToolBtn>
         ) : (
           <IconToolBtn label="Archive" onClick={handleArchive}>
-            <Archive className="size-3.5" strokeWidth={2} />
+            <Archive className="size-5" />
           </IconToolBtn>
         )}
         <IconToolBtn label="Delete" danger onClick={() => setConfirmDeleteOpen(true)}>
-          <Trash2 className="size-3.5" strokeWidth={2} />
+          <Trash2 className="size-5" />
         </IconToolBtn>
 
-        {aiEnabled && selectedEmail.folder !== "drafts" && (
-          <IconToolBtn label="Draft apology" onClick={() => setApologyOpen(true)}>
-            <HeartHandshake className="size-3.5" strokeWidth={2} />
-          </IconToolBtn>
-        )}
-        <IconToolBtn
-          label="Print"
-          href={mailPath(
-            scope.workspaceSlug,
-            scope.mailboxSlug,
-            "print",
-            `?${new URLSearchParams({
-              id: selectedEmail.id,
-              tz: viewerTimeZone(),
-              clock: twelveHour ? "12h" : "24h",
-              ...(images !== "block" && { images: "shown" }),
-              ...(!privacy.cleanLinks && { links: "keep" }),
-            })}`,
-          )}
-        >
-          <Printer className="size-3.5" strokeWidth={2} />
-        </IconToolBtn>
-        <IconToolBtn
-          label="View original"
-          href={mailPath(
-            scope.workspaceSlug,
-            scope.mailboxSlug,
-            "original",
-            `?${new URLSearchParams({ id: selectedEmail.id })}`,
-          )}
-        >
-          <FileCode className="size-3.5" strokeWidth={2} />
-        </IconToolBtn>
+        <ToolMenu label="More" icon={<MoreHorizontal className="size-5" />}>
+          <DropdownMenuContent align="end" className="w-56">
+            {compact && (
+              <>
+                {!isDraft && (
+                  <DropdownMenuItem onClick={forward}>
+                    <Forward />
+                    Forward
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={handleStar}>
+                  <Star fill={selectedEmail.isStarred ? "currentColor" : "none"} />
+                  {selectedEmail.isStarred ? "Unstar" : "Star"}
+                </DropdownMenuItem>
+                {canUnsubscribe && (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      unsubLimited ? toast.error(unsubLimited) : void handleUnsubscribe()
+                    }
+                    disabled={unsubBusy || unsubscribed}
+                  >
+                    <MailX />
+                    {unsubBusy ? "Unsubscribing…" : unsubscribeLabel}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={handleToggleReadLater}>
+              {isReadLater ? <BookmarkCheck /> : <Bookmark />}
+              {isReadLater ? "Remove from Read later" : "Read later"}
+            </DropdownMenuItem>
+            {selectedEmail.threadId && (
+              <DropdownMenuItem onClick={handleToggleMute}>
+                {isMuted ? <Bell /> : <BellOff />}
+                {isMuted ? "Unmute" : "Mute"}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              render={
+                <Link
+                  href={mailPath(
+                    scope.workspaceSlug,
+                    scope.mailboxSlug,
+                    "print",
+                    `?${new URLSearchParams({
+                      id: selectedEmail.id,
+                      tz: viewerTimeZone(),
+                      clock: twelveHour ? "12h" : "24h",
+                      ...(images !== "block" && { images: "shown" }),
+                      ...(!privacy.cleanLinks && { links: "keep" }),
+                    })}`,
+                  )}
+                  prefetch={false}
+                  target="_blank"
+                  rel="noopener"
+                />
+              }
+            >
+              <Printer />
+              Print
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              render={<Link href={originalHref} prefetch={false} target="_blank" rel="noopener" />}
+            >
+              <FileCode />
+              View original
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </ToolMenu>
       </div>
 
       {selectedEmail.folder === "trash" && (
@@ -895,102 +846,111 @@ export function EmailDetail() {
 
       <div className="relative min-h-0 flex-1">
         <ScrollArea className="h-full">
-          <div ref={scrollContentRef} className="px-6 py-6 md:px-10 md:py-8">
-            <div className="sticky top-0 z-10 -mx-6 -mt-6 mb-2 flex items-start justify-between gap-3 bg-background/95 px-6 pt-6 pb-3 backdrop-blur-sm md:-mx-10 md:-mt-8 md:px-10 md:pt-8">
-              <h2 className="min-w-0 wrap-break-word text-[26px] font-medium leading-tight tracking-[-0.3px] md:text-[30px] text-foreground">
-                {selectedEmail.subject}
-              </h2>
-              {phishingDetectionEnabled && (
-                <PhishingIndicator
-                  loading={analysisLoading}
-                  error={analysisError}
-                  result={analysis}
+          <div ref={scrollContentRef} className="px-6 pb-6 md:px-10 md:pb-8">
+            <div className="sticky top-0 z-10 -mx-6 flex flex-wrap items-start justify-end gap-x-3 gap-y-2 border-b bg-background/95 px-6 py-2.5 backdrop-blur-sm md:-mx-10 md:px-10 border-border-soft">
+              <div className="flex min-w-0 flex-[1_1_9rem] flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="flex min-h-9 max-w-full min-w-0 flex-auto items-center gap-2 @min-[480px]:min-h-10">
+                  <h2
+                    title={selectedEmail.subject}
+                    className="line-clamp-2 min-w-0 wrap-anywhere text-[20px] font-medium leading-snug tracking-tight text-foreground"
+                  >
+                    {selectedEmail.subject}
+                  </h2>
+                  {phishingDetectionEnabled && (
+                    <PhishingIndicator
+                      loading={analysisLoading}
+                      error={analysisError}
+                      result={analysis}
+                    />
+                  )}
+                </div>
+                {aiEnabled && !isDraft && !compact && (
+                  <SmartReplies
+                    replies={smartReplies}
+                    loading={smartRepliesLoading}
+                    onReply={reply}
+                  />
+                )}
+              </div>
+              {!isDraft && (
+                <ReplyButtons
+                  onReply={reply}
+                  onReplyAll={recipientCount > 1 ? replyAll : null}
+                  ai={
+                    aiEnabled
+                      ? {
+                          suggestions: compact ? smartReplies : [],
+                          drafting: stanceDrafting,
+                          onStance: (stance) => void handleDraftStance(stance),
+                          onApology: () => setApologyOpen(true),
+                        }
+                      : null
+                  }
                 />
               )}
             </div>
 
-            <div className="mb-8 flex items-start gap-3.5 border-b pb-6 border-border-soft">
-              <PersonMenu
-                email={fromEmail}
-                name={selectedEmail.fromName}
-                match={senderMatch}
-                onSave={saveContact.save}
-                decorative
-                className="relative shrink-0 rounded-full hover:no-underline"
-              >
-                <PersonAvatar name={fromName} email={fromEmail} className="size-11 text-[15px]" />
-                {senderMatch && <SavedBadge />}
-              </PersonMenu>
-              <div className="min-w-0 flex-1">
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 py-3.5">
+              <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-2.5">
                 <PersonMenu
                   email={fromEmail}
                   name={selectedEmail.fromName}
                   match={senderMatch}
                   onSave={saveContact.save}
-                  className="block max-w-full"
+                  decorative
+                  className="shrink-0 rounded-full hover:no-underline"
                 >
-                  <span className="block text-[14px] font-medium text-foreground">{fromName}</span>
-                  <span className="block text-[12px] font-mono text-faint">{fromEmail}</span>
+                  <PersonAvatar name={fromName} email={fromEmail} className="size-8 text-[13px]" />
                 </PersonMenu>
-                {(toRecipients.length > 0 || ccRecipients.length > 0) && (
-                  <div className="mt-0.5 text-[12px] text-faint">
-                    <button
-                      type="button"
-                      onClick={() => setRecipientsExpanded((s) => !s)}
-                      aria-expanded={recipientsExpanded}
-                      className="flex max-w-full items-center gap-1 text-left transition-colors hover:text-muted-foreground"
-                    >
-                      <span className="min-w-0 truncate">
-                        To:{" "}
-                        {toRecipients
-                          .slice(0, 2)
-                          .map((r) => r.name || r.email)
-                          .join(", ")}
-                        {toRecipients.length > 2 ? ` +${toRecipients.length - 2}` : ""}
-                        {ccRecipients.length > 0 ? ` · Cc: ${ccRecipients.length}` : ""}
-                      </span>
-                      {recipientsExpanded ? (
-                        <ChevronUp className="h-3 w-3 shrink-0" />
-                      ) : (
-                        <ChevronDown className="h-3 w-3 shrink-0" />
-                      )}
-                    </button>
-                    {recipientsExpanded && (
-                      <div className="mt-1.5 space-y-1.5 rounded-md border border-border-soft bg-surface px-2.5 py-2">
-                        <RecipientLine
-                          label="To"
-                          recipients={toRecipients}
-                          matches={contactMatches}
-                          onSave={saveContact.save}
-                        />
-                        {ccRecipients.length > 0 && (
-                          <RecipientLine
-                            label="Cc"
-                            recipients={ccRecipients}
-                            matches={contactMatches}
-                            onSave={saveContact.save}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <div className="whitespace-nowrap text-[12px] text-faint">
-                  {formatRelativeDate(selectedEmail.date)}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {blockedImages > 0 && (
-                    <RemoteImagesChip
-                      count={blockedImages}
-                      sender={selectedEmail.from}
-                      messageId={selectedEmail.id}
-                      proxied={privacy.proxyEndpoint !== null}
-                    />
+                <PersonMenu
+                  email={fromEmail}
+                  name={selectedEmail.fromName}
+                  match={senderMatch}
+                  onSave={saveContact.save}
+                  className="flex items-baseline gap-2"
+                >
+                  <span className="max-w-full shrink-0 truncate text-[14px] font-medium text-foreground">
+                    {fromName}
+                  </span>
+                  {!outgoing && fromName !== fromEmail && (
+                    <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground @max-[480px]:hidden">
+                      {fromEmail}
+                    </span>
                   )}
-                  <TrackerBadge hits={rendered?.trackers ?? []} />
-                </div>
+                </PersonMenu>
+                {senderMatch && <SavedContactMark />}
+                {outgoing && firstRecipient && (
+                  <span className="min-w-0 truncate text-[13px] text-muted-foreground">
+                    to {firstRecipient.name || firstRecipient.email}
+                  </span>
+                )}
+                <MessageDetails
+                  key={selectedEmail.id}
+                  email={selectedEmail}
+                  to={toRecipients}
+                  cc={ccRecipients}
+                  others={Math.max(0, recipientCount - 1)}
+                  matches={contactMatches}
+                  onSave={saveContact.save}
+                  originalHref={originalHref}
+                />
+              </div>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {blockedImages > 0 && (
+                  <RemoteImagesChip
+                    count={blockedImages}
+                    sender={selectedEmail.from}
+                    messageId={selectedEmail.id}
+                    proxied={privacy.proxyEndpoint !== null}
+                  />
+                )}
+                <TrackerBadge hits={rendered?.trackers ?? []} />
+                <span
+                  title={formatFullDate(selectedEmail.date, twelveHour)}
+                  className="whitespace-nowrap text-[13px] text-muted-foreground"
+                >
+                  {formatRelativeDate(selectedEmail.date)}
+                </span>
               </div>
             </div>
 
@@ -1058,35 +1018,17 @@ export function EmailDetail() {
                   ))}
                 </div>
               ) : hasBody ? (
-                <div className="relative">
-                  <div className={cn(bodyCapped && "max-h-140 overflow-hidden")}>
-                    <div ref={bodyRef}>
-                      <MessageContent
-                        body={body}
-                        rendered={rendered}
-                        images={images}
-                        proxyEndpoint={privacy.proxyEndpoint}
-                        messageId={selectedEmail.id}
-                        title={`Email: ${selectedEmail.subject || "(no subject)"}`}
-                        textClassName="max-w-170 text-[15px] leading-[1.8]"
-                        onBlockedImages={setBlockedImages}
-                      />
-                    </div>
-                  </div>
-                  {bodyOverflows &&
-                    (bodyCapped ? (
-                      <div className="absolute inset-x-0 bottom-0 flex justify-center bg-linear-to-t from-background pt-12 pb-2">
-                        <Button size="sm" variant="outline" onClick={() => setBodyCapped(false)}>
-                          Show full message
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="mt-3 flex justify-center">
-                        <Button size="sm" variant="outline" onClick={() => setBodyCapped(true)}>
-                          Show less
-                        </Button>
-                      </div>
-                    ))}
+                <div ref={bodyRef} className="scroll-mt-24">
+                  <MessageContent
+                    body={body}
+                    rendered={rendered}
+                    images={images}
+                    proxyEndpoint={privacy.proxyEndpoint}
+                    messageId={selectedEmail.id}
+                    title={`Email: ${selectedEmail.subject || "(no subject)"}`}
+                    textClassName="max-w-170 text-[15px] leading-[1.8]"
+                    onBlockedImages={setBlockedImages}
+                  />
                 </div>
               ) : (
                 <MessageContent
@@ -1107,63 +1049,6 @@ export function EmailDetail() {
                 onSave={(messageId, att) => setSaveTarget({ messageId, att })}
                 className="mt-8 border-t pt-6 border-border-soft"
               />
-
-              {aiEnabled && selectedEmail.folder !== "drafts" && (
-                <section aria-label="Quick replies" className="mt-6 flex flex-col gap-2.5">
-                  {(smartRepliesLoading || smartReplies.length > 0) && (
-                    <div
-                      role="group"
-                      aria-label="Smart replies"
-                      className="flex flex-wrap items-center gap-1.5"
-                    >
-                      {smartRepliesLoading && (
-                        <Loader2 className="size-3 animate-spin text-faint" />
-                      )}
-                      {smartReplies.map((r) => (
-                        <Button
-                          key={r.label}
-                          variant="outline"
-                          size="xs"
-                          onClick={() => reply(`<p>${r.body.replace(/\n/g, "</p><p>")}</p>`)}
-                          title={r.body}
-                          className="rounded-full bg-surface text-[11px] text-primary hover:bg-brand-soft hover:border-primary/40"
-                        >
-                          {r.label}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  <div
-                    role="group"
-                    aria-label="Reply with stance"
-                    className="flex flex-wrap items-center gap-1.5"
-                  >
-                    {REPLY_STANCES.map((st) => (
-                      <Button
-                        key={st.key}
-                        variant="outline"
-                        size="xs"
-                        onClick={() => handleDraftStance(st.key)}
-                        disabled={stanceLoading !== null}
-                        title={`Draft a reply: ${st.label}`}
-                        className={cn(
-                          "rounded-full bg-surface text-[11px] text-muted-foreground",
-                          stanceLoading === st.key
-                            ? "opacity-70"
-                            : "hover:bg-brand-soft hover:border-primary/40 hover:text-primary",
-                        )}
-                      >
-                        {stanceLoading === st.key ? (
-                          <Loader2 className="size-2.75 animate-spin" />
-                        ) : (
-                          <MessageCircleQuestion className="size-2.75" />
-                        )}
-                        {st.label}
-                      </Button>
-                    ))}
-                  </div>
-                </section>
-              )}
             </div>
           </div>
         </ScrollArea>
@@ -1296,92 +1181,78 @@ export function EmailDetail() {
   );
 }
 
+const TOOL_CLASS = "size-9 bg-transparent text-foreground @min-[480px]:size-10 dark:bg-transparent";
+
 function IconToolBtn({
   label,
   tooltip,
   children,
   onClick,
-  href,
   danger,
   disabled,
 }: {
   label: string;
   tooltip?: string;
   children: React.ReactNode;
-  onClick?: () => void;
-  href?: Route;
+  onClick: () => void;
   danger?: boolean;
   disabled?: boolean;
 }) {
-  const className = cn(
-    "bg-transparent text-muted-foreground dark:bg-transparent",
-    danger &&
-      "hover:border-destructive/20 hover:bg-destructive/10 hover:text-destructive-text dark:hover:bg-destructive/10",
-  );
-  if (href) {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Link
-              href={href}
-              prefetch={false}
-              target="_blank"
-              rel="noopener"
-              aria-label={label}
-              className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), className)}
-            />
-          }
-        >
-          {children}
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
-    );
-  }
   return (
     <IconButton
       label={label}
       tooltip={tooltip}
       variant="outline"
-      size="icon-sm"
+      size="icon-lg"
       onClick={onClick}
       disabled={disabled}
       focusableWhenDisabled
-      className={className}
+      className={cn(
+        TOOL_CLASS,
+        danger &&
+          "hover:border-destructive/20 hover:bg-destructive/10 hover:text-destructive-text dark:hover:bg-destructive/10",
+      )}
     >
       {children}
     </IconButton>
   );
 }
 
-function ToolDropdown({
-  icon: Icon,
-  text,
+function ToolMenu({
   label,
+  tooltip,
+  description,
+  icon,
   children,
 }: {
-  icon: LucideIcon;
-  text: string;
   label: string;
+  tooltip?: string;
+  description?: string;
+  icon: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={label}
-            className="bg-transparent text-muted-foreground dark:bg-transparent"
-          >
-            <Icon className="size-3.25" strokeWidth={2} />
-            {text}
-            <ChevronDown className="size-2.75" />
-          </Button>
-        }
-      />
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  aria-label={label}
+                  aria-description={description}
+                  className={TOOL_CLASS}
+                >
+                  {icon}
+                </Button>
+              }
+            />
+          }
+        />
+        <TooltipContent>{tooltip ?? label}</TooltipContent>
+      </Tooltip>
       {children}
     </DropdownMenu>
   );

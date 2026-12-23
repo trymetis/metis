@@ -193,10 +193,7 @@
         "waitFor": "main h2:has-text(\"Rebrand kickoff\")"
       },
       {
-        "waitFor": "role=button[name=/^To: /]"
-      },
-      {
-        "click": "role=button[name=/^To: /]"
+        "click": "role=button[name=\"Message details\"]"
       },
       {
         "waitFor": "role=button[name=/\\(ana@demo\\.trymetis\\.email\\)$/]"
@@ -255,8 +252,9 @@
       }
     ],
     "element": [
-      "main div.mb-8:has(button[aria-label=\"Raj Mehta (raj@demo.trymetis.email)\"]) > button[aria-hidden=\"true\"]",
+      "main button[aria-hidden=\"true\"]:has(+ button[aria-label=\"Raj Mehta (raj@demo.trymetis.email)\"])",
       "role=button[name=\"Raj Mehta (raj@demo.trymetis.email)\"]",
+      "main [role=\"img\"][aria-label=\"Saved contact\"]",
       "role=menu"
     ]
   },

@@ -19,9 +19,14 @@ import {
   mailRow,
   messageHeading,
   messageToolbar,
+  openFromMore,
   openMail,
+  openMessageDetails,
+  openMoreMenu,
   openReply,
   pickDrive,
+  replyGroup,
+  replyMenuItem,
   scheduledRow,
   searchAndOpen,
   setMailboxAi,
@@ -268,17 +273,17 @@ export default function mailSpecs() {
     const target = await findIn(rpc, account, "inbox", TARGET);
     expect(target?.threadId).toBeTruthy();
     await openTarget(page, account);
-    const toolbar = messageToolbar(page);
     const toggle = async (from: "Mute" | "Unmute") => {
       const saved = page.waitForResponse(`**/rpc/mail/mute/${from === "Mute" ? "add" : "remove"}`);
-      await toolbar.getByRole("button", { name: from, exact: true }).click();
+      await (await openMoreMenu(page)).getByRole("menuitem", { name: from, exact: true }).click();
       expect((await saved).ok()).toBe(true);
       await expect(
-        toolbar.getByRole("button", {
+        (await openMoreMenu(page)).getByRole("menuitem", {
           name: from === "Mute" ? "Unmute" : "Mute",
           exact: true,
         }),
       ).toBeVisible();
+      await page.keyboard.press("Escape");
     };
     try {
       await toggle("Mute");
@@ -304,12 +309,12 @@ export default function mailSpecs() {
 
   test("read later and remove", async ({ page, account }) => {
     await openTarget(page, account);
-    const toolbar = messageToolbar(page);
+    const readLaterItem = async (name: string) =>
+      (await openMoreMenu(page)).getByRole("menuitem", { name, exact: true });
     const added = page.waitForResponse("**/rpc/mail/readLater/add");
-    await toolbar.getByRole("button", { name: "Read later", exact: true }).click();
-    await expect(
-      toolbar.getByRole("button", { name: "Remove from Read later", exact: true }),
-    ).toBeVisible();
+    await (await readLaterItem("Read later")).click();
+    await expect(await readLaterItem("Remove from Read later")).toBeVisible();
+    await page.keyboard.press("Escape");
     expect((await added).ok()).toBe(true);
     await goToFolder(page, account, "read-later");
     await expect(page.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible();
@@ -317,7 +322,7 @@ export default function mailSpecs() {
     await openMail(page, TARGET);
     await page.waitForLoadState("networkidle");
     const removed = page.waitForResponse("**/rpc/mail/readLater/remove");
-    await toolbar.getByRole("button", { name: "Remove from Read later", exact: true }).click();
+    await (await readLaterItem("Remove from Read later")).click();
     expect((await removed).ok()).toBe(true);
     await expect(mailRow(page, TARGET)).toHaveCount(0);
     const listed = page.waitForResponse("**/rpc/mail/readLater/list");
@@ -336,8 +341,10 @@ export default function mailSpecs() {
     const labelButton = messageToolbar(page).getByRole("button", {
       name: "Change label",
     });
-    await expect(labelButton).toHaveText(new RegExp(`^(${BUILT_IN_LABELS.join("|")})$`));
-    const aiLabel = (await labelButton.innerText()).trim();
+    await expect(labelButton).toHaveAccessibleDescription(
+      new RegExp(`^(${BUILT_IN_LABELS.join("|")})$`),
+    );
+    const aiLabel = (await labelButton.getAttribute("aria-description")) ?? "";
     const userLabel = aiLabel === "Personal" ? "Social" : "Personal";
     const target = await findIn(rpc, account, "inbox", TARGET);
     const clear = () =>
@@ -352,14 +359,14 @@ export default function mailSpecs() {
       .getByRole("menuitem", { name: userLabel, exact: true })
       .click();
     try {
-      await expect(labelButton).toHaveText(userLabel);
+      await expect(labelButton).toHaveAccessibleDescription(userLabel);
       expect((await saved).ok()).toBe(true);
 
       await clear();
       await page.reload();
       await showTab(page, "All");
       await openMail(page, TARGET);
-      await expect(labelButton).toHaveText(aiLabel);
+      await expect(labelButton).toHaveAccessibleDescription(aiLabel);
     } finally {
       await clear();
     }
@@ -944,6 +951,112 @@ export default function mailSpecs() {
     }
   });
 
+  test("a long message scrolls to its last line, with its subject and Reply always in view", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const subject = `${uniqueName(testInfo)} long`;
+    const lines = Array.from({ length: 200 }, (_, i) => `Line ${i + 1} of a long message.`);
+    const last = `The very last line of ${subject}.`;
+    const fixture = await appendFixture(env.imap, {
+      from: `${PEOPLE.sam.name} <${PEOPLE.sam.email}>`,
+      subject,
+      body: [...lines, last, ""].join("\r\n\r\n"),
+    });
+    await setMailboxAi(rpc, account, false);
+    try {
+      await page.goto(mailPath(account));
+      await searchAndOpen(page, subject);
+      const text = page.getByRole("main").getByText(last);
+      await expect(text).toBeVisible();
+      const paneBottom = page.viewportSize()?.height ?? 0;
+      const textBottom = async () => {
+        const box = await text.boundingBox();
+        return box ? box.y + box.height : Number.POSITIVE_INFINITY;
+      };
+      expect(await textBottom()).toBeGreaterThan(paneBottom);
+      await messageHeading(page).hover();
+      await page.mouse.wheel(0, 100_000);
+      await expect.poll(textBottom).toBeLessThanOrEqual(paneBottom);
+      await expect(messageHeading(page)).toBeInViewport();
+      await expect(
+        replyGroup(page).getByRole("button", { name: "Reply", exact: true }),
+      ).toBeInViewport();
+    } finally {
+      await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
+  test("a 1,000 character subject takes two lines beside Reply, on a computer and a phone, and Message details shows all of it", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const worded = `${uniqueName(testInfo)} ${"a very long subject that never ends ".repeat(40)}`
+      .slice(0, 999)
+      .replace(/ $/, "x")
+      .padEnd(1000, "x");
+    const oneWord = "S".repeat(998 - "Subject: ".length);
+    const fixture = await appendFixture(env.imap, {
+      from: `${PEOPLE.sam.name} <${PEOPLE.sam.email}>`,
+      subject: worded,
+    });
+    await setMailboxAi(rpc, account, false);
+    try {
+      for (const [query, subject] of [
+        [worded.slice(0, worded.indexOf(" ")), worded],
+        ["exactly the RFC 5322 line limit", oneWord],
+      ] as const) {
+        for (const width of [1440, 390]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(mailPath(account));
+          await searchAndOpen(page, query, subject);
+          await expect
+            .poll(async () => (await messageHeading(page).boundingBox())?.height ?? 0)
+            .toBeLessThan(70);
+          const reply = await replyGroup(page)
+            .getByRole("button", { name: "Reply", exact: true })
+            .boundingBox();
+          const heading = await messageHeading(page).boundingBox();
+          if (!reply || !heading) throw new Error("the subject row is not on screen");
+          expect(reply.x, "Reply sits beside the subject").toBeGreaterThanOrEqual(
+            heading.x + heading.width,
+          );
+          expect(reply.x + reply.width, "Reply is on screen").toBeLessThanOrEqual(width);
+        }
+        const details = await openMessageDetails(page);
+        await expect(details.getByText(subject, { exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+      }
+    } finally {
+      await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
+  test("on a phone the toolbar stays on one line, and More holds Forward and Star", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const starred = async () => (await findIn(rpc, account, "inbox", TARGET))?.isStarred;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openTarget(page, account);
+    await expect(messageToolbar(page).getByRole("button", { name: "Star" })).toHaveCount(0);
+    expect((await messageToolbar(page).boundingBox())?.height ?? 0).toBeLessThan(60);
+    const inMore = async (name: string) =>
+      (await openMoreMenu(page)).getByRole("menuitem", { name, exact: true });
+    await (await inMore("Star")).click();
+    await expect.poll(starred).toBe(true);
+    await (await inMore("Unstar")).click();
+    await expect.poll(starred).toBe(false);
+    await (await inMore("Forward")).click();
+    await expect(composer(page)).toBeVisible();
+    await closeComposer(page);
+  });
+
   test("opening one message marks its whole conversation read, and bulk Unread and Read change every message of a row", async ({
     page,
     rpc,
@@ -1003,23 +1116,20 @@ export default function mailSpecs() {
     }
   });
 
-  test("a stance chip under a message and Draft apology each open a reply the AI wrote", async ({
+  test("a stance and Draft apology from the Reply menu each open a reply the AI wrote", async ({
     page,
     rpc,
     account,
   }) => {
     const subject = `Re: ${COMPOSE_AI.subject}`;
     await openTarget(page, account, "inbox", COMPOSE_AI.subject);
-    await page
-      .getByRole("group", { name: "Reply with stance" })
-      .getByRole("button", { name: "Accept", exact: true })
-      .click();
+    await replyMenuItem(page, "Accept");
     await expect(page.getByRole("dialog", { name: /^Reply/ })).toBeVisible();
     await expect(composerBody(page)).toContainText(/\w{3,}/);
     await closeComposer(page);
     await discardDrafts(rpc, account, subject);
 
-    await messageToolbar(page).getByRole("button", { name: "Draft apology" }).click();
+    await replyMenuItem(page, "Draft apology");
     const apology = confirmDialog(page, "Draft an apology");
     await apology
       .getByRole("textbox", { name: "What are you apologizing for?" })
@@ -1127,11 +1237,7 @@ export default function mailSpecs() {
         await page.goto(mailPath(account));
         await showTab(page, "All");
         await searchAndOpen(page, "max-body-plain-20mb");
-        const opened = page.context().waitForEvent("page");
-        await messageToolbar(page)
-          .getByRole("link", { name: "View original", exact: true })
-          .click();
-        const tab = await opened;
+        const tab = await openFromMore(page, "View original");
         await expect(
           tab.getByText(
             "This message is too large to show in full. Download the original to see all of it.",

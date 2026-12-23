@@ -10,6 +10,12 @@ export function formatEmailDate(dateString: string, twelveHour: boolean): string
   return format(date, "MM/dd/yy");
 }
 
+export function formatFullDate(dateString: string, twelveHour: boolean): string {
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return dateString;
+  return format(date, `EEE, MMM d, yyyy, ${timePattern(twelveHour)}`);
+}
+
 export function formatRelativeDate(dateString: string): string {
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return dateString;

@@ -18,17 +18,27 @@ Metis Suite uses the best option the sender offers:
 ## Unsubscribe from one message
 
 1. Open a message from the mailing list.
-2. Click **Unsubscribe** in the toolbar. It is the envelope with an X. Point at it to read "Unsubscribe from this sender".
+2. Click **Unsubscribe** in the toolbar. It is the envelope with an X. Point at it to read "Unsubscribe from this sender". On a phone, or when the message has little room, click **More** (the three dots), then **Unsubscribe**.
 
-The button only appears when the sender offers a way to unsubscribe. It is not shown in **Drafts** or **Sent**.
+**Unsubscribe** only appears when the sender offers a way to unsubscribe. It is not shown in **Drafts** or **Sent**.
 
-While it works, the button shows a spinner. Then point at the button to see what happened:
+While it works, the button in the toolbar shows a spinner. Then point at the button to see what happened:
 
 - "You unsubscribed from this sender": you are off the list. The button is greyed out.
 - "We opened their unsubscribe page. Finish it there.": the sender's page opened in a new tab, and you finish there. The button is greyed out.
-- "Unsubscribe failed. Click to retry.": click the button to try again. If Metis Suite could not try at all, a message at the bottom of the screen also gives the reason, or says "Couldn't unsubscribe". For example, when you reached the unsubscribe limit, the message says how long to wait (see [Limits](#limits)).
+- "Unsubscribe failed. Click to retry.": click the button to try again. A message at the bottom of the screen also says "Couldn't unsubscribe. Try again." If Metis Suite could not try at all, the message gives the reason instead, or says "Couldn't unsubscribe". For example, when you reached the unsubscribe limit, the message says how long to wait (see [Limits](#limits)).
+
+On a phone, or when the message has little room, open **More** again to see what happened:
+
+- **Unsubscribing…**, greyed out: it is still working.
+- **Unsubscribed**, greyed out: you are off the list, unless the sender's page opened in a new tab. In that case, you still need to finish there.
+- **Unsubscribe**, not greyed out: it did not work, and the same message shows at the bottom of the screen. Click **Unsubscribe** to try again.
+
+When you need to finish on the sender's page, a message at the bottom of the screen also says "We opened their unsubscribe page. Finish it there." This happens on every screen size. If the page did not open, or you closed it, click **Open it** in that message.
 
 Metis Suite can look for the unsubscribe option in up to 60 messages a minute. If you open more, the **Unsubscribe** button shows greyed out, and its tooltip says "Too many requests. Try again in 20 seconds.", or the time left (at most 1 minute). So the button can also show on a message whose sender offers no way to unsubscribe. The button checks again on its own after the wait. If it is still greyed out after a minute, open the message again. If the sender offers no way to unsubscribe, the button then goes away.
+
+In the **More** menu, **Unsubscribe** is not greyed out at this limit. When you click it, the same text shows in a message at the bottom of the screen. Wait for that time, then open **More** again. If **Unsubscribe** is gone, the sender offers no way to unsubscribe.
 
 ## Find all your mailing lists
 
@@ -83,4 +93,4 @@ Each time you open **Subscriptions**, it scans again too.
 - A sender with no unsubscribe option cannot be unsubscribed here. You may see "This sender didn't offer a way to unsubscribe."
 - Each mailbox can be scanned 10 times every 5 minutes, by everyone who can see it together. **All inboxes** has its own 10 scans every 5 minutes. Opening **Subscriptions**, clicking **Rescan**, searching subscriptions, and asking the assistant or a connected AI app about your mailing lists can all use up this limit.
 - Past the limit, you see "Too many scans. Try again in 3 minutes.", or the time left, in place of the list. Wait for that time (at most 5 minutes), then click **Rescan**.
-- You can click **Unsubscribe** up to 30 times a minute, in the toolbar, on this page, in search, and through the assistant or a connected AI app together. Unsubscribing from up to 25 selected senders at once with **Unsubscribe (3)** counts as one time. Past that, you see "Too many unsubscribe requests. Try again in 20 seconds.", or the time left. In the toolbar and in search, it shows in a message at the bottom of the screen. On the **Subscriptions** page, it shows on the row of each sender you picked. Wait for that time (at most 1 minute), then continue.
+- You can click **Unsubscribe** up to 30 times a minute, in an open message, on this page, in search, and through the assistant or a connected AI app together. Unsubscribing from up to 25 selected senders at once with **Unsubscribe (3)** counts as one time. Past that, you see "Too many unsubscribe requests. Try again in 20 seconds.", or the time left. In an open message and in search, it shows in a message at the bottom of the screen. On the **Subscriptions** page, it shows on the row of each sender you picked. Wait for that time (at most 1 minute), then continue.

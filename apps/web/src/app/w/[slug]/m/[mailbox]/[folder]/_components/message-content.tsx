@@ -59,14 +59,16 @@ export function RemoteImagesChip({
         render={
           <Button
             variant="outline"
-            size="xs"
             aria-label={label}
             title={label}
-            className={cn("rounded-full bg-surface text-[11px] text-muted-foreground", className)}
+            className={cn(
+              "h-9 rounded-full bg-surface text-[13px] text-muted-foreground",
+              className,
+            )}
           />
         }
       >
-        <ImageOff className="size-3" />
+        <ImageOff className="size-4.5" />
         {count}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { PEOPLE, SUBJECTS } from "@metis/e2e/lib/cast";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { z } from "zod";
 
 import { expect, test } from "../fixtures";
@@ -15,7 +15,9 @@ import {
   mailRow,
   messageHeading,
   messageToolbar,
+  openFromMore,
   openMail,
+  openMessageDetails,
   rowLabel,
   scheduledRow,
   showTab,
@@ -104,12 +106,6 @@ test("an HTML message fills the reading pane and never scrolls sideways", async 
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-async function openFromToolbar(page: Page, name: string): Promise<Page> {
-  const opened = page.context().waitForEvent("page");
-  await messageToolbar(page).getByRole("link", { name, exact: true }).click();
-  return opened;
-}
-
 test("View original shows the summary and the raw source, and downloads and copies the same message", async ({
   page,
   account,
@@ -118,7 +114,7 @@ test("View original shows the summary and the raw source, and downloads and copi
   await page.goto(mailPath(account));
   await showTab(page, "All");
   await openMail(page, SUBJECTS.kickoff);
-  const tab = await openFromToolbar(page, "View original");
+  const tab = await openFromMore(page, "View original");
   await expect(tab.getByRole("heading", { level: 1, name: "Original message" })).toBeVisible();
   await expect(tab).toHaveTitle(`Original — ${SUBJECTS.kickoff}`);
 
@@ -173,7 +169,7 @@ test("View original shows the sender checks the receiving server reported, and w
   await page.goto(mailPath(account));
   await showTab(page, "All");
   await openMail(page, SUBJECTS.shipment);
-  const tab = await openFromToolbar(page, "View original");
+  const tab = await openFromMore(page, "View original");
   const summary = tab.getByLabel("Message summary");
   const checks = ["SPF", "DKIM", "DMARC"];
   await expect(summary.getByRole("term")).toHaveText([
@@ -202,6 +198,39 @@ test("View original shows the sender checks the receiving server reported, and w
   await tab.close();
 });
 
+test("Message details lists who, when and the server's sender checks, and leads to all headers", async ({
+  page,
+  account,
+}) => {
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await openMail(page, SUBJECTS.shipment);
+  const details = await openMessageDetails(page);
+  const row = (term: string) =>
+    details
+      .locator("dt")
+      .getByText(term, { exact: true })
+      .locator("xpath=following-sibling::dd[1]");
+  await expect(row("To")).toContainText(account.email);
+  await expect(row("Date")).toHaveText(/^\w{3}, Sep \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M$/);
+  await expect(row("Subject")).toHaveText(SUBJECTS.shipment);
+  await expect(row("Message ID")).toHaveText(/^<.+@.+>$/);
+  await expect(row("Security").getByRole("button")).toHaveText(["SPF", "DKIM", "DMARC"]);
+  for (const check of ["SPF pass", "DKIM fail", "DMARC pass"]) {
+    await expect(row("Security").getByRole("button", { name: check, exact: true })).toBeVisible();
+  }
+  await row("Security").getByRole("button", { name: "DKIM fail" }).click();
+  await expect(row("Security")).toContainText(
+    "The mail's signature is not valid. It may have been changed on the way.",
+  );
+
+  const opened = page.context().waitForEvent("page");
+  await details.getByRole("link", { name: "View all headers" }).click();
+  const tab = await opened;
+  await expect(tab.getByRole("heading", { level: 1, name: "Original message" })).toBeVisible();
+  await tab.close();
+});
+
 test("View original answers a link without a message or for another mailbox with an error page", async ({
   page,
   account,
@@ -219,7 +248,7 @@ test("Print opens the message on a print page in a new tab", async ({ page, acco
   await page.goto(mailPath(account));
   await showTab(page, "All");
   await openMail(page, SUBJECTS.kickoff);
-  const tab = await openFromToolbar(page, "Print");
+  const tab = await openFromMore(page, "Print");
   await expect(tab).toHaveTitle(SUBJECTS.kickoff);
   const header = tab.getByRole("banner");
   await expect(header.getByRole("heading", { level: 1 })).toHaveText(SUBJECTS.kickoff);

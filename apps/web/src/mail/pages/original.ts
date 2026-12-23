@@ -1,15 +1,8 @@
 import "server-only";
+import { type AuthenticationResults, authenticationResults } from "../authentication";
 import { formatAddresses, headerValue, parseRaw } from "./source";
 
 export const SHOWN_LIMIT = 1_000_000;
-
-export const AUTH_METHODS = ["spf", "dkim", "dmarc"] as const;
-export type AuthMethod = (typeof AUTH_METHODS)[number];
-
-export interface AuthenticationResults {
-  reportedBy: string | null;
-  results: Record<AuthMethod, string | null>;
-}
 
 export interface OriginalSummary {
   messageId: string;
@@ -18,18 +11,6 @@ export interface OriginalSummary {
   to: string;
   subject: string;
   auth: AuthenticationResults;
-}
-
-export function authenticationResults(value: string | undefined): AuthenticationResults {
-  const [head = "", ...rest] = (value ?? "").split(";");
-  const body = rest.join(";");
-  const result = (method: AuthMethod) =>
-    new RegExp(`(?:^|[\\s;])${method}\\s*=\\s*([a-z]+)`, "i").exec(body)?.[1]?.toLowerCase() ??
-    null;
-  return {
-    reportedBy: head.trim().split(/\s+/)[0] || null,
-    results: { spf: result("spf"), dkim: result("dkim"), dmarc: result("dmarc") },
-  };
 }
 
 export async function summarizeOriginal(raw: Buffer): Promise<OriginalSummary> {

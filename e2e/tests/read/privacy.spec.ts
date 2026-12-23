@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { expect, test } from "../fixtures";
 import { HARNESS, mailPath } from "../harness";
-import { messageToolbar, openMail, showTab } from "../mail";
+import { openFromMore, openMail, showTab } from "../mail";
 
 const PRIVACY = "This week at the shop";
 
@@ -62,9 +62,7 @@ test("Load images loads only images, never trackers, fonts, styles, media or ref
 });
 
 async function openPrint(page: import("@playwright/test").Page) {
-  const opened = page.context().waitForEvent("page");
-  await messageToolbar(page).getByRole("link", { name: "Print", exact: true }).click();
-  const tab = await opened;
+  const tab = await openFromMore(page, "Print");
   await expect(tab.getByText("Free shipping on orders over EUR 60")).toBeVisible();
   await tab.waitForLoadState("networkidle");
   return tab;

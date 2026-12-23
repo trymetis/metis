@@ -41,7 +41,7 @@ export async function appendFixture(
   const raw = [
     `From: ${mail.from}`,
     `To: ${login.user}@demo.trymetis.email`,
-    `Subject: ${mail.subject}`,
+    `Subject: ${mail.subject.replace(/(.{60,70}) /g, "$1\r\n ")}`,
     `Date: ${ARRIVAL.toUTCString()}`,
     `Message-ID: ${messageId}`,
     ...(mail.headers ?? []).map(([name, value]) => `${name}: ${value}`),

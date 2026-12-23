@@ -213,6 +213,12 @@ export const sendMessageOutputSchema = z.object({
 
 export const unreadCountOutputSchema = z.object({ unread: z.number().int().nullable() });
 
+export const messageAuthenticationOutputSchema = z.object({
+  spf: z.string().nullable(),
+  dkim: z.string().nullable(),
+  dmarc: z.string().nullable(),
+});
+
 export const messageIdInputSchema = mailboxScopeSchema.extend({
   id: z.string().min(1),
 });
