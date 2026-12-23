@@ -91,7 +91,19 @@ When your workspace has more than one mailbox, the first item in the menu is **A
 - Every folder, action and shortcut works in All inboxes.
 - The [unread number](#the-unread-number) is the total for all your mailboxes in the workspace. It leaves out **Zoho Mail** and **Mail gateway** mailboxes. If one mailbox's number cannot load, the total can be too low until it does.
 - Each message row shows a chip with its mailbox's address, and a chip naming its provider when the message has no label, so you can tell them apart. See [Chips on a row](#chips-on-a-row).
-- If one mailbox fails to load, the others still show. A banner names the mailbox that could not load, such as "Couldn't load ana@example.com. Try Refresh." Click **Refresh** to try again. When more than one mailbox fails, the banner lists every address.
+- If one mailbox fails to load, the others still show. See [When a mailbox could not be loaded](#when-a-mailbox-could-not-be-loaded).
+
+#### When a mailbox could not be loaded
+
+A red banner above the list names the mailbox, such as "ana@example.com could not be loaded". When more than one mailbox fails, it shows how many, such as "3 mailboxes could not be loaded". It can also show when more messages load as you scroll down.
+
+Click the text of the banner to see each mailbox's full address and why it failed. For example, the reason can be "This account needs to be reconnected." See [Fix an account](/guide/workspaces/fix-an-account).
+
+Click **Reload** (the circular arrow at the right end of the banner) to load the list again from the start, with that mailbox's older mail. The messages on screen stay until the new list arrives. While the banner shows, **Refresh** does the same. If the mailbox fails again, the banner stays, and you can click **Reload** again later.
+
+The banner can stay after new mail from that mailbox shows. The [automatic check](#check-for-new-mail) adds only its newest mail, so its older mail is still missing until you click **Reload**. If the mailbox had loaded and fails only during an automatic check, no older mail is missing. The banner then goes away on its own after the next check that works.
+
+If no mail loaded at all, the list says **No emails loaded** and "Your inbox could not be fully loaded". In another folder, the message has that folder's name.
 
 ## The message list
 
@@ -171,7 +183,7 @@ Sometimes a list cannot load the first time because of a limit: the mail limit, 
 - To try again at once, click **Refresh**.
 - Loading more rows as you scroll waits too. The rows you already have stay, and "Loading more…" shows while it waits.
 
-This works for a folder, the **Unread** and **Starred** tabs, a label filter and a search above the list. **Read later** does not wait: it shows the error at once. A search in **Read later** waits like any other search. In **All inboxes**, a mailbox that cannot load shows the banner "Couldn't load ana@example.com. Try Refresh." It does not wait and try again like a single mailbox. The banner goes away at the next automatic check (every 5 minutes) once the mailbox loads, or when you click **Refresh**.
+This works for a folder, the **Unread** and **Starred** tabs, a label filter and a search above the list. **Read later** does not wait: it shows the error at once. A search in **Read later** waits like any other search. In **All inboxes**, a mailbox that cannot load does not wait and try again like a single mailbox. A banner shows instead. See [When a mailbox could not be loaded](#when-a-mailbox-could-not-be-loaded).
 
 When your provider's daily request limit is used up, the list does not wait. It shows the error at once, for example "Couldn't load your mail: the provider's daily request limit is used up. Try again tomorrow." Try again the next day.
 

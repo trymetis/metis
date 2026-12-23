@@ -3,6 +3,7 @@ import { env } from "@metis/e2e/lib/env";
 import { appendFixture, deleteFixture, type FixtureMail } from "@metis/e2e/lib/fixture-mail";
 import { COMPOSE_AI, RETRY_LABEL } from "@metis/e2e/lib/llm-scenarios";
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 
 import { expect, type Rpc, RpcError, test, uniqueName } from "../fixtures";
 import { type Account, mailPath, workspacePath } from "../harness";
@@ -47,6 +48,14 @@ const RENDERED: [query: string, row: string][] = [
 
 const TARGET = "INR 1,250.00 debited from a/c **4821";
 const OUTSIDE = "outside@discard.demo.trymetis.email";
+
+const listAnswerSchema = z.object({
+  json: z.looseObject({
+    emails: z.array(z.unknown()),
+    nextPageToken: z.string().optional(),
+    mailboxErrors: z.array(z.unknown()).optional(),
+  }),
+});
 
 interface ListedEmail {
   id: string;
@@ -1024,6 +1033,106 @@ export default function mailSpecs() {
       await expect(row.getByText("2", { exact: true }), "listed once").toHaveCount(0);
     } finally {
       for (const fixture of fixtures) await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
+  test("a mailbox that could not be loaded stays named above All inboxes until Reload brings all its mail", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    await setMailboxAi(rpc, account, false);
+    try {
+      const failNextList = () =>
+        page.route(
+          "**/rpc/mail/messages/list",
+          async (route) => {
+            const response = await route.fetch();
+            const { json, ...rest } = listAnswerSchema.parse(await response.json());
+            json.emails = [];
+            delete json.nextPageToken;
+            json.mailboxErrors = [
+              { mailboxId: "down", mailboxEmail: account.email, error: "Connection timed out" },
+            ];
+            await route.fulfill({ response, json: { ...rest, json } });
+          },
+          { times: 1 },
+        );
+      const reload = page.getByRole("main").getByRole("button", { name: "Reload", exact: true });
+      await failNextList();
+      const banner = page.getByRole("main").getByText(`${account.email} could not be loaded`);
+      await page.goto(workspacePath(account, "/m/all/inbox"));
+      await showTab(page, "All");
+      await expect(banner).toBeVisible();
+      await expect(mailList(page)).toHaveCount(0);
+      await expect(page.getByText("Your inbox could not be fully loaded")).toBeVisible();
+
+      await folders(page).getByRole("link", { name: "Sent" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Sent" })).toBeVisible();
+      await expect(banner).toHaveCount(0);
+      await folders(page)
+        .getByRole("link", { name: /^Inbox( \d+)?$/ })
+        .click();
+      await expect(mailList(page).first(), "a check adds its newest mail").toBeVisible();
+      await expect(banner, "its older mail is still missing").toBeVisible();
+
+      await failNextList();
+      const failedAgain = page.waitForResponse("**/rpc/mail/messages/list");
+      await reload.click();
+      await (await failedAgain).finished();
+      await expect(reload).toBeEnabled();
+      await expect(banner).toBeVisible();
+      await expect(mailList(page).first(), "a failed reload keeps its rows").toBeVisible();
+
+      await reload.click();
+      await expect(banner).toHaveCount(0);
+      const older = page.waitForRequest(
+        (request) =>
+          request.url().endsWith("/rpc/mail/messages/list") &&
+          (request.postData() ?? "").includes('"pageToken":"'),
+      );
+      await mailList(page).first().hover();
+      await page.mouse.wheel(0, 100_000);
+      expect((await (await older).response())?.ok()).toBe(true);
+    } finally {
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
+  test("several mailboxes that could not be loaded take one line, and its list says why each failed", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const down = [
+      ["studio@demo.trymetis.email", "This account needs to be reconnected."],
+      ["press@demo.trymetis.email", "That didn't go through. Try again."],
+    ] as const;
+    await setMailboxAi(rpc, account, false);
+    try {
+      await page.route("**/rpc/mail/messages/list", async (route) => {
+        const response = await route.fetch();
+        const { json, ...rest } = listAnswerSchema.parse(await response.json());
+        json.mailboxErrors = down.map(([mailboxEmail, error]) => ({
+          mailboxId: mailboxEmail,
+          mailboxEmail,
+          error,
+        }));
+        await route.fulfill({ response, json: { ...rest, json } });
+      });
+      await page.goto(workspacePath(account, "/m/all/inbox"));
+      await page
+        .getByRole("main")
+        .getByRole("button", { name: "2 mailboxes could not be loaded" })
+        .click();
+      const reasons = page.getByRole("dialog", { name: "Mailboxes that could not be loaded" });
+      for (const [email, reason] of down) {
+        await expect(reasons.getByRole("listitem").filter({ hasText: email })).toContainText(
+          reason,
+        );
+      }
+    } finally {
       await setMailboxAi(rpc, account, true);
     }
   });

@@ -281,6 +281,10 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
 - **Session.** `getMailSession(headers, workspaceSlug, mailboxSlug)` joins app user → workspace by slug → `mailbox_workspace × mailbox × connection` → fresh auth. A `MailSession` carries `mailboxSlug`, `isAggregate`, a ready-built `adapter` and `mailboxes: ResolvedMailbox[]`.
 - **`all`.** A reserved slug served through the ordinary `/w/[slug]/m/[mailbox]/…` tree, so every folder, action and shortcut works unchanged.
   - `listMessages` / `search` fan out to every mailbox, merge-sort by date and pack the per-mailbox page tokens into one base64url cursor; a failing mailbox lands in `mailboxErrors` and the rest still render.
+  - The cursor holds only the mailboxes that answered, so scrolling never brings in the older mail of one that failed.
+  - So the banner over the list names a mailbox that failed while a page loaded until the user reloads the list, from its **Reload** or **Refresh** (`refreshMailList`); the 5-minute check adds that mailbox's new mail and leaves the banner.
+  - `refreshMailList` asks for the first page before it reloads, and reloads only when a failed mailbox answers, because a reload without it would drop its rows from the list.
+  - A mailbox that fails only in that check has no mail missing, so its error (`refreshErrors`) goes with the next check that reaches it.
   - Every per-message method resolves the composite id `<mailboxId>:<providerId>` and delegates to that mailbox's adapter.
 - **Drafts live at the provider** (`createDraft` / `updateDraft` / `deleteDraft`). Zoho has no in-place patch, so its update creates the new draft and deletes the old one.
   - IMAP also replaces a draft on each save: `updateDraft` appends the new copy and expunges the old one.

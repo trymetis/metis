@@ -15,18 +15,20 @@ import { getQueryClient, refreshQueries, refreshQuery } from "@/lib/query-client
 import { retryWhenRateLimited, waitingOnRateLimit } from "@/lib/rate-limit-message";
 import type { SummaryCard } from "@/mail/summary-catalog";
 import type { MailboxScope, MailListState, SummaryPreviewThread } from "@/server/schema";
-import type { Email, MailFolder } from "@/types/mail";
+import type { Email, MailboxError, MailFolder } from "@/types/mail";
 import { ALL_MAILBOXES_SLUG } from "@/workspace/path";
 
 const PAGE_SIZE = 100;
 
-type ListPage = Awaited<ReturnType<typeof orpc.mail.messages.list>>;
+type ListPage = Awaited<ReturnType<typeof orpc.mail.messages.list>> & {
+  refreshErrors?: MailboxError[];
+};
 type SearchResult = Awaited<ReturnType<typeof orpc.mail.messages.search>>;
 type SavedEmails = Awaited<ReturnType<typeof orpc.mail.readLater.listEmails>>;
 type LabelMap = Awaited<ReturnType<typeof orpc.mail.labels.getMap>>["labels"];
 
 const NO_EMAILS: Email[] = [];
-const NO_ERRORS: NonNullable<ListPage["mailboxErrors"]> = [];
+const NO_ERRORS: MailboxError[] = [];
 
 const removals = new Map<string, number | null>();
 
@@ -136,6 +138,14 @@ function uniqueEmails(pages: ListPage[]): Email[] {
   return [...byId.values()];
 }
 
+function pageErrors(pages: ListPage[]): MailboxError[] {
+  const failed = pages.flatMap((page) => [
+    ...(page.mailboxErrors ?? []),
+    ...(page.refreshErrors ?? []),
+  ]);
+  return [...new Map(failed.map((error) => [error.mailboxId, error])).values()];
+}
+
 export function useMailList(
   scope: MailboxScope,
   folder: MailFolder,
@@ -152,6 +162,7 @@ export function useMailList(
   });
   const pages = list.data?.pages;
   const listed = useMemo(() => (pages ? uniqueEmails(pages) : NO_EMAILS), [pages]);
+  const failed = useMemo(() => (pages ? pageErrors(pages) : NO_ERRORS), [pages]);
   const { isFetching, fetchNextPage } = list;
   const loadMore = useCallback(() => {
     if (!isFetching) void fetchNextPage();
@@ -173,7 +184,7 @@ export function useMailList(
     loading: isFetching,
     hasMore: list.hasNextPage,
     loadMore,
-    mailboxErrors: pages?.[0]?.mailboxErrors ?? NO_ERRORS,
+    mailboxErrors: failed,
     error: pages ? null : (list.error ?? waitingOnRateLimit(list)),
     retry: () => void list.refetch(),
   };
@@ -235,6 +246,7 @@ function usePagedEmails(list: {
 }) {
   const pages = list.data?.pages;
   const emails = useMemo(() => pages?.flatMap((page) => page.emails) ?? NO_EMAILS, [pages]);
+  const failed = useMemo(() => (pages ? pageErrors(pages) : NO_ERRORS), [pages]);
   const { isFetching, fetchNextPage } = list;
   const loadMore = useCallback(() => {
     if (!isFetching) void fetchNextPage();
@@ -244,7 +256,7 @@ function usePagedEmails(list: {
     loading: isFetching,
     hasMore: list.hasNextPage,
     loadMore,
-    mailboxErrors: pages?.[0]?.mailboxErrors ?? NO_ERRORS,
+    mailboxErrors: failed,
     error: pages ? null : (list.error ?? waitingOnRateLimit(list)),
     retry: () => void list.refetch(),
   };
@@ -346,7 +358,6 @@ export async function refreshMailListHead(scope: MailboxScope, folder: MailFolde
   const startedAt = Date.now();
   const page = await orpc.mail.messages.list({ ...scope, folder, limit: PAGE_SIZE });
   const incoming = withoutRemoved(page.emails ?? [], startedAt);
-  if (incoming.length === 0) return;
   if (folder === "inbox") {
     const listed = new Set(
       client.getQueryData(queryKey)?.pages.flatMap((p) => p.emails.map((e) => e.id)),
@@ -360,11 +371,25 @@ export async function refreshMailListHead(scope: MailboxScope, folder: MailFolde
       ...old,
       pages: old.pages.map((p, index) => ({
         ...p,
-        ...(index === 0 ? { mailboxErrors: page.mailboxErrors } : {}),
+        ...(index === 0 ? { refreshErrors: page.mailboxErrors } : {}),
         emails: merged[index] ?? p.emails,
       })),
     };
   });
+}
+
+export async function refreshMailList(scope: MailboxScope, folder: MailFolder) {
+  await refreshMailListHead(scope, folder);
+  const client = getQueryClient();
+  const { queryKey } = mailListOptions(scope, folder);
+  const pages: ListPage[] = client.getQueryData(queryKey)?.pages ?? [];
+  const down = new Set(pages[0]?.refreshErrors?.map((error) => error.mailboxId));
+  const answersAgain = pages.some((page) =>
+    page.mailboxErrors?.some((error) => !down.has(error.mailboxId)),
+  );
+  if (answersAgain) {
+    await client.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
+  }
 }
 
 export async function refetchMailLists({ throwOnError = false } = {}) {

@@ -23,6 +23,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- When a mailbox could not be loaded, a red banner above the message list names it, or says how many failed, with a **Reload** button and the reason each one failed, also when it fails while you scroll. The banner stays until a reload brings in all of that mailbox's mail, instead of going away while its older mail was still missing.
 - An open message has larger toolbar icons, and **Read later**, **Mute**, **Print** and **View original** are under **More**. The label and **Snooze** show as icons. Where the message has little room, such as on a phone, **Forward**, **Star** and **Unsubscribe** are under **More** too.
 - **Reply**, **Reply all** and the smart replies are on the subject row, which stays in view while you scroll. The stances and **Draft apology** are in the **Reply menu** beside them.
 - The sender shows on one line, with the number of other recipients, and the blocked images and trackers buttons are larger.

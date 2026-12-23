@@ -65,6 +65,7 @@ import {
   refetchMailLists,
   refreshInboxUnread,
   refreshListOnSwitch,
+  refreshMailList,
   refreshMailListHead,
   refreshMailSearch,
   refreshReadLaterList,
@@ -81,6 +82,7 @@ import { type MailListView, useMailStore } from "@/store/mail-store";
 import type { Email, MailFolder } from "@/types/mail";
 import { ALL_MAILBOXES_SLUG, mailPath } from "@/workspace/path";
 
+import { MailboxErrorsBanner } from "./mailbox-errors-banner";
 import { SummaryCardCompact, useSummaryUrlCleaner } from "./thread-summary";
 
 interface EmailListProps {
@@ -213,7 +215,7 @@ export function EmailList({ folder, view }: EmailListProps) {
       else if (readLaterMode) await refreshReadLaterList(scope, { throwOnError: true });
       else if (source.kind === "label" || source.kind === "state") {
         await refetchMailLists({ throwOnError: true });
-      } else await refreshMailListHead(scope, folder);
+      } else await refreshMailList(scope, folder);
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : "Couldn't refresh the list");
     } finally {
@@ -414,11 +416,11 @@ export function EmailList({ folder, view }: EmailListProps) {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden border-r bg-surface border-border">
-      {mailboxErrors.length > 0 && (
-        <div className="shrink-0 border-b border-border-soft bg-surface px-4.5 py-2 text-[12px] text-faint">
-          Couldn't load {mailboxErrors.map((m) => m.mailboxEmail).join(", ")}. Try Refresh.
-        </div>
-      )}
+      <MailboxErrorsBanner
+        errors={mailboxErrors}
+        reloading={refreshing}
+        onReload={() => void refreshNow()}
+      />
       <div className="shrink-0 border-b px-4.5 pb-3 pt-4.5 border-border-soft">
         <div className="mb-3 flex items-center gap-2">
           <MobileAsideTrigger className="-ml-1.5 size-8 shrink-0" />
@@ -607,6 +609,13 @@ export function EmailList({ folder, view }: EmailListProps) {
             <Button variant="outline" size="sm" className="mt-2" onClick={retryList}>
               Try again
             </Button>
+          </div>
+        ) : mailboxErrors.length > 0 && emails.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-16 text-faint">
+            <p className="text-base">No emails loaded</p>
+            <span className="text-xs">
+              Your {folderLabel.toLowerCase()} could not be fully loaded
+            </span>
           </div>
         ) : visibleEmails.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-faint">
