@@ -22,6 +22,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactTitle,
 } from "./card-parts";
 import { humanize } from "./format";
 
@@ -105,7 +106,7 @@ export function DevNotificationCompact({ props }: { props: DevNotificationProps 
           <span className="min-w-0 truncate font-mono text-[12px] text-faint">{where}</span>
         </CompactOptional>
       )}
-      <span className="min-w-0 truncate font-medium">{props.title}</span>
+      <CompactTitle>{props.title}</CompactTitle>
       {props.actor && (
         <CompactOptional from="xl">
           <span className="min-w-0 truncate text-[12px] text-faint">by {props.actor}</span>

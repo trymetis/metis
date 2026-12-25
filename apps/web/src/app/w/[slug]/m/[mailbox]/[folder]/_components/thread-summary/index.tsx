@@ -18,7 +18,7 @@ import {
 
 import { ActionLinkCard, ActionLinkCompact } from "./action-link-card";
 import { BillCard, BillCompact } from "./bill-card";
-import { CollapseContext } from "./card-parts";
+import { CollapseContext, CompactInListContext } from "./card-parts";
 import { ContactCard, ContactCompact } from "./contact-card";
 import { DevNotificationCard, DevNotificationCompact } from "./dev-notification-card";
 import { DigestCard, DigestCompact } from "./digest-card";
@@ -104,9 +104,11 @@ export function SummaryCardCompact({
     return cleanUrl ? cleanSpecUrls(built, cleanUrl) : built;
   }, [card, cleanUrl]);
   return (
-    <JSONUIProvider registry={compactRegistry}>
-      <Renderer spec={spec} registry={compactRegistry} />
-    </JSONUIProvider>
+    <CompactInListContext value={true}>
+      <JSONUIProvider registry={compactRegistry}>
+        <Renderer spec={spec} registry={compactRegistry} />
+      </JSONUIProvider>
+    </CompactInListContext>
   );
 }
 

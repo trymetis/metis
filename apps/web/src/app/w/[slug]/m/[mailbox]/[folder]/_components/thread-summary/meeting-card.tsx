@@ -40,6 +40,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactTitle,
 } from "./card-parts";
 import { directionsUrl, formatRange, hostOf, humanize } from "./format";
 import { useCalendarMatch } from "./use-calendar-match";
@@ -218,9 +219,7 @@ export function MeetingCompact({ props }: { props: SummaryCardProps<"Meeting"> }
   return (
     <CompactShell>
       <Video aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className={cn("min-w-0 truncate font-medium", cancelled && "line-through")}>
-        {props.title}
-      </span>
+      <CompactTitle className={cancelled ? "line-through" : undefined}>{props.title}</CompactTitle>
       {when && (
         <CompactOptional from="sm">
           <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">

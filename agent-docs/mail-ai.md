@@ -74,6 +74,7 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [mail.md](mail
 - **A compact row fits whatever width it gets, because the list pane and the reading pane beside the agent leave it as little as a few hundred pixels.** `CompactShell` is a container query that clips sideways; any other layout overlaps the row's date and the next pane.
   - Only icons, icon buttons and the right-end group (`ml-auto shrink-0`: badges and actions) are `shrink-0`; text truncates (`min-w-0 truncate`), so at the narrowest width the right-end actions are what stays.
   - A card whose amount or code must outlast its title (Bill, Transaction, Subscription, Otp) puts the title and its details in `CompactLead`, which takes only the space left over, so the value right after it truncates only once the lead is gone.
+  - The title is a `CompactTitle` and the value people look for (amount, code, arrival) a `CompactValue`: in the mail list (`CompactInListContext`) both are smaller and the title is grey at normal weight, so the subject above it leads.
   - Lesser details sit in `CompactOptional`, shown from the container's `sm` or `xl` width; `keep` shows an alert badge (overdue, expired, failed) at every width.
   - Inside `CompactShell` a labelled `CardAction` collapses to its icon below `lg`, keeping its label for screen readers and as a tooltip (`CompactRowContext`).
 - **"Add to calendar" carries the Meeting card's attendees**, passing the email addresses in `attendees` to `calendarEvents.create`.

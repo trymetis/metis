@@ -27,6 +27,8 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactValue,
+  CompactTitle,
 } from "./card-parts";
 import { directionsUrl, formatRange, humanize } from "./format";
 import { TicketBarcode } from "./ticket-barcode";
@@ -137,7 +139,7 @@ export function ReservationCompact({ props }: { props: SummaryCardProps<"Reserva
   return (
     <CompactShell>
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">{props.title}</span>
+      <CompactTitle>{props.title}</CompactTitle>
       {when && (
         <CompactOptional from="sm">
           <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
@@ -153,9 +155,7 @@ export function ReservationCompact({ props }: { props: SummaryCardProps<"Reserva
       )}
       {props.confirmationCode && (
         <CompactOptional from="sm">
-          <span className="min-w-0 truncate font-mono text-[12px] font-medium">
-            {props.confirmationCode}
-          </span>
+          <CompactValue className="font-mono text-[12px]">{props.confirmationCode}</CompactValue>
           <CopyButton text={props.confirmationCode} label="Copy confirmation" iconOnly />
         </CompactOptional>
       )}

@@ -4,7 +4,7 @@ import { MailX, Newspaper } from "lucide-react";
 
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
-import { CardAction, CardShell, CompactOptional, CompactShell } from "./card-parts";
+import { CardAction, CardShell, CompactOptional, CompactShell, CompactTitle } from "./card-parts";
 import { useSummaryActions } from "./summary-context";
 
 const UNSUBSCRIBE_LABELS = {
@@ -61,7 +61,7 @@ export function DigestCompact({ props }: { props: SummaryCardProps<"Digest"> }) 
   return (
     <CompactShell>
       <Newspaper aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">{props.publication}</span>
+      <CompactTitle>{props.publication}</CompactTitle>
       <CompactOptional from="sm">
         <span className="shrink-0 text-[12px] text-faint">
           {props.items.length} {props.items.length === 1 ? "story" : "stories"}

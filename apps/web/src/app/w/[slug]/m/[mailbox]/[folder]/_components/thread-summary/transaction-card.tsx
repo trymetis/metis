@@ -25,6 +25,8 @@ import {
   CompactOptional,
   CompactLead,
   CompactShell,
+  CompactValue,
+  CompactTitle,
   CopyButton,
 } from "./card-parts";
 import { formatMoney, formatWhen } from "./format";
@@ -113,9 +115,7 @@ export function TransactionCompact({ props }: { props: TransactionProps }) {
     <CompactShell>
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary" />
       <CompactLead>
-        <span className="min-w-0 truncate font-medium">
-          {props.counterparty ?? direction.label}
-        </span>
+        <CompactTitle>{props.counterparty ?? direction.label}</CompactTitle>
         {(props.account || props.institution) && (
           <CompactOptional from="sm">
             <span className="min-w-0 truncate text-[12px] text-faint">
@@ -138,15 +138,10 @@ export function TransactionCompact({ props }: { props: TransactionProps }) {
         )}
       </CompactLead>
       {amount && (
-        <span
-          className={cn(
-            "min-w-0 truncate text-[14px] font-medium",
-            incoming ? "text-primary" : "text-foreground",
-          )}
-        >
+        <CompactValue className={cn("text-[14px]", incoming && "text-primary")}>
           {direction.sign}
           {amount}
-        </span>
+        </CompactValue>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         <CompactOptional from="sm" keep={failed}>

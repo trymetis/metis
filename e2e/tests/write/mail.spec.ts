@@ -979,6 +979,7 @@ export default function mailSpecs() {
         (response) =>
           response.url().endsWith("/rpc/mail/messages/list") &&
           (response.request().postData() ?? "").includes('"pageToken":"') === paged,
+        { timeout: 30_000 },
       );
     await setMailboxAi(rpc, account, false);
     const fixtures: FixtureMail[] = [];
@@ -1033,6 +1034,39 @@ export default function mailSpecs() {
       await expect(row.getByText("2", { exact: true }), "listed once").toHaveCount(0);
     } finally {
       for (const fixture of fixtures) await deleteFixture(env.imap, fixture);
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
+  test("scrolling to the end loads more mail when the muted conversations arrive after the mail", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    await setMailboxAi(rpc, account, false);
+    try {
+      const listed = Promise.withResolvers<void>();
+      await page.route("**/rpc/mail/mute/list", async (route) => {
+        await listed.promise;
+        await route.continue();
+      });
+      const mail = page.waitForResponse("**/rpc/mail/messages/list");
+      await page.goto(mailPath(account));
+      await showTab(page, "All");
+      await (await mail).finished();
+      await expect(mailList(page)).toHaveCount(0);
+      listed.resolve();
+      await expect(mailList(page).first()).toBeVisible();
+      const more = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/rpc/mail/messages/list") &&
+          (response.request().postData() ?? "").includes('"pageToken":"'),
+        { timeout: 30_000 },
+      );
+      await mailList(page).first().hover();
+      await page.mouse.wheel(0, 100_000);
+      expect((await more).ok()).toBe(true);
+    } finally {
       await setMailboxAi(rpc, account, true);
     }
   });
@@ -1133,6 +1167,50 @@ export default function mailSpecs() {
         );
       }
     } finally {
+      await setMailboxAi(rpc, account, true);
+    }
+  });
+
+  test("a row shows its whole date beside the sender, with the subject under them on a phone and beside them on a computer", async ({
+    page,
+    rpc,
+    account,
+  }, testInfo) => {
+    const name = uniqueName(testInfo);
+    const sender = "The International Partnerships Department of Fernhill Studio";
+    const subject = `${name} with a subject that is too long for one line of a phone`;
+    const fixture = await appendFixture(env.imap, {
+      from: `${sender} <${PEOPLE.sam.email}>`,
+      subject,
+    });
+    await setMailboxAi(rpc, account, false);
+    try {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(workspacePath(account, "/m/all/inbox"));
+        await expect(mailList(page).first()).toBeVisible();
+        const search = page.getByRole("textbox", { name: "Search emails" });
+        await search.fill(name);
+        await search.press("Enter");
+        const row = mailRow(page, subject);
+        await expect(row).toBeVisible();
+        const box = async (text: string) => {
+          const bounds = await row.getByText(text, { exact: true }).boundingBox();
+          if (!bounds) throw new Error(`${text} is not on the row`);
+          return bounds;
+        };
+        const date = await box("01/06/20");
+        const from = await box(sender);
+        const title = await box(subject);
+        const whole = await row.boundingBox();
+        expect(from.x + from.width, "the date is beside the sender").toBeLessThan(date.x);
+        expect(date.x + date.width).toBeLessThanOrEqual((whole?.x ?? 0) + (whole?.width ?? 0));
+        expect(Math.abs(date.y + date.height / 2 - (from.y + from.height / 2))).toBeLessThan(4);
+        if (width === 390) expect(title.y).toBeGreaterThanOrEqual(from.y + from.height);
+        else expect(Math.abs(title.y - from.y)).toBeLessThan(4);
+      }
+    } finally {
+      await deleteFixture(env.imap, fixture);
       await setMailboxAi(rpc, account, true);
     }
   });

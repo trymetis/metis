@@ -33,6 +33,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactTitle,
 } from "./card-parts";
 import { ExpiryBadge, useExpiry } from "./expiry";
 import { formatWhen, hostOf } from "./format";
@@ -148,7 +149,7 @@ export function ActionLinkCompact({ props }: { props: ActionLinkProps }) {
       <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[1.5px] text-primary">
         {purpose.label}
       </span>
-      {props.service && <span className="min-w-0 truncate font-medium">{props.service}</span>}
+      {props.service && <CompactTitle>{props.service}</CompactTitle>}
       {props.account && (
         <CompactOptional from="xl">
           <span className="min-w-0 truncate text-[12px] text-faint">for {props.account}</span>

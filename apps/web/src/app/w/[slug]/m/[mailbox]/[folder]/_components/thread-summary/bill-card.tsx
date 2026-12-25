@@ -14,6 +14,8 @@ import {
   CompactOptional,
   CompactLead,
   CompactShell,
+  CompactValue,
+  CompactTitle,
   CopyButton,
 } from "./card-parts";
 import { formatMoney, formatWhen, humanize, parseWhen } from "./format";
@@ -79,7 +81,7 @@ export function BillCompact({ props }: { props: SummaryCardProps<"Bill"> }) {
     <CompactShell>
       <Receipt aria-hidden className="size-3.5 shrink-0 text-primary" />
       <CompactLead>
-        <span className="min-w-0 truncate font-medium">{props.payee}</span>
+        <CompactTitle>{props.payee}</CompactTitle>
         {due && props.status !== "paid" && (
           <CompactOptional from="sm">
             <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
@@ -97,7 +99,7 @@ export function BillCompact({ props }: { props: SummaryCardProps<"Bill"> }) {
           </CompactOptional>
         )}
       </CompactLead>
-      {amount && <span className="min-w-0 truncate text-[14px] font-medium">{amount}</span>}
+      {amount && <CompactValue className="text-[14px]">{amount}</CompactValue>}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         <CompactOptional from="sm" keep={overdue}>
           <Badge variant={overdue ? "destructive" : "outline"}>

@@ -13,6 +13,8 @@ import {
   CompactOptional,
   CompactLead,
   CompactShell,
+  CompactValue,
+  CompactTitle,
 } from "./card-parts";
 import { formatMoney, formatWhen } from "./format";
 import { RemindButton } from "./remind-button";
@@ -94,10 +96,10 @@ export function SubscriptionCompact({ props }: { props: SubscriptionProps }) {
     <CompactShell>
       <Repeat aria-hidden className="size-3.5 shrink-0 text-primary" />
       <CompactLead>
-        <span className="min-w-0 truncate font-medium">
+        <CompactTitle>
           {props.service}
           {props.plan && <span className="font-normal text-muted-foreground"> · {props.plan}</span>}
-        </span>
+        </CompactTitle>
         {props.date && (
           <CompactOptional from="sm">
             <span className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
@@ -110,7 +112,7 @@ export function SubscriptionCompact({ props }: { props: SubscriptionProps }) {
         )}
       </CompactLead>
       {amount && (
-        <span className="min-w-0 truncate font-medium">
+        <CompactValue>
           {previous && (
             <CompactOptional from="sm">
               <span className="mr-1.5 text-[12px] font-normal text-faint line-through">
@@ -119,7 +121,7 @@ export function SubscriptionCompact({ props }: { props: SubscriptionProps }) {
             </CompactOptional>
           )}
           {amount}
-        </span>
+        </CompactValue>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         <CompactOptional from="sm" keep={event.alert}>

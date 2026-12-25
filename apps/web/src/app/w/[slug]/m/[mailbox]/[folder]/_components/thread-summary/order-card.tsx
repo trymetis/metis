@@ -10,6 +10,8 @@ import {
   CompactActions,
   CompactOptional,
   CompactShell,
+  CompactValue,
+  CompactTitle,
   CopyButton,
 } from "./card-parts";
 import { formatMoney } from "./format";
@@ -75,7 +77,7 @@ export function OrderCompact({ props }: { props: SummaryCardProps<"Order"> }) {
   return (
     <CompactShell>
       <ShoppingBag aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">{props.merchant}</span>
+      <CompactTitle>{props.merchant}</CompactTitle>
       {props.orderNumber && (
         <CompactOptional from="xl">
           <span className="min-w-0 truncate font-mono text-[11px] text-faint">
@@ -92,7 +94,7 @@ export function OrderCompact({ props }: { props: SummaryCardProps<"Order"> }) {
         </CompactOptional>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        {total && <span className="font-medium">{total}</span>}
+        {total && <CompactValue>{total}</CompactValue>}
         {props.status && (
           <CompactOptional from="sm">
             <Badge variant="outline">{props.status}</Badge>

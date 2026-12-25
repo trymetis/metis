@@ -12,6 +12,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactTitle,
 } from "./card-parts";
 import { formatWhen, parseWhen } from "./format";
 
@@ -66,7 +67,7 @@ export function OfferCompact({ props }: { props: SummaryCardProps<"Offer"> }) {
   return (
     <CompactShell>
       <TicketPercent aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">{props.headline}</span>
+      <CompactTitle>{props.headline}</CompactTitle>
       {props.discount && (
         <CompactOptional from="sm">
           <span className="min-w-0 truncate font-medium text-primary">{props.discount}</span>

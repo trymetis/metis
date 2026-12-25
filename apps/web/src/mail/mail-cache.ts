@@ -584,9 +584,14 @@ export async function refreshReadLaterList(scope: MailboxScope, { throwOnError =
   await client.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false, throwOnError });
 }
 
-export function useMutedThreadIds(scope: MailboxScope): ReadonlySet<string> {
-  const ids = useQuery(mutedOptions(scope)).data?.threadIds;
-  return useMemo(() => new Set(ids), [ids]);
+export function useMutedThreads(scope: MailboxScope): {
+  threadIds: ReadonlySet<string>;
+  ready: boolean;
+} {
+  const query = useQuery(mutedOptions(scope));
+  const ids = query.data?.threadIds;
+  const threadIds = useMemo(() => new Set(ids), [ids]);
+  return { threadIds, ready: !query.isPending };
 }
 
 export function useReadLaterIds(scope: MailboxScope): ReadonlySet<string> {

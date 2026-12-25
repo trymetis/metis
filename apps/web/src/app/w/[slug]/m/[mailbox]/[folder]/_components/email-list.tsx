@@ -73,7 +73,7 @@ import {
   thenRefreshUnread,
   useEmailSource,
   useMailLabels,
-  useMutedThreadIds,
+  useMutedThreads,
   useSummaryPreviews,
 } from "@/mail/mail-cache";
 import { mailboxChipStyle } from "@/mail/mailbox-color";
@@ -122,7 +122,7 @@ const TABS: { id: FilterTab; label: string }[] = [
 const PRIMARY_EXCLUDED_LABELS = new Set(["promotional", "social", "newsletter", "transactions"]);
 
 const MAIL_POLL_MS = 5 * 60_000;
-const ROW_ESTIMATE = 58;
+const ROW_ESTIMATE = 64;
 const MAX_ROW_TAGS = 2;
 const ROW_OVERSCAN = 30;
 export function EmailList({ folder, view }: EmailListProps) {
@@ -168,7 +168,8 @@ export function EmailList({ folder, view }: EmailListProps) {
   const openEmail = useOpenEmail(emails);
   const { labels, ready: labelsReady } = useMailLabels(scope);
   const customLabels = useCustomLabels();
-  const mutedThreadIds = useMutedThreadIds(scope);
+  const { threadIds: mutedThreadIds, ready: mutesReady } = useMutedThreads(scope);
+  const waitingForMutes = folder === "inbox" && !mutesReady;
   const platformAi = usePlatformPolicy().ai;
   const aiEnabled = useScopePolicy().ai;
   const [classifying, setClassifying] = useState(false);
@@ -177,7 +178,7 @@ export function EmailList({ folder, view }: EmailListProps) {
     attempted: Set<string>;
   }>({ scope: null, attempted: new Set() });
 
-  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const [listEnd, setListEnd] = useState<HTMLDivElement | null>(null);
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null);
   const scrollRootRef = useCallback((node: HTMLDivElement | null) => setScrollRoot(node), []);
 
@@ -263,19 +264,19 @@ export function EmailList({ folder, view }: EmailListProps) {
   }, [emails, labels, scope, aiEnabled, labelsReady, classifying]);
 
   useEffect(() => {
-    const target = loadMoreRef.current;
-    if (!target || !hasMore) return;
+    if (!listEnd || !hasMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore();
       },
       { rootMargin: "200px" },
     );
-    observer.observe(target);
+    observer.observe(listEnd);
     return () => observer.disconnect();
-  }, [hasMore, loadMore]);
+  }, [listEnd, hasMore, loadMore]);
 
   const visibleThreads = useMemo(() => {
+    if (waitingForMutes) return [];
     let filtered = emails;
 
     if (readLaterMode) {
@@ -308,7 +309,17 @@ export function EmailList({ folder, view }: EmailListProps) {
       filtered = filtered.filter((e) => !e.threadId || !mutedThreadIds.has(e.threadId));
     }
     return groupByThread(filtered);
-  }, [emails, activeTab, labels, urlLabel, folder, mutedThreadIds, readLaterMode, selectedEmail]);
+  }, [
+    emails,
+    activeTab,
+    labels,
+    urlLabel,
+    folder,
+    mutedThreadIds,
+    waitingForMutes,
+    readLaterMode,
+    selectedEmail,
+  ]);
 
   const previewThreads = useMemo(
     () =>
@@ -415,7 +426,7 @@ export function EmailList({ folder, view }: EmailListProps) {
     : folder.charAt(0).toUpperCase() + folder.slice(1);
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden border-r bg-surface border-border">
+    <div className="@container flex h-full w-full flex-col overflow-hidden border-r bg-surface border-border">
       <MailboxErrorsBanner
         errors={mailboxErrors}
         reloading={refreshing}
@@ -587,7 +598,7 @@ export function EmailList({ folder, view }: EmailListProps) {
       )}
 
       <ScrollArea ref={scrollRootRef} className="flex-1 min-h-0">
-        {isLoading && emails.length === 0 ? (
+        {(emails.length === 0 ? isLoading : waitingForMutes) ? (
           <div className="flex flex-col gap-2 p-3">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
@@ -675,7 +686,7 @@ export function EmailList({ folder, view }: EmailListProps) {
                 );
               })}
             </div>
-            <div ref={loadMoreRef} className="flex justify-center py-4">
+            <div ref={setListEnd} className="flex justify-center py-4">
               {hasMore && (
                 <div className="flex items-center gap-2 text-xs text-faint">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -757,6 +768,11 @@ function EmailRow({
   ];
   const shownTags = tags.slice(0, MAX_ROW_TAGS);
   const hiddenTags = tags.length - shownTags.length;
+  const preview = summary ? (
+    <SummaryCardCompact card={summary} cleanUrl={cleanUrl} />
+  ) : email.snippet ? (
+    <span className="min-w-0 flex-1 truncate text-[12px] text-faint">{email.snippet}</span>
+  ) : null;
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- dnd-kit's attributes give the row role="button" and tabIndex 0; it holds the checkbox button, so it cannot be a <button>
@@ -788,7 +804,7 @@ function EmailRow({
     >
       {unread && <span className="absolute top-0 bottom-0 left-0 w-0.5 rounded-r-xs bg-primary" />}
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 @min-[480px]:flex-nowrap">
         <button
           type="button"
           onClick={onCheck}
@@ -819,43 +835,51 @@ function EmailRow({
         </button>
         <span
           className={cn(
-            "w-36 shrink-0 truncate text-[13px]",
+            "min-w-0 flex-1 truncate text-[13px] @min-[480px]:w-36 @min-[480px]:flex-none",
             unread ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
           {email.fromName || email.from || getInitials(email.from)}
         </span>
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-[13px]",
-            unread ? "font-medium text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {email.subject}
-        </span>
-        {threadCount > 1 && (
-          <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-px text-[10px] font-medium tabular-nums text-primary">
-            {threadCount}
+        <div className="order-1 flex w-full min-w-0 items-center gap-2 pl-11 @min-[480px]:order-none @min-[480px]:w-auto @min-[480px]:flex-1 @min-[480px]:pl-0">
+          <span
+            className={cn(
+              "min-w-0 truncate text-[13px]",
+              unread ? "font-medium text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {email.subject}
           </span>
-        )}
+          {threadCount > 1 && (
+            <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-px text-[10px] font-medium tabular-nums text-primary">
+              {threadCount}
+            </span>
+          )}
+        </div>
+        <span className="shrink-0 text-[11px] tabular-nums text-faint">
+          {formatEmailDate(email.date, twelveHour)}
+        </span>
       </div>
 
-      <div className="mt-1 flex items-center gap-2 pl-11">
+      <div className="mt-1 flex min-h-6 items-center gap-2 pl-11">
         {shownTags.map((tag) => (
-          <Tag key={tag.label} label={tag.label} color={tag.color} fg={tag.fg} />
+          <Tag
+            key={tag.label}
+            label={tag.label}
+            color={tag.color}
+            fg={tag.fg}
+            className={
+              tag.label === mailboxChip?.label
+                ? cn("min-w-12", preview && "@max-[480px]:max-w-24")
+                : "max-w-28 shrink-0 @min-[480px]:max-w-60"
+            }
+          />
         ))}
         {hiddenTags > 0 && <span className="shrink-0 text-[10px] text-faint">+{hiddenTags}</span>}
         {email.hasAttachments && (
           <Paperclip className="size-3 shrink-0 text-faint" aria-label="Has attachments" />
         )}
-        {summary ? (
-          <SummaryCardCompact card={summary} cleanUrl={cleanUrl} />
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-[12px] text-faint">{email.snippet}</span>
-        )}
-        <span className="shrink-0 text-[11px] tabular-nums text-faint">
-          {formatEmailDate(email.date, twelveHour)}
-        </span>
+        {preview}
       </div>
     </div>
   );
@@ -889,10 +913,23 @@ function providerTag(provider: string): { label: string; color: string; fg: stri
   return PROVIDER_TAGS[provider] ?? MAIL_PROVIDER_TAG;
 }
 
-function Tag({ label, color, fg }: { label: string; color: string; fg: string }) {
+function Tag({
+  label,
+  color,
+  fg,
+  className,
+}: {
+  label: string;
+  color: string;
+  fg: string;
+  className?: string;
+}) {
   return (
     <span
-      className="shrink-0 rounded-full px-1.75 py-px text-[10px] font-medium tracking-wider"
+      className={cn(
+        "min-w-0 truncate rounded-full px-1.75 py-px text-[10px] font-medium tracking-wider",
+        className,
+      )}
       style={{ background: color, color: fg }}
     >
       {label}

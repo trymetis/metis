@@ -5,7 +5,14 @@ import { KeyRound } from "lucide-react";
 
 import type { SummaryCardProps } from "@/mail/summary-catalog";
 
-import { CardShell, CopyButton, CompactOptional, CompactLead, CompactShell } from "./card-parts";
+import {
+  CardShell,
+  CopyButton,
+  CompactOptional,
+  CompactLead,
+  CompactShell,
+  CompactValue,
+} from "./card-parts";
 import { ExpiryBadge, useExpiry } from "./expiry";
 
 export function OtpCard({ props }: { props: SummaryCardProps<"Otp"> }) {
@@ -45,14 +52,14 @@ export function OtpCompact({ props }: { props: SummaryCardProps<"Otp"> }) {
           {props.service ? `${props.service} code` : "Verification code"}
         </span>
       </CompactLead>
-      <span
+      <CompactValue
         className={cn(
-          "min-w-0 truncate font-mono text-[15px] tracking-[3px]",
+          "font-mono text-[15px] font-normal tracking-[3px]",
           expiry.expired && "text-faint line-through",
         )}
       >
         {props.code}
-      </span>
+      </CompactValue>
       <CopyButton text={props.code} label="Copy code" iconOnly />
       <span className="ml-auto shrink-0">
         <CompactOptional from="sm" keep={expiry.expired}>

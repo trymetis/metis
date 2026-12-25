@@ -23,6 +23,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactValue,
 } from "./card-parts";
 import { formatWhen, humanize } from "./format";
 import { RemindButton } from "./remind-button";
@@ -129,13 +130,13 @@ export function ShipmentCompact({ props }: { props: SummaryCardProps<"Shipment">
   return (
     <CompactShell>
       <Package aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span className="min-w-0 truncate font-medium">
+      <CompactValue>
         {props.status === "delivered"
           ? `Delivered${delivered ? ` ${delivered}` : ""}`
           : expected
             ? `Arriving ${expected}`
             : (props.merchant ?? "Package")}
-      </span>
+      </CompactValue>
       {step >= 0 && (
         <CompactOptional from="xl">
           <span className="flex min-w-32 flex-1 items-center">

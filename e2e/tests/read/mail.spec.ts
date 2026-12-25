@@ -351,7 +351,7 @@ async function expectUnobstructed(element: Locator, container: Locator): Promise
   expect(onTop).toBe(true);
 }
 
-test("with a message open, a row's compact card keeps its buttons in the row, as icons, clear of the date", async ({
+test("with a message open, a row's compact card keeps its buttons in the row, as icons, under the date", async ({
   page,
   account,
 }) => {
@@ -367,8 +367,41 @@ test("with a message open, a row's compact card keeps its buttons in the row, as
   const date = row.getByText(ROW_DATE);
   await expectUnobstructed(track, row);
   await expectUnobstructed(date, row);
-  const trackBox = await boxOf(track);
-  expect(trackBox.x + trackBox.width).toBeLessThanOrEqual((await boxOf(date)).x);
+  const dateBox = await boxOf(date);
+  expect(dateBox.y + dateBox.height).toBeLessThanOrEqual((await boxOf(track)).y);
+});
+
+test("rows show once muted conversations are known, and stay where they are while labels and summaries load", async ({
+  page,
+  account,
+}) => {
+  const mutes = Promise.withResolvers<void>();
+  const loading = Promise.withResolvers<void>();
+  for (const [url, held] of [
+    ["**/rpc/mail/mute/list", mutes],
+    ["**/rpc/mail/labels/getMap", loading],
+    ["**/rpc/ai/summaryPreviews", loading],
+  ] as const) {
+    await page.route(url, async (route) => {
+      await held.promise;
+      await route.continue();
+    });
+  }
+  const listed = page.waitForResponse("**/rpc/mail/messages/list");
+  await page.goto(mailPath(account));
+  await showTab(page, "All");
+  await (await listed).finished();
+  const row = mailRow(page, "Arabic proofs");
+  await expect(row).toHaveCount(0);
+  mutes.resolve();
+  await expect(row).toBeVisible();
+  await expect(mailRow(page, "[Codeyard] Your sign-in verification code")).toHaveCount(0);
+  await expect(anyRowLabel(mailRow(page, SUBJECTS.kickoff))).toHaveCount(0);
+  const before = await boxOf(row);
+  loading.resolve();
+  await expect(anyRowLabel(mailRow(page, SUBJECTS.kickoff))).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect((await boxOf(row)).y).toBeCloseTo(before.y, 0);
 });
 
 test("with a message open, a row's compact card shows the whole amount", async ({

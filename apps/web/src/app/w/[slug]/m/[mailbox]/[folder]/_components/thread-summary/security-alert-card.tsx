@@ -11,6 +11,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactTitle,
 } from "./card-parts";
 import { formatWhen } from "./format";
 
@@ -60,10 +61,10 @@ export function SecurityAlertCompact({ props }: { props: SummaryCardProps<"Secur
   return (
     <CompactShell>
       <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-destructive-text" />
-      <span className="min-w-0 truncate font-medium">
+      <CompactTitle>
         {props.event}
         <span className="font-normal text-muted-foreground"> · {props.service}</span>
-      </span>
+      </CompactTitle>
       {props.device && (
         <CompactOptional from="xl">
           <span className="min-w-0 truncate text-[12px] text-faint">{props.device}</span>

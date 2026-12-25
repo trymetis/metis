@@ -104,7 +104,7 @@ import {
   setCachedLabels,
   thenRefreshUnread,
   useMailLabels,
-  useMutedThreadIds,
+  useMutedThreads,
   useReadLaterIds,
 } from "@/mail/mail-cache";
 import type { RemoteImages } from "@/mail/render/types";
@@ -189,7 +189,7 @@ export function EmailDetail() {
   const emails = useCurrentEmails();
   const { labels } = useMailLabels(scope);
   const customLabels = useCustomLabels();
-  const mutedThreadIds = useMutedThreadIds(scope);
+  const { threadIds: mutedThreadIds } = useMutedThreads(scope);
   const readLaterIds = useReadLaterIds(scope);
   const setLabelFor = (messageId: string, label: string) =>
     setCachedLabels(scope, (current) => ({ ...current, [messageId]: { label, confidence: 100 } }));

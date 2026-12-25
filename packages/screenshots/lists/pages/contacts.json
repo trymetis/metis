@@ -252,7 +252,7 @@
       }
     ],
     "element": [
-      "main button[aria-hidden=\"true\"]:has(+ button[aria-label=\"Raj Mehta (raj@demo.trymetis.email)\"])",
+      "main button[aria-hidden=\"true\"]:has(~ button[aria-label=\"Raj Mehta (raj@demo.trymetis.email)\"])",
       "role=button[name=\"Raj Mehta (raj@demo.trymetis.email)\"]",
       "main [role=\"img\"][aria-label=\"Saved contact\"]",
       "role=menu"

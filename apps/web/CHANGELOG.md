@@ -23,6 +23,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- In the mail list, the date is at the right of the first line. Where the list is narrow, such as on a phone or beside an open message, a row has the sender and date first, the subject under them, and the label, mailbox and summary last.
 - When a mailbox could not be loaded, a red banner above the message list names it, or says how many failed, with a **Reload** button and the reason each one failed, also when it fails while you scroll. The banner stays until a reload brings in all of that mailbox's mail, instead of going away while its older mail was still missing.
 - An open message has larger toolbar icons, and **Read later**, **Mute**, **Print** and **View original** are under **More**. The label and **Snooze** show as icons. Where the message has little room, such as on a phone, **Forward**, **Star** and **Unsubscribe** are under **More** too.
 - **Reply**, **Reply all** and the smart replies are on the subject row, which stays in view while you scroll. The stances and **Draft apology** are in the **Reply menu** beside them.
@@ -43,6 +44,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Fixed
 
+- A muted conversation no longer shows for a moment when the Inbox loads and then disappears, moving the messages under it.
+- **All inboxes** no longer cuts off the date of a message in a narrow list. A long mailbox address is shortened instead.
 - **All inboxes** and long folders stay in date order. When the list checked for new mail, older messages could land above newer ones until you reloaded the page: after a mailbox that failed to load answered again, after a mailbox was added to the workspace, or after mail left the inbox in another app.
 - Outlook calendar events show their whole description instead of only its first lines, and editing one no longer saves the shortened text back to Outlook.
 - Google Calendar and Zoho Calendar descriptions written with formatting show as text with their line breaks and links instead of raw HTML tags.

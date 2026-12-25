@@ -34,6 +34,7 @@ import {
   Title,
   CompactOptional,
   CompactShell,
+  CompactTitle,
 } from "./card-parts";
 import { directionsUrl, hostOf } from "./format";
 
@@ -189,7 +190,7 @@ export function ContactCompact({ props }: { props: ContactProps }) {
   return (
     <CompactShell>
       <PersonAvatar name={props.name} email={email ?? null} className="size-5.5 text-[9px]" />
-      <span className="min-w-0 truncate font-medium">{props.name}</span>
+      <CompactTitle>{props.name}</CompactTitle>
       {role && (
         <CompactOptional from="xl">
           <span className="min-w-0 truncate text-[12px] text-faint">{role}</span>

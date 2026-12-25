@@ -15,6 +15,8 @@ const CompactActionsContext = createContext(false);
 
 const CompactRowContext = createContext(false);
 
+export const CompactInListContext = createContext(false);
+
 export const CollapseContext = createContext<(() => void) | null>(null);
 
 export function CompactActions({ children }: { children: ReactNode }) {
@@ -282,14 +284,44 @@ export function CopyButton({
 }
 
 export function CompactShell({ children }: { children: ReactNode }) {
+  const inList = useContext(CompactInListContext);
   return (
     <div className="@container min-w-0 flex-1 overflow-x-clip">
-      <div className="flex min-w-0 items-center gap-2.5 text-[13px] text-foreground">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2.5",
+          inList
+            ? "text-[12px] text-muted-foreground [&>svg]:size-3"
+            : "text-[13px] text-foreground",
+        )}
+      >
         <CompactActions>
           <CompactRowContext value={true}>{children}</CompactRowContext>
         </CompactActions>
       </div>
     </div>
+  );
+}
+
+export function CompactTitle({ className, children }: { className?: string; children: ReactNode }) {
+  const inList = useContext(CompactInListContext);
+  return (
+    <span className={cn("min-w-0 truncate", !inList && "font-medium", className)}>{children}</span>
+  );
+}
+
+export function CompactValue({ className, children }: { className?: string; children: ReactNode }) {
+  const inList = useContext(CompactInListContext);
+  return (
+    <span
+      className={cn(
+        "min-w-0 truncate font-medium text-foreground",
+        className,
+        inList && "text-[12px]",
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
