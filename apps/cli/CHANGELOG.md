@@ -6,6 +6,14 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ## Unreleased
 
+### Upgrade notes
+
+- On a server whose updater runs under systemd, applying this CLI's catalog after `sudo metis self-update` recreates the app once.
+
+### Fixed
+
+- The app starts again by itself after a server reboot when the updater runs under systemd.
+
 ## Releases
 
 - [0.2.0](../../releases/cli-v0.2.0.md) - 2026-12-17

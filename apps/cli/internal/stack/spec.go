@@ -102,6 +102,9 @@ func mounts(service types.ServiceConfig, volumes map[string]string) []mount.Moun
 		entry := mount.Mount{Source: volume.Source, Target: volume.Target, ReadOnly: volume.ReadOnly}
 		if volume.Type == types.VolumeTypeBind {
 			entry.Type = mount.TypeBind
+			if volume.Target == catalog.UpdaterSocket {
+				entry.BindOptions = &mount.BindOptions{CreateMountpoint: true}
+			}
 		} else {
 			entry.Type = mount.TypeVolume
 			if name, ok := volumes[volume.Source]; ok {

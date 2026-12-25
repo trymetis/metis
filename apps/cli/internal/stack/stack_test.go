@@ -2,6 +2,7 @@ package stack
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -135,6 +136,42 @@ func TestBuildSpec(t *testing.T) {
 	}
 	if binds["/usr/local/bin/metis"] != "/metis" || binds["/var/run/docker.sock"] != "/var/run/docker.sock" || binds[stack.InstallDir] != stack.InstallDir {
 		t.Fatalf("updater binds %v", binds)
+	}
+}
+
+func TestOnlyTheUpdaterSocketFolderIsCreatedByDocker(t *testing.T) {
+	stack, _ := testStack(t)
+	st := testState()
+	st.Domain = &state.Domain{Host: "mail.example.com"}
+	st.Components.Caddy = &state.Caddy{}
+	st.Components.Updater = &state.UpdaterComponent{Mode: state.UpdaterSystemd}
+	cat, err := stack.Catalog(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := map[string]bool{}
+	for _, name := range []string{"app", "caddy"} {
+		service, ok := cat.Service(name)
+		if !ok {
+			t.Fatalf("no %s service", name)
+		}
+		spec, err := BuildSpec(service, 1, cat.Volumes, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range spec.Host.Mounts {
+			if entry.Type == mount.TypeBind {
+				created[entry.Source] = entry.BindOptions != nil && entry.BindOptions.CreateMountpoint
+			}
+		}
+	}
+	want := map[string]bool{
+		catalog.UpdaterSocket:                             true,
+		filepath.Join(stack.InstallDir, catalog.AdminDir): false,
+		filepath.Join(stack.InstallDir, caddy.Folder):     false,
+	}
+	if !maps.Equal(created, want) {
+		t.Fatalf("binds Docker creates %v, want %v", created, want)
 	}
 }
 
