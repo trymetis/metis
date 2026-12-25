@@ -13,7 +13,7 @@ Other serverless hosts, such as Netlify, AWS Lambda, Azure Functions and Google 
 ## Before you start
 
 - **A copy of the whole repository**, such as a fork of [trymetis/metis](https://github.com/trymetis/metis). The app is in the `apps/web` folder, but it needs shared packages from the rest of the repository, so you cannot deploy that folder alone.
-- **Two databases on [Turso](https://turso.tech)**: an app database and an AI memory database, each with its own URL and token. See [Create the databases on Turso](/self-hosting/reference/environment-variables#create-the-databases-on-turso). The host needs no disk. Do not use the `local` database driver, which is for development only.
+- **A database on [Turso](https://turso.tech)**: one empty database, with its URL and token. See [Create the database on Turso](/self-hosting/reference/environment-variables#create-the-database-on-turso). The host needs no disk. Do not use the `local` database driver, which is for development only.
 - **bun**, the package manager the repository uses. The repository names the version it expects in its root `package.json`, for example `bun@1.4.2`. Vercel does not read that version and picks its own bun 1.x, so the install command below names the version.
 - **Node.js.** The published images run on Node 26. Use Node 26 where your host offers it. Vercel offers Node 24.x at most, so choose 24.x there. That is an older Node than the published images run on.
 - **OpenSSL**, on your own computer, to generate the secrets.
@@ -88,8 +88,6 @@ Read this first, to check that Vercel fits what your users need.
     METIS_DB_DRIVER=turso
     DATABASE_URL=libsql://metis-app-acme.turso.io
     DATABASE_AUTH_TOKEN=your-app-database-token
-    MASTRA_DATABASE_URL=libsql://metis-memory-acme.turso.io
-    MASTRA_DATABASE_AUTH_TOKEN=your-memory-database-token
     METIS_SETUP_CODE=K7QM-2HXP-9RTA
     METIS_OWNER_EMAIL=you@example.com
     METIS_WORKFLOW_RUNNER_DRIVER=cron
@@ -98,7 +96,7 @@ Read this first, to check that Vercel fits what your users need.
     ```
 
     Replace every example value with your own. Use the URL that
-    `turso db show` prints for each database with `--url`, for example
+    `turso db show` prints for the database with `--url`, for example
     `turso db show metis-app --url`. It starts with `libsql://`.
 
     - **`BETTER_AUTH_URL`** is the one address people use, starting with
@@ -147,8 +145,7 @@ Read this first, to check that Vercel fits what your users need.
   </Step>
 
   <Step title="Run preflight">
-    Preflight applies the release's changes to the app database. The AI
-    memory database sets itself up when the app first uses it. On the first
+    Preflight applies the release's changes to the database. On the first
     run, preflight also stores your starting settings. It then checks your
     servers, OAuth providers and AI model, and adds any problem as a
     warning under **Deploy checks** in the owner dashboard.
@@ -274,12 +271,12 @@ The CLI stores dashboard settings by passing `METIS__UPDATER__FORCE_UPDATE_CONFI
 
 ## Back up or move
 
-The `metis` CLI on your computer can copy the whole instance into one encrypted file: both databases and the deployment's environment. You make a key once with `metis keygen`, then make the file with `metis db export --env-file production.env --recipient metis-export.pub` while the app is in maintenance. Later you can load it into two new, empty databases with `metis db load`, to restore the instance or move it to another platform or address. See [Export and import](/self-hosting/operate/export-and-import).
+The `metis` CLI on your computer can copy the whole instance into one encrypted file: the database and the deployment's environment. You make a key once with `metis keygen`, then make the file with `metis db export --env-file production.env --recipient metis-export.pub` while the app is in maintenance. Later you can load it into a new, empty database with `metis db load`, to restore the instance or move it to another platform or address. See [Export and import](/self-hosting/operate/export-and-import).
 
 :::warning[Fill in the secrets before you export]
-Vercel cannot show the value of a Secret variable after you save it. Older projects call these variables Sensitive. `vercel env add` makes Production and Preview variables Secret by default. For a Secret variable, a file you get with `vercel env pull --environment=production` keeps the old value already in your local file, or holds a placeholder instead of the real value. Fill in every Secret value by hand before you run `metis db export --env-file`, including the database tokens `DATABASE_AUTH_TOKEN` and `MASTRA_DATABASE_AUTH_TOKEN`.
+Vercel cannot show the value of a Secret variable after you save it. Older projects call these variables Sensitive. `vercel env add` makes Production and Preview variables Secret by default. For a Secret variable, a file you get with `vercel env pull --environment=production` keeps the old value already in your local file, or holds a placeholder instead of the real value. Fill in every Secret value by hand before you run `metis db export --env-file`, including the database token `DATABASE_AUTH_TOKEN`.
 
-The export needs `METIS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `METIS_OWNER_EMAIL`, `DATABASE_URL` and `MASTRA_DATABASE_URL`. If one of these is empty, it stops with, for example, "The environment lacks METIS_ENCRYPTION_KEY, BETTER_AUTH_SECRET; a platform that hides sensitive values on pull needs them added to the file by hand." A wrong `METIS_ENCRYPTION_KEY`, such as a placeholder, stops it too: "METIS_ENCRYPTION_KEY does not open this database's stored settings, so it is not the key this instance runs with; an export made with it could never be read."
+The export needs `METIS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `METIS_OWNER_EMAIL` and `DATABASE_URL`. If one of these is empty, it stops with, for example, "The environment lacks METIS_ENCRYPTION_KEY, BETTER_AUTH_SECRET; a platform that hides sensitive values on pull needs them added to the file by hand." A wrong `METIS_ENCRYPTION_KEY`, such as a placeholder, stops it too: "METIS_ENCRYPTION_KEY does not open this database's stored settings, so it is not the key this instance runs with; an export made with it could never be read."
 
 See Vercel's notes on [Config and Secret variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables) and [`vercel env`](https://vercel.com/docs/cli/env).
 :::
@@ -296,11 +293,10 @@ The owner sees every export under **Dashboard**, **System**, **Exports**. To sen
     read the notes of every release in between.
   </Step>
 
-  <Step title="Back up both databases">
-    Back up the app database and the AI memory database, and keep your
-    encryption key with the backup. See
-    [Backups](/self-hosting/operate/backups). To make one encrypted file
-    of both databases and the environment, see
+  <Step title="Back up the database">
+    Back up the database, and keep your encryption key with the backup.
+    See [Backups](/self-hosting/operate/backups). To make one encrypted
+    file of the database and the environment, see
     [Export and import](/self-hosting/operate/export-and-import).
 
   </Step>

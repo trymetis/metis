@@ -15,6 +15,7 @@ const CA_DIR = join(ROOT, "e2e", "tls");
 const CA = join(CA_DIR, "ca.crt");
 const CRANE =
   "gcr.io/go-containerregistry/crane@sha256:61bc716946c2779e1dc0fb8068d116edf8de10e5402262c17e8e4904ddcc14ac";
+const PUBLISHED_CLI = "https://sh.trymetis.email/cli";
 const PUBLISHED_REPO = "ghcr.io/trymetis/metis";
 const APP_REPO = `${PUSH}/trymetis/metis`;
 const RESEND_REPO = `${PUSH}/trymetis/metis-gateway-resend`;
@@ -234,12 +235,30 @@ function publishImages(r: Releases): void {
   push(harness);
 }
 
-function publishSite(r: Releases): void {
+async function publishedCli(site: Site, version: string): Promise<void> {
+  const name = `metis-linux-${process.arch === "arm64" ? "arm64" : "amd64"}`;
+  const get = async (file: string) => {
+    const url = `${PUBLISHED_CLI}/v${version}/${file}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`[stack] ${url} answered ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const [binary, sums] = await Promise.all([get(name), get("SHA256SUMS")]);
+  site.write(`cli/v${version}/${name}`, binary);
+  site.sums(`cli/v${version}`, [name]);
+  const own = String(site.files.get(`cli/v${version}/SHA256SUMS`)).trim();
+  if (!String(sums).split("\n").includes(own)) {
+    throw new Error(`[stack] the published CLI ${version} does not match its SHA256SUMS`);
+  }
+}
+
+async function publishSite(r: Releases): Promise<void> {
   const site = new Site();
+  await publishedCli(site, r.previousCli);
   site.write("bootstrap", readFileSync(join(ROOT, "apps/cli/bootstrap.sh")));
   site.write("cli/version.txt", `${r.cliNext}\n`);
 
-  site.app(r.previous, r.cli, releaseNotes(r.previous));
+  site.app(r.previous, r.previousCli, releaseNotes(r.previous));
   site.app(r.current, r.cli, releaseNotes(r.current));
   site.app(r.preflightFails, r.cli, "### Changed\n\n- A release whose preflight fails.");
   site.app(r.neverReady, r.cli, "### Changed\n\n- A release whose app never becomes ready.");
@@ -263,7 +282,7 @@ export async function buildStack(): Promise<Releases> {
   copyThirdPartyImages();
   await publishArtifacts(r);
   publishImages(r);
-  publishSite(r);
+  await publishSite(r);
   console.log(`[stack] releases ${JSON.stringify(r)}`);
   return r;
 }

@@ -1,4 +1,6 @@
+import type { TokenUsage } from "@tanstack/ai";
 import "server-only";
+
 import type { ResolvedCalendar } from "@/calendar/aggregate";
 import type { ResolvedAddressBook } from "@/contacts/aggregate";
 import type { ResolvedDrive } from "@/drive/aggregate";
@@ -66,7 +68,7 @@ export interface StepCtx {
     feature: "workflow-decision" | "workflow-ai" | "workflow-agent";
     provider: string;
     model: string;
-    usage: unknown;
+    usage?: TokenUsage;
   }): void;
 }
 

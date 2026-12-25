@@ -57,12 +57,12 @@ Some components need another one. Adding `worker` adds `redis` too, with the not
 
 ## sqld
 
-The database server. It holds the app database and the AI memory database, in the `metis-sqld` volume. `metis setup` adds it unless you choose another database. `metis status` shows it as "namespaces app and mastra".
+The database server. It holds the app's database, in the `metis-sqld` volume. `metis setup` adds it unless you choose another database. `metis status` shows it as "namespace app".
 
 - `sudo metis add sqld` on an install that uses another database, such as Turso, warns, for example: "DATABASE_URL is libsql://metis-app-acme.turso.io. The app moves to an empty database on the server's sqld; nothing is copied from the current one."
-- `sudo metis remove sqld` is refused while something uses it, for example: "Sqld is in use by DATABASE_URL, MASTRA_DATABASE_URL; move the app's databases with sudo metis db move, or point them at another database first." The Resend gateway on `--database stack` counts too.
-- `sudo metis db move` copies both databases to Turso or another sqld and runs the app on them. The old copy stays in sqld until you remove it with `sudo metis remove sqld --purge`. See [Move the databases off the server](/self-hosting/operate/export-and-import#move-the-databases-off-the-server).
-- `--purge` deletes the `metis-sqld` volume, with both databases in it.
+- `sudo metis remove sqld` is refused while something uses it, for example: "Sqld is in use by DATABASE_URL; move the app's database with sudo metis db move, or point them at another database first." The Resend gateway on `--database stack` counts too. The message then reads "DATABASE_URL, the Resend gateway's `--database stack`".
+- `sudo metis db move` copies the database to Turso or another sqld and runs the app on it. The old copy stays in sqld until you remove it with `sudo metis remove sqld --purge`. See [Move the database off the server](/self-hosting/operate/export-and-import#move-the-database-off-the-server).
+- `--purge` deletes the `metis-sqld` volume, with the database in it.
 
 ## caddy
 

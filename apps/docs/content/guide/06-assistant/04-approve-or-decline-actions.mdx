@@ -9,52 +9,79 @@ The assistants can read and search on their own. Before they do something sensit
 
 When the assistant wants to take a sensitive action, an approval box appears joined to the top of the box where you type your messages. The box has:
 
-- A shield icon and a title that says what will happen, for example "Approve sending "Quarterly report" to sam@example.com from you@example.com". If the action has no title of its own, it says "Approve this before it runs".
+- A shield icon and a title that says what will happen, for example "Approve sending "Quarterly report" to sam@example.com". If the action has no title of its own, it says "Approve this before it runs".
 - Under the title, a short grey line for some actions. It tells you what else happens, for example "They move to the mailbox's trash." Many actions have none. The table in [What needs approval](#what-needs-approval) lists them.
-- The details of what will run, as labelled fields, for example **Mailbox**, **To** and **Subject**. If there are many fields, you can scroll them.
-  - **Mailbox** shows the email address. **Drive** shows the drive's name, **Calendar** the calendar account's name and **Address book** the address book account's name. **Member** shows the member's name, or their email address.
+- The details of what will run, as labelled fields. A detail that is already in the title is not repeated here. If there are many fields, you can scroll them.
+  - For an email, **From** shows the address it is sent from, and **Message**, always last, shows the text. **Cc**, **Bcc** and **Scheduled for** show when the email has them. With two or more recipients, **To** lists their addresses.
+  - For a new event, the fields show details such as **Start**, **End**, **Location** and **Attendees**.
   - On some drives, a file or folder shows as its path, such as docs/report.pdf. The top folder of such a drive shows as "Top level".
   - A list of emails or other records shows as a count, such as "3 items".
   - A list of addresses or words shows its first 3 entries, then "+2 more" (or however many are left).
   - Long values are cut short with "…" after about 160 characters. IDs are not shown.
-- Two buttons: **Decline** and **Approve**. When you point at them, they show "Decline (Esc)" and "Approve (Ctrl/⌘ Enter)".
+- At the top right, a count such as "1 of 2", when several approvals wait together.
+- Two buttons: **Decline**, in red with a cross, and **Approve**, with a check mark. When you point at them, they show "Decline (Esc)" and "Approve (Ctrl/⌘ Enter)".
 
 <Shot
   name="assistant/approval-card"
   alt="An assistant chat with the approval box above the message box, showing what will run and the Decline and Approve buttons"
 />
 
-Only one approval waits at a time. If the assistant plans several actions that each need approval, it asks for them one after another. When you answer one, the assistant carries on, and the next request appears in the same box.
+### Several approvals at once
+
+The assistant can ask for several approvals together. The box shows them one at a time, with a count such as "1 of 2". When you answer one, the next appears in the same box.
+
+Nothing runs until you have answered them all. Then the actions you approved run, and the ones you declined do not. If you reload a Workspace AI conversation before you have answered them all, you are asked for all of them again.
 
 ## Answer an approval
 
 - **Approve:** click **Approve**. Or, while the message box is empty, press **Ctrl** + **Enter** (**⌘** + **Enter** on a Mac).
 - **Decline:** click **Decline**. Or, while the message box is empty, press **Esc**.
-- **Decline with a reason:** type your reason in the message box. The send button changes to **Decline with reason**. Click it, or press **Enter**. This declines the approval and gives the assistant your text as the reason. It is not sent as a new chat message.
+- **Decline with a reason:** type your reason in the message box. The send button changes to a red **Decline with reason** button with a cross. Click it, or press **Enter**. This declines the approval and gives the assistant your text as the reason. It is not sent as a new chat message. A reason can be up to 2,000 characters. The rest is cut off, with no message.
 
 Good to know about the keys:
 
-- **Enter** alone never approves. In an empty message box it does nothing.
-- When you are typing in the message box and it holds text, **Ctrl** + **Enter** (**⌘** + **Enter**) sends that text, so it declines with your text as the reason. This works the same in every chat.
+- In the message box, **Enter** alone never approves. If the box is empty, it does nothing.
+- While you are typing in the message box and it holds text, **Ctrl** + **Enter** (**⌘** + **Enter**) declines, with your text as the reason.
 - While you are typing in the message box and it holds text, **Esc** does nothing. If you click elsewhere first, **Esc** still declines, and **Ctrl** + **Enter** (**⌘** + **Enter**) does nothing.
 - When the message box is empty, the keys also work when you are not typing anywhere, for example after you click in the conversation.
 - The keys do not answer the approval while you are typing in another text box, such as the workspace search window.
 - On a phone or tablet, **Enter** in the message box starts a new line, so tap the button instead.
 
-After you answer, the assistant carries on by itself.
+After your last answer, the assistant carries on by itself.
 
-## Tool calls in the chat
+## How long an approval waits
 
-Each thing the assistant does, such as a search or a sent email, shows as a row in its reply. These rows are called tool calls. Each row has an icon and a short status text:
+- **In Workspace AI**, an approval waits for up to 24 hours, even if you reload the page or close it. It can end sooner if your server restarts. After that, the action never runs. When you next open or reload the chat, it says "Nobody answered in time, so this was not run. Nothing was changed." If you still want the action, click **Retry**, and the assistant picks up your request again.
+  - If the chat stays open in a tab past that time, the approval box stays too. Answering it runs nothing, and the chat says "This was already answered in another tab, or it waited too long. Reload the chat to see where it stands." Click **Reload chat**.
+- **In a side panel**, an approval waits only while the panel's chat is open. If you close the panel, clear the chat or leave the page, the action does not run. An action you already approved still finishes if it is running.
 
-- While an approval waits, the row says "Waiting for your approval", with a shield icon.
-- After you approve, it says "Approved, running...", then the result. For example, a sent email shows "Sent "Quarterly report" to sam@example.com".
-- After you decline, it says "Declined, nothing changed" in red.
-- If a step fails, it shows the reason in red, or "That step didn't work".
+If you have the same chat open in two tabs, answer in one of them. An approved action runs only once. If you answer in the second tab too, that tab shows the same "This was already answered in another tab" message. Click **Reload chat**.
 
-A row with details has a small arrow right after its text. Click it to see what the step was given and, once it is done, what it returned.
+## Steps in the chat
 
-Tool calls that come one after another in a reply form a group. When the group has more than one call, only the last row shows. Above it, a line such as "4 tool calls" opens the earlier rows. That line adds "· 1 failed" (or however many) when some calls failed, and shows a spinner while a call is still running.
+Each thing the assistant does, such as a search or a sent email, shows as a step in its reply. Each step is one line with an icon, a short sentence and, at the right, the time it took. A long sentence is cut short. The sentence tells you how the step is going:
+
+| When                                                                                | What the step says                                                                                                                                                              |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An approval waits for you                                                           | "Waiting for your approval: sending "Quarterly report" to sam@example.com"                                                                                                      |
+| You answered this approval, but others still wait                                   | "Answered, waiting for your other answers: sending "Quarterly report" to sam@example.com"                                                                                       |
+| The step needs no approval, but waits until you have answered the rest              | "Waiting for your answers: ", then what it will do                                                                                                                              |
+| The step runs                                                                       | "Sending "Quarterly report" to sam@example.com"                                                                                                                                 |
+| The step is done                                                                    | "Sent "Quarterly report" to sam@example.com"                                                                                                                                    |
+| You declined                                                                        | "Declined, nothing changed: sending "Quarterly report" to sam@example.com", in red                                                                                              |
+| The approval was not answered in time, or the reply stopped before the step started | "Not run: sending "Quarterly report" to sam@example.com"                                                                                                                        |
+| The reply stopped while the step was running                                        | "Stopped, may still have finished: sending "Quarterly report" to sam@example.com"                                                                                               |
+| The step failed                                                                     | What didn't work and the reason, in red, for example "Looking for subscriptions didn't work: Too many scans. Try again in 3 minutes." With no reason, it ends at "didn't work". |
+
+A step that starts with "Stopped, may still have finished" can still do its work, such as sending an email. To find out what happened, see Stop a reply for [Workspace AI](/guide/assistant/use-workspace-ai#stop-a-reply) or for [the side panels](/guide/assistant/use-the-side-panels#stop-a-reply).
+
+While a step runs, it counts the time. Afterwards it shows how long the step took, such as "0.4s", "3s" or "1m 5s". A step that waits, was declined, did not run or was stopped shows no time.
+
+Click a step to open it. A box shows the exact call and, once the step is done, its full result. To copy both, click the copy button at the top right of the box. Click the step again to close it.
+
+When a reply is finished, four or more steps in a row fold into one line, such as "8 steps", with their total time. If some failed, the line says so in red, for example "8 steps, 1 failed". A declined step does not count as failed. Click the line to show the steps. Three steps or fewer always show.
+
+The steps of the latest reply stay open while the assistant works or an approval waits. They also stay open while the chat shows an error or one of the messages in [A reply stops before it is done](/guide/assistant/limits-and-troubleshooting#a-reply-stops-before-it-is-done).
 
 ## What needs approval
 
@@ -68,8 +95,8 @@ The Workspace Assistant asks before every action in this table. The side panels 
 | Area      | Action                           | Title                                                                                                                                                                                        | Grey line under the title                                                                           |
 | --------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Mail      | Delete emails                    | "Approve deleting 3 emails from you@example.com"                                                                                                                                             | "They move to the mailbox's trash."                                                                 |
-| Mail      | Send an email                    | "Approve sending "Subject" to sam@example.com from you@example.com" (with two or more recipients, "to 2 recipients")                                                                         | None                                                                                                |
-| Mail      | Schedule an email                | "Approve scheduling "Subject" to sam@example.com from you@example.com"                                                                                                                       | "It goes out at the scheduled time unless it is called back."                                       |
+| Mail      | Send an email                    | "Approve sending "Subject" to sam@example.com" (with two or more recipients, "to 2 recipients")                                                                                              | None                                                                                                |
+| Mail      | Schedule an email                | "Approve scheduling "Subject" to sam@example.com" (with two or more recipients, "to 2 recipients")                                                                                           | "It goes out at the scheduled time unless it is called back."                                       |
 | Mail      | Call back a scheduled email      | "Approve calling back this scheduled email from you@example.com"                                                                                                                             | "A send already in progress can't be called back."                                                  |
 | Mail      | Retry a scheduled email          | "Approve retrying this scheduled email from you@example.com"                                                                                                                                 | "A send that went out won't repeat."                                                                |
 | Mail      | Unsubscribe from newsletters     | "Approve unsubscribing from 2 senders for you@example.com"                                                                                                                                   | The senders' addresses, separated by commas                                                         |
@@ -107,7 +134,7 @@ The names, addresses and numbers in the table are examples. Your approval shows 
 
 Some approvals say "this mailbox", "this calendar", "this drive" or "this address book" instead of a name:
 
-- In a side panel opened on one mailbox, calendar, drive or address book, the title says "this mailbox", "this calendar", "this drive" or "this address book". The details then have no **Mailbox**, **Calendar**, **Drive** or **Address book** field.
+- In a side panel opened on one mailbox, calendar, drive or address book, the title says "this mailbox", "this calendar", "this drive" or "this address book".
 - On **All inboxes**, **All drives**, **All calendars** and **All address books**, the title shows the real name.
 - In Workspace AI, the title shows the real name. When the workspace has only one calendar account or one address book, the title may say "this calendar" or "this address book" instead.
 
@@ -120,7 +147,7 @@ The Workspace Assistant does these things straight away, because they are easy t
 - Read, search and summarize anything it is allowed to read
 - Mark as read or unread, star, archive and restore emails
 - Set or clear labels, create a new label, and rename or recolor a custom label
-- Create or update a draft (the assistant says "Saved a draft (nothing was sent)" or "Updated the draft (nothing was sent)")
+- Create or update a draft (the step says "Saved the draft "Quarterly report", nothing was sent" or "Updated the draft, nothing was sent")
 - Snooze, unsnooze or cancel a snooze
 - Mute or unmute a thread
 - Add to or remove from Read later

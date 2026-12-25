@@ -14,9 +14,10 @@ const (
 	AdminPort = "9090/tcp"
 )
 
-var Namespaces = []string{"app", "mastra"}
-
-const ResendNamespace = "resend"
+const (
+	AppNamespace    = "app"
+	ResendNamespace = "resend"
+)
 
 var httpClient = &http.Client{Timeout: 15 * time.Second}
 

@@ -63,7 +63,7 @@ See also [AGENTS.md](../AGENTS.md) (scope as explicit input), [auth.md](auth.md)
   - The wait is the bucket's remaining time (`CacheDriver.ttlMs`), not the whole window.
   - Plain routes answer with `tooManyRequests`, whose JSON `error` carries the same text and whose `Retry-After` header carries the wait; the agent panels and the Workspace Assistant show that `error` instead of the raw body (`src/ai/chat-error.ts` → `chatErrorText`).
   - Better Auth's 429s carry only `X-Retry-After`; `src/auth/client.ts` rewrites them to the same text.
-  - Agent and MCP tools pass a `RateLimitedError`'s message through as the tool error (`withToolErrors` in `src/mastra/toolkit/resolve.ts`), so the assistant and MCP clients get the same text.
+  - Agent and MCP tools pass a `RateLimitedError`'s message through as the tool error (`withToolErrors` in `src/ai/toolkit/resolve.ts`), so the assistant and MCP clients get the same text.
   - Clients read the wait from an error with `rateLimitWait` (same file) to retry after it: the toolbar unsubscribe check, smart replies, the mail list's AI labels and every mail list (folder, search, Unread and Starred, labels) do, through `retryWhenRateLimited`; `waitingOnRateLimit` shows the error while the list waits.
 - **A procedure that wraps a rate-limited domain call in its own `try` rethrows `RateLimitedError`** before mapping the rest to `BAD_GATEWAY` (as in `src/server/routes/ai.ts` and `mail/subscriptions.ts`).
 - **Workspace admin procedures pass `context.appUser.workspaceRole` to `src/workspace/admin.ts`** and map its `forbidden` flag to `FORBIDDEN`.

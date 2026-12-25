@@ -11,6 +11,12 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - One migration adds the order of each workspace's mailboxes, calendars, address books and drives, keeping today's order; preflight applies it on upgrade.
 - One migration adds the **Time format** preference (Automatic for everyone); preflight applies it on upgrade.
 - One migration renames the **Clean tracking from links** preference's column, keeping each user's choice; preflight applies it on upgrade.
+- The assistant's chats are copied into the app database during the upgrade. Keep `MASTRA_DATABASE_URL` set and that database reachable until it is done.
+- **Deploy checks** lists every chat or message that could not be copied. Only the old database still has those.
+- After the upgrade, remove `MASTRA_DATABASE_URL` and `MASTRA_DATABASE_AUTH_TOKEN` (or `db.mastra` in the config file) and delete the old database yourself. You cannot undo the upgrade after that.
+- To go on without the old chats, remove `MASTRA_DATABASE_URL` before you upgrade.
+- This release needs the `metis` CLI 0.3.0 or later.
+- The stored answers of workflow **Ask** steps are converted to the new format. A workflow **Agent** step that was between two rounds of work when the app stopped does its task again from the start.
 
 ### Added
 
@@ -20,6 +26,10 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - **Time format** in Settings › Account › Date and time shows every time in 12-hour or 24-hour form, or follows your browser's language (Automatic), across the calendar, the event editor, mail, search, summary cards, workflows, the dashboard, printed messages and sign-in alert emails.
 - Web links in a calendar event's location and description, a contact's website and notes, and the search preview open in a new tab. A location that is only a link gets a copy button.
 - **Add device** in Settings › Account signs in the Metis desktop or mobile app with a QR code or a 10-character code, after you confirm it's you, without signing in through a browser on that device. The code works once, for one minute, and the dialog shows which device used it with a button to sign it out again.
+- Workspace Assistant chats can be archived from their menu. Archived chats are listed at the bottom of the sidebar, where you can restore or delete them; a new message in one brings it back. Workspace search finds archived chats too, and archives, restores and deletes chats the same way.
+- When the assistant wants to do several things that need approval at once, the card counts them (1 of 2) and nothing runs until you have answered them all.
+- In every AI chat, each step is one line that says what was done and how long it took, such as **Searched mail for "rebrand", 12 found**. Click it to see the exact call and its full result, which you can copy. The model's thinking shows as a step too, when the model sends it.
+- Once a reply is finished, more than three steps in a row fold into one line, such as "8 steps, 1 failed".
 
 ### Changed
 
@@ -36,14 +46,21 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - The event popover and the search preview show an event's whole description, and the search preview shows a message's whole text, instead of cutting them off.
 - In your account data export, the link-cleaning preference is named `cleanLinks` instead of `mailCleanLinks`.
 - Adding a passkey on the Security page asks for your account password, like setting up an authenticator app, instead of a code or an existing passkey.
+- A chat is deleted from the archive only: archive it first, then delete it there. Archiving a pinned chat unpins it.
+- Stopping the assistant or closing the page ends its turn. What it finished is kept, a step that was running says it may still have finished, and **Retry** carries on from what really happened.
+- An approval nobody answers expires after 24 hours and never runs. The chat says so and offers **Retry**.
+- Your account data export marks archived chats and lists chat messages in a new shape (`version` 3).
 
 ### Removed
 
 - **Show full message** and **Show less**: a long message shows in full.
 - The number at the right of the mail list's tabs, which counted only the conversations loaded so far.
+- The second database for the assistant, with its settings `MASTRA_DATABASE_URL` and `MASTRA_DATABASE_AUTH_TOKEN`.
 
 ### Fixed
 
+- Lists in the AI chats' answers show their bullets and numbers.
+- New mail no longer waits up to a minute for its AI label after you open mail lists many times in a row.
 - Adding someone else's invitation no longer makes you its organizer and emails its guests again. The **Add an invitation file** workflow step keeps the original organizer and guests on Google Calendar and CalDAV, and names them in the description on Outlook and Zoho Calendar. **Add to calendar** on a meeting card adds the meeting without inviting anyone, and the card asks **Going?** only for an event with guests that someone else organizes.
 - The **Add an invitation file** step adds a meeting once and updates it when a newer invitation arrives (Zoho Calendar events are never updated: a meeting whose title or time changed is added again), skips cancellations and guests' replies instead of adding them as events, and keeps the repeats, skipped dates and moved dates of a repeating meeting. When Outlook or Zoho Calendar cannot repeat a meeting the way its invitation does, the step is blocked and says why.
 - A muted conversation no longer shows for a moment when the Inbox loads and then disappears, moving the messages under it.
@@ -65,6 +82,11 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 - Passkeys made by phones, password managers and Windows Hello (ES256) work for signing in and confirming changes again; they failed with "Passkey verification failed".
 - In a reply or forward, clicking into To before the composer finished opening no longer loses the cursor to the message body, and the To, Cc and Bcc suggestions no longer open on their own after you leave the field.
 - When a mail provider limits requests, the message says when to try again, and mail lists load again by themselves after that wait. Workflows that hit the limit wait at least that long before they retry. A provider's used-up daily limit says to try again tomorrow, and workflows do not retry it on their own.
+- Approving several actions one after another no longer leaves the assistant stuck on "Approved, running...".
+- An approved action runs once, even when the chat is open in two tabs, reloaded or retried.
+- An action you declined still shows as declined after a reload.
+- A long assistant chat is saved again; one with many large results was refused by the database.
+- When a conversation could not be summarized, the assistant and MCP clients are told so, instead of that nothing needed a summary.
 
 ### Security
 

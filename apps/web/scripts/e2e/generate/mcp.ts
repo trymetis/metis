@@ -8,8 +8,8 @@ import {
   type SeededMcpClient,
 } from "@metis/e2e/lib/mcp-clients";
 
+import { MCP_TOOL_KEYS, type McpToolPrefs } from "../../../src/ai/roster/keys";
 import { getAuth } from "../../../src/auth/server";
-import { MCP_TOOL_KEYS, type McpToolPrefs } from "../../../src/mastra/roster/keys";
 import { MCP_AUDIENCE, MCP_ISSUER } from "../../../src/mcp/auth";
 import { createManualMcpClient, setMcpClientTools } from "../../../src/mcp/clients";
 import { stableId } from "../stable-ids";

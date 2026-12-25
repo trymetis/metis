@@ -128,7 +128,7 @@ func runDBExport(ctx context.Context, flags dbExportFlags) error {
 		return errors.New("--keep-down works only on the server, without --env-file")
 	}
 	if flags.envFile == "" {
-		return errors.New("pass --env-file FILE: the deployment's environment, with its database URLs and secrets")
+		return errors.New("pass --env-file FILE: the deployment's environment, with its database URL and secrets")
 	}
 	if flags.appVersion != "" && !updater.IsReleaseVersion(strings.TrimPrefix(flags.appVersion, "v")) {
 		return fmt.Errorf("--app-version %q is not a release version such as 1.4.0", flags.appVersion)
@@ -258,10 +258,6 @@ func runServerExport(ctx context.Context, recipientFiles []string, keepDown bool
 	if err != nil {
 		return err
 	}
-	mastra, err := stackClient(ctx, stk, env.Get("MASTRA_DATABASE_URL"), env.Get("MASTRA_DATABASE_AUTH_TOKEN"))
-	if err != nil {
-		return err
-	}
 	if missing := env.Missing(); len(missing) > 0 {
 		return fmt.Errorf("%s lacks %s", components.EnvPath(dir), strings.Join(missing, ", "))
 	}
@@ -271,7 +267,7 @@ func runServerExport(ctx context.Context, recipientFiles []string, keepDown bool
 	if err := os.MkdirAll(exportsDir(dir), 0o700); err != nil {
 		return err
 	}
-	if err := export.CheckSpace(ctx, app, mastra, exportsDir(dir)); err != nil {
+	if err := export.CheckSpace(ctx, app, exportsDir(dir)); err != nil {
 		return err
 	}
 
@@ -319,7 +315,6 @@ func runServerExport(ctx context.Context, recipientFiles []string, keepDown bool
 		OutDir:           exportsDir(dir),
 		AppVersion:       st.App.Version,
 		App:              app,
-		Mastra:           mastra,
 		MaintenanceSince: &since,
 		Extra:            extra,
 		LocationKind:     export.LocationInstance,

@@ -58,8 +58,6 @@ type world struct {
 	key     string
 	app     *hrana.Client
 	appURL  string
-	mastra  *hrana.Client
-	mURL    string
 	envPath string
 	site    *httptest.Server
 	frozen  bool
@@ -71,8 +69,7 @@ func newWorld(t *testing.T) *world {
 	_, _ = rand.Read(raw)
 	w := &world{key: base64.StdEncoding.EncodeToString(raw), frozen: true}
 	appServer, app := database(t)
-	mastraServer, mastra := database(t)
-	w.app, w.appURL, w.mastra, w.mURL = app, appServer.URL, mastra, mastraServer.URL
+	w.app, w.appURL = app, appServer.URL
 	exec(t, app,
 		hrana.Stmt{SQL: "CREATE TABLE instance_config (version INTEGER PRIMARY KEY AUTOINCREMENT, is_current INTEGER NOT NULL, servers TEXT NOT NULL)"},
 		hrana.Stmt{SQL: "CREATE TABLE schema_migration (id TEXT PRIMARY KEY NOT NULL, applied_at INTEGER NOT NULL)"},
@@ -80,13 +77,9 @@ func newWorld(t *testing.T) *world {
 		hrana.Stmt{SQL: "CREATE TABLE workflow_tick (id TEXT PRIMARY KEY, lease_expires_at INTEGER)"},
 		hrana.Stmt{SQL: "CREATE TABLE mail (id TEXT PRIMARY KEY, subject TEXT)"},
 		hrana.Stmt{SQL: "INSERT INTO instance_config (is_current, servers) VALUES (0, 'old'), (1, ?)", Args: []any{seal(t, raw, `{"imap":[]}`)}},
-		hrana.Stmt{SQL: "INSERT INTO schema_migration VALUES ('0000_baseline', 1), ('0009_mail_signatures', 2)"},
+		hrana.Stmt{SQL: "INSERT INTO schema_migration VALUES ('0000_baseline', 1), ('0021_mastra_threads', 2)"},
 		hrana.Stmt{SQL: "INSERT INTO workflow_run VALUES ('done', ?)", Args: []any{now.Add(-time.Minute).UnixMilli()}},
 		hrana.Stmt{SQL: "INSERT INTO mail VALUES ('m1', 'Hello'), ('m2', 'zażółć')"},
-	)
-	exec(t, mastra,
-		hrana.Stmt{SQL: "CREATE TABLE mastra_threads (id TEXT PRIMARY KEY, createdAt TIMESTAMP)"},
-		hrana.Stmt{SQL: "INSERT INTO mastra_threads VALUES ('t1', '2026-11-10 09:00:00')"},
 	)
 	w.site = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if !w.frozen {
@@ -102,7 +95,7 @@ func newWorld(t *testing.T) *world {
 	t.Cleanup(w.site.Close)
 	content := strings.Join([]string{
 		"DATABASE_URL=" + w.appURL,
-		"MASTRA_DATABASE_URL=" + w.mURL,
+		"MASTRA_DATABASE_URL=http://mastra.sqld:8080",
 		"DATABASE_AUTH_TOKEN=",
 		"METIS_DB_DRIVER=sqld",
 		`METIS_ENCRYPTION_KEY="` + w.key + `"`,
@@ -170,7 +163,7 @@ func TestExportThenLoad(t *testing.T) {
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("inspect %v %v", problems, err)
 	}
-	if meta.Header.Migration != "0009_mail_signatures" || meta.Header.Source != "sqld" {
+	if meta.Header.Migration != "0021_mastra_threads" || meta.Header.Source != "sqld" {
 		t.Fatalf("header %+v", meta.Header)
 	}
 
@@ -191,10 +184,9 @@ func TestExportThenLoad(t *testing.T) {
 	}
 
 	appServer, app := database(t)
-	mastraServer, mastra := database(t)
 	loaded, err := Load(context.Background(), LoadOptions{
 		Archive: result.Path, Identity: id,
-		AppURL: appServer.URL, MastraURL: mastraServer.URL, AppToken: "app-token-not-checked", MastraToken: "mastra-token",
+		AppURL: appServer.URL, AppToken: "app-token-not-checked",
 		NewAuthURL: "https://new.example.com",
 	})
 	if err != nil {
@@ -204,7 +196,7 @@ func TestExportThenLoad(t *testing.T) {
 		t.Fatalf("loaded %+v", loaded)
 	}
 	lines := loaded.Env.Lines()
-	for _, want := range []string{"DATABASE_URL=" + appServer.URL, "MASTRA_DATABASE_URL=" + mastraServer.URL, "METIS_DB_DRIVER=sqld", "BETTER_AUTH_URL=https://new.example.com", "DATABASE_AUTH_TOKEN=app-token-not-checked"} {
+	for _, want := range []string{"DATABASE_URL=" + appServer.URL, "METIS_DB_DRIVER=sqld", "BETTER_AUTH_URL=https://new.example.com", "DATABASE_AUTH_TOKEN=app-token-not-checked"} {
 		if !slices.Contains(lines, want) {
 			t.Fatalf("env lacks %q: %v", want, lines)
 		}
@@ -213,16 +205,12 @@ func TestExportThenLoad(t *testing.T) {
 	if err != nil || len(rows.Rows) != 2 || rows.Rows[1][1] != "zażółć" {
 		t.Fatalf("mail %+v %v", rows, err)
 	}
-	threads, err := mastra.Query(context.Background(), "SELECT +createdAt FROM mastra_threads")
-	if err != nil || threads.Rows[0][0] != "2026-11-10 09:00:00" {
-		t.Fatalf("threads %+v %v", threads, err)
-	}
 	seq, _ := app.Query(context.Background(), "SELECT seq FROM sqlite_sequence WHERE name = 'instance_config'")
 	if count, _ := hrana.Int(seq.Rows[0][0]); count != 2 {
 		t.Fatalf("sequence %v", seq.Rows)
 	}
 
-	if _, err := Load(context.Background(), LoadOptions{Archive: result.Path, Identity: id, AppURL: appServer.URL, MastraURL: w.mURL, AppToken: "t", MastraToken: "t"}); err == nil || !strings.Contains(err.Error(), "--database-url: the target database is not empty") {
+	if _, err := Load(context.Background(), LoadOptions{Archive: result.Path, Identity: id, AppURL: appServer.URL, AppToken: "t"}); err == nil || !strings.Contains(err.Error(), "--database-url: the target database is not empty") {
 		t.Fatalf("a load into a used database: %v", err)
 	}
 }
@@ -234,7 +222,7 @@ func TestMissingVariablesAreAllNamed(t *testing.T) {
 	if err == nil {
 		t.Fatal("an incomplete environment was accepted")
 	}
-	for _, key := range []string{"MASTRA_DATABASE_URL", "METIS_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "METIS_OWNER_EMAIL"} {
+	for _, key := range []string{"METIS_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "METIS_OWNER_EMAIL"} {
 		if !strings.Contains(err.Error(), key) {
 			t.Fatalf("%s is not named: %v", key, err)
 		}
@@ -323,9 +311,8 @@ func TestQuotedValues(t *testing.T) {
 
 func TestLoadTargetsMustMatchWhatTheAppAccepts(t *testing.T) {
 	cases := map[string]LoadOptions{
-		"needs a libsql:// address (Turso) or an http(s)": {AppURL: "postgres://db", MastraURL: "http://m", AppToken: "t", MastraToken: "t"},
-		"must both be Turso (libsql://) or both be sqld":  {AppURL: "libsql://a.turso.io", MastraURL: "https://m.example.com", AppToken: "t", MastraToken: "t"},
-		"pass --database-token and --mastra-token":        {AppURL: "http://a", MastraURL: "http://m", AppToken: "t"},
+		"needs a libsql:// address (Turso) or an http(s)": {AppURL: "postgres://db", AppToken: "t"},
+		"pass --database-token":                           {AppURL: "http://a"},
 	}
 	for want, opts := range cases {
 		opts.Archive = filepath.Join(t.TempDir(), "missing.tar")
@@ -416,7 +403,7 @@ func TestExportIsRecorded(t *testing.T) {
 		t.Fatalf("recorded %v %v", result.Recorded, result.RecordError)
 	}
 	row := readRecord(t, w.app)
-	if row.createdAt != now.UnixMilli() || row.size != result.Size || row.version != "1.4.0" || row.migration != "0009_mail_signatures" ||
+	if row.createdAt != now.UnixMilli() || row.size != result.Size || row.version != "1.4.0" || row.migration != "0021_mastra_threads" ||
 		row.file != "metis-export-20261111T100000Z.tar" || row.url != "https://mail.example.com" || row.checksum != result.SHA256 {
 		t.Fatalf("row %+v", row)
 	}

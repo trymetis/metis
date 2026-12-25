@@ -18,7 +18,6 @@ const gatewayResendDatabase = "metis-sqld-resend"
 
 var stackDatabaseHosts = map[string]string{
 	"app.sqld":    sqld.Container,
-	"mastra.sqld": sqld.Container,
 	"resend.sqld": sqld.Container,
 	"sqld-resend": gatewayResendDatabase,
 }

@@ -51,7 +51,6 @@ export function CalendarAgentPanel({ onClose }: { onClose: () => void }) {
       api="/api/ai/chat/calendar"
       body={body}
       logTag="[calendar-agent]"
-      name="Calendar AI"
       icon={CalendarDays}
       placeholder="Ask about your calendar…"
       emptyLabel={() => "Ask about this calendar"}

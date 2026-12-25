@@ -14,15 +14,7 @@ const nextConfig: NextConfig = {
       { hostname: "*.googleusercontent.com" },
     ],
   },
-  serverExternalPackages: [
-    "@mastra/core",
-    "@mastra/libsql",
-    "@mastra/memory",
-    "@libsql/client",
-    "libsql",
-    "ssh2",
-    "ssh2-sftp-client",
-  ],
+  serverExternalPackages: ["@libsql/client", "libsql", "ssh2", "ssh2-sftp-client"],
   outputFileTracingIncludes: {
     "/**": [
       "../../node_modules/.bun/libsql@*/node_modules/**/*",

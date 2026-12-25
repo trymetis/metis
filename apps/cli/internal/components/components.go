@@ -177,7 +177,6 @@ func AppOrigin(in *Install) string {
 
 const (
 	StackDatabaseURL       = "http://app.sqld:8080"
-	StackMastraDatabaseURL = "http://mastra.sqld:8080"
 	StackResendDatabaseURL = "http://resend.sqld:8080"
 	RedisURL               = "redis://redis:6379"
 )
@@ -188,7 +187,7 @@ func (sqldComponent) Name() string                { return "sqld" }
 func (sqldComponent) Requires() []string          { return nil }
 func (sqldComponent) Validate(*state.State) error { return nil }
 func (sqldComponent) Status(_ context.Context, st *state.State) (string, bool) {
-	return "namespaces app and mastra", st.Components.Sqld != nil
+	return "namespace app", st.Components.Sqld != nil
 }
 
 func (sqldComponent) Warning(in *Install, adding bool) string {
@@ -215,27 +214,23 @@ func (sqldComponent) Add(_ context.Context, in *Install, _ Options) error {
 		}
 		env.Set("SQLD_AUTH_JWT_KEY", auth.JWTKey)
 		env.Set("DATABASE_AUTH_TOKEN", auth.Token)
-		env.Set("MASTRA_DATABASE_AUTH_TOKEN", auth.Token)
 	}
 	env.Set("METIS_DB_DRIVER", "sqld")
 	env.Set("DATABASE_URL", StackDatabaseURL)
-	env.Set("MASTRA_DATABASE_URL", StackMastraDatabaseURL)
 	return nil
 }
 
 func (sqldComponent) Remove(_ context.Context, in *Install, opts Options) error {
 	purge := opts.Purge
 	var users []string
-	for _, key := range []string{"DATABASE_URL", "MASTRA_DATABASE_URL"} {
-		if strings.HasSuffix(in.Env.Value(key), ".sqld:8080") {
-			users = append(users, key)
-		}
+	if in.Env.Value("DATABASE_URL") == StackDatabaseURL {
+		users = append(users, "DATABASE_URL")
 	}
 	if _, resend := in.State.Components.ResendGateway(); resend != nil && resend.Database == "stack" {
 		users = append(users, "the Resend gateway's --database stack")
 	}
 	if len(users) > 0 {
-		return fmt.Errorf("sqld is in use by %s; move the app's databases with sudo metis db move, or point them at another database first", strings.Join(users, ", "))
+		return fmt.Errorf("sqld is in use by %s; move the app's database with sudo metis db move, or point them at another database first", strings.Join(users, ", "))
 	}
 	in.State.Components.Sqld = nil
 	in.Env.Unset("SQLD_AUTH_JWT_KEY")

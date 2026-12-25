@@ -1,4 +1,5 @@
 export const PREFLIGHT_WARNING_KINDS = [
+  "migration",
   "seed",
   "drift",
   "server",
@@ -14,6 +15,7 @@ export interface PreflightWarning {
 }
 
 export const PREFLIGHT_WARNING_LABELS: Record<PreflightWarningKind, string> = {
+  migration: "Data migration",
   seed: "Seeding",
   drift: "Environment differs from the stored config",
   server: "Server checks",

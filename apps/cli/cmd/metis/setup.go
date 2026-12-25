@@ -60,7 +60,7 @@ func validEmail(value string) error {
 	return nil
 }
 
-func setupForm(ctx context.Context, flags *setupFlags, mastraURL, mastraToken, recipient *string) error {
+func setupForm(ctx context.Context, flags *setupFlags, recipient *string) error {
 	database := "sqld"
 	if flags.databaseURL != "" {
 		database = "remote"
@@ -100,10 +100,8 @@ func setupForm(ctx context.Context, flags *setupFlags, mastraURL, mastraToken, r
 			).Value(&database),
 		),
 		huh.NewGroup(
-			huh.NewInput().Title("App database URL").Description("libsql:// for Turso, http(s):// for sqld").Value(&flags.databaseURL).Validate(requiredDatabaseURL),
-			huh.NewInput().Title("App database token").EchoMode(huh.EchoModePassword).Value(&flags.databaseToken),
-			huh.NewInput().Title("Agent memory database URL").Description("A second database the AI agents keep their memory in").Value(mastraURL).Validate(requiredDatabaseURL),
-			huh.NewInput().Title("Agent memory database token").EchoMode(huh.EchoModePassword).Value(mastraToken),
+			huh.NewInput().Title("Database URL").Description("libsql:// for Turso, http(s):// for sqld").Value(&flags.databaseURL).Validate(requiredDatabaseURL),
+			huh.NewInput().Title("Database token").EchoMode(huh.EchoModePassword).Value(&flags.databaseToken),
 		).WithHideFunc(func() bool { return database != "remote" }),
 		huh.NewGroup(
 			huh.NewMultiSelect[string]().Title("Components").Description("Add or remove any of them later with metis add and metis remove. Gateways are set up once Metis runs.").Options(options...).Value(&selected),
@@ -217,7 +215,6 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 			extra[key] = file.Value(key)
 		}
 	}
-	mastraURL, mastraToken := extra["MASTRA_DATABASE_URL"], extra["MASTRA_DATABASE_AUTH_TOKEN"]
 	flags.databaseRemote = flags.databaseURL != ""
 
 	var fx *fromExport
@@ -237,7 +234,7 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 
 	recipient := ""
 	if ui.Interactive() && !flags.yes {
-		if err := setupForm(ctx, flags, &mastraURL, &mastraToken, &recipient); err != nil {
+		if err := setupForm(ctx, flags, &recipient); err != nil {
 			return err
 		}
 	}
@@ -252,8 +249,8 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 	if validEmail(flags.ownerEmail) != nil {
 		missing = append(missing, "--owner-email you@example.com")
 	}
-	if flags.databaseRemote && (driverFor(flags.databaseURL) == "" || driverFor(flags.databaseURL) != driverFor(mastraURL)) {
-		missing = append(missing, "--database-url, --database-token and --env MASTRA_DATABASE_URL=… --env MASTRA_DATABASE_AUTH_TOKEN=… (both libsql:// or both http(s)://)")
+	if flags.databaseRemote && driverFor(flags.databaseURL) == "" {
+		missing = append(missing, "--database-url and --database-token (libsql:// or http(s)://)")
 	}
 	if err := validHost(flags.domain); err != nil {
 		missing = append(missing, "--domain mail.example.com")
@@ -353,8 +350,6 @@ func runSetup(ctx context.Context, flags *setupFlags) error {
 		env.Set("METIS_DB_DRIVER", driverFor(flags.databaseURL))
 		env.Set("DATABASE_URL", flags.databaseURL)
 		env.Set("DATABASE_AUTH_TOKEN", flags.databaseToken)
-		env.Set("MASTRA_DATABASE_URL", mastraURL)
-		env.Set("MASTRA_DATABASE_AUTH_TOKEN", mastraToken)
 	} else if err := components.AddWithRequirements(ctx, in, mustComponent("sqld"), components.Options{}); err != nil {
 		return err
 	}

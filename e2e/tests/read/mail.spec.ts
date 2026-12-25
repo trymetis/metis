@@ -80,7 +80,7 @@ test("opening a message shows its summary card and three smart replies", async (
   await expect(main.getByRole("group", { name: "Smart replies" }).getByRole("button")).toHaveCount(
     3,
   );
-  await expect(main.getByRole("button", { name: "Accept both" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Confirm both" })).toBeVisible();
 });
 
 test("an HTML message fills the reading pane and never scrolls sideways", async ({

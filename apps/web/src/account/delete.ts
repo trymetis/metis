@@ -6,7 +6,6 @@ import { refreshHasAnyUser } from "@/auth/signup";
 import { getDriver, listUserConnections } from "@/connections";
 import { db } from "@/db";
 import { workspace } from "@/db/schema";
-import { deleteAssistantThreads } from "@/mastra/memory";
 import { planAccountDelete } from "@/workspace";
 
 export type AccountDeletePlan = Awaited<ReturnType<typeof planAccountDelete>>;
@@ -43,13 +42,6 @@ export async function deleteAccount(
   const ctx = await getAuth().$context;
   await ctx.internalAdapter.deleteUser(userId);
   await refreshHasAnyUser();
-
-  await deleteAssistantThreads({ resourceId: userId });
-  await Promise.all(
-    plan.soleOwnedWorkspaceIds.map((workspaceId) =>
-      deleteAssistantThreads({ metadata: { workspaceId } }),
-    ),
-  );
 
   return {
     workspacesDeleted: plan.soleOwnedWorkspaceIds.length,

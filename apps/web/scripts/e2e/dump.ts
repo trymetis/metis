@@ -3,9 +3,7 @@ import { z } from "zod";
 
 type Cell = string | number | bigint | null | Uint8Array;
 
-const columnRowsSchema = z.array(z.object({ name: z.string() }));
-const tableRowsSchema = z.array(z.object({ name: z.string(), sql: z.string() }));
-const indexRowsSchema = z.array(z.object({ sql: z.string() }));
+const namesSchema = z.array(z.object({ name: z.string() }));
 
 function isCell(value: unknown): value is Cell {
   return (
@@ -41,16 +39,17 @@ function ident(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
-function guarded(sql: string): string {
-  return sql
-    .replace(/^CREATE TABLE (?!IF NOT EXISTS)/i, "CREATE TABLE IF NOT EXISTS ")
-    .replace(/^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS)/i, "CREATE $1INDEX IF NOT EXISTS ");
-}
-
 function columnsOf(db: Database.Database, table: string): string[] {
-  return columnRowsSchema
+  return namesSchema
     .parse(db.prepare("SELECT name FROM pragma_table_info(?)").all(table))
     .map((c) => c.name);
+}
+
+function keyOf(db: Database.Database, table: string): string {
+  return namesSchema
+    .parse(db.prepare("SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk").all(table))
+    .map((c) => ident(c.name))
+    .join(",");
 }
 
 function inserts(table: string, columns: string[], rows: Cell[][]): string[] {
@@ -60,25 +59,19 @@ function inserts(table: string, columns: string[], rows: Cell[][]): string[] {
   );
 }
 
-export function dumpRows(
-  path: string,
-  skipTables: Set<string>,
-  options: { schema?: boolean; ifNotExists?: boolean } = {},
-): string {
+export function dumpRows(path: string, skipTables: Set<string>): string {
   const db = new Database(path, { readonly: true });
-  const tables = tableRowsSchema.parse(
+  const tables = namesSchema.parse(
     db
       .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid",
       )
       .all(),
   );
-  const ddl = (sql: string) => (options.ifNotExists ? guarded(sql) : sql);
 
   const out = ["PRAGMA foreign_keys=OFF;", "BEGIN;"];
-  for (const { name, sql } of tables) {
+  for (const { name } of tables) {
     if (skipTables.has(name)) continue;
-    if (options.schema) out.push(`${ddl(sql)};`);
     const columns = columnsOf(db, name);
     const rows = cellRows(
       db
@@ -88,16 +81,6 @@ export function dumpRows(
         .all(),
     );
     out.push(...inserts(name, columns, rows));
-  }
-  if (options.schema) {
-    const indexes = indexRowsSchema.parse(
-      db
-        .prepare(
-          "SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid",
-        )
-        .all(),
-    );
-    for (const { sql } of indexes) out.push(`${ddl(sql)};`);
   }
   out.push("COMMIT;", "");
   db.close();
@@ -115,7 +98,10 @@ export function dumpNewRows(
   const counts: Record<string, number> = {};
   for (const table of tables) {
     const columns = columnsOf(db, table);
-    const fresh = basePath ? ` WHERE "id" NOT IN (SELECT "id" FROM base.${ident(table)})` : "";
+    const key = keyOf(db, table);
+    const fresh = basePath
+      ? ` WHERE (${key}) NOT IN (SELECT ${key} FROM base.${ident(table)})`
+      : "";
     const rows = cellRows(
       db
         .prepare(

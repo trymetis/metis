@@ -54,9 +54,7 @@ export default function remoteTests() {
   test("sqld-auth prints a JWT key and its token", async () => {
     const run = await metis("cli-host", ["sqld-auth"]);
     expect(run.code, output(run)).toBe(0);
-    expect(run.stdout).toMatch(
-      /^SQLD_AUTH_JWT_KEY=\S+\nDATABASE_AUTH_TOKEN=\S+\nMASTRA_DATABASE_AUTH_TOKEN=\S+\n$/,
-    );
+    expect(run.stdout).toMatch(/^SQLD_AUTH_JWT_KEY=\S+\nDATABASE_AUTH_TOKEN=\S+\n$/);
   });
 
   test("config set --env-file updates the file and lists what to set on the platform", async () => {

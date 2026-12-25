@@ -8,7 +8,8 @@ export async function classifyLabels(
   mail: MailSession,
   items: Parameters<typeof classifyMessages>[1],
 ): ReturnType<typeof classifyMessages> {
-  const limited = await rateLimit(mail.userId, RATE_LIMITS.mailClassify);
-  if (!limited.ok) throw new RateLimitedError(limited);
-  return classifyMessages(mail, items);
+  return classifyMessages(mail, items, async () => {
+    const limited = await rateLimit(mail.userId, RATE_LIMITS.mailClassify);
+    if (!limited.ok) throw new RateLimitedError(limited);
+  });
 }

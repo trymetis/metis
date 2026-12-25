@@ -8,10 +8,9 @@ import { ftpSink } from "../seed/sinks/ftp";
 import { s3Sink } from "../seed/sinks/s3";
 import { sftpSink } from "../seed/sinks/sftp";
 import { webdavSink } from "../seed/sinks/webdav";
-import { loadMastraSeedSql, loadSeedSql } from "./database";
+import { loadSeedSql } from "./database";
 
 await loadSeedSql();
-await loadMastraSeedSql();
 
 await seedMail(env.imap);
 await seedCalendar(env.caldav);

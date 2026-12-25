@@ -59,7 +59,6 @@ export function ContactsAgentPanel({ onClose }: { onClose: () => void }) {
       api="/api/ai/chat/contacts"
       body={scope}
       logTag="[contacts-agent]"
-      name="Contacts AI"
       icon={UserRound}
       placeholder="Ask about your contacts…"
       emptyLabel={() => "Ask about your contacts"}

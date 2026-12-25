@@ -1,12 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@libsql/client";
 import { sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { z } from "zod";
 
-import { config, type InstanceConfig } from "@/config";
+import type { InstanceConfig } from "@/config";
 import { rowToInstanceConfig } from "@/config/row";
 import { getInstanceConfig } from "@/config/runtime";
 import type { InstanceSection, LlmConfig } from "@/config/schema";
@@ -338,21 +337,12 @@ async function checkRunner(cfg: InstanceConfig): Promise<CheckResult[]> {
 }
 
 async function checkDatabase(): Promise<CheckResult[]> {
-  return Promise.all([
-    timed("App database", async () => {
+  return [
+    await timed("App database", async () => {
       await db.run(sql`select 1`);
       return { status: "ok" };
     }),
-    timed("Mastra database", async () => {
-      const client = createClient(config.db.mastra);
-      try {
-        await client.execute("select 1");
-        return { status: "ok" };
-      } finally {
-        client.close();
-      }
-    }),
-  ]);
+  ];
 }
 
 const DRIVER_CHECKS: Record<SystemDriver, (cfg: InstanceConfig) => Promise<CheckResult[]>> = {

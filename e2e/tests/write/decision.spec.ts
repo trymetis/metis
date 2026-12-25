@@ -1,9 +1,19 @@
-import { APPROVAL_CHAT, GATED_SUBJECTS } from "@metis/e2e/lib/llm-scenarios";
+import { env } from "@metis/e2e/lib/env";
+import { APPROVAL_BATCH_CHAT, APPROVAL_CHAT, GATED_SUBJECTS } from "@metis/e2e/lib/llm-scenarios";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
-import { ask, chatResponse, failure } from "../chat";
-import { expect, test } from "../fixtures";
+import { withTotp } from "../../clients/totp";
+import {
+  ask,
+  assistantComposer,
+  chatResponse,
+  conversation,
+  deleteOpenThread,
+  failure,
+  settle,
+} from "../chat";
+import { expect, type Rpc, test } from "../fixtures";
 import { type Account, harness, mailPath, workspacePath } from "../harness";
 import { mailList, mailRow, searchAndOpen, setMailboxAi, showTab } from "../mail";
 import { labelMap, nodeOf, restoreLabels, runWorkflow, waitForRun } from "../workflow";
@@ -24,6 +34,38 @@ async function retryFailedSteps(page: Page) {
   const confirm = page.getByRole("alertdialog", { name: "Retry this run?" });
   await confirm.getByRole("button", { name: "Retry failed steps", exact: true }).click();
   await expect(confirm).toBeHidden();
+}
+
+function teamFolders(rpc: Rpc, account: Account) {
+  const driveSlug = account.driveSlugs[APPROVAL_CHAT.drive] ?? "";
+  const scope = { workspaceSlug: account.workspaceSlug, driveSlug };
+  const find = async (name: string) =>
+    (
+      await rpc<{ entries: { id: string; name: string }[] }>("drive.list", {
+        ...scope,
+        parentId: APPROVAL_CHAT.parentFolder,
+      })
+    ).entries.find((e) => e.name === name);
+  const remove = async (name: string) => {
+    const folder = await find(name);
+    if (folder) await rpc("drive.delete", { ...scope, fileId: folder.id });
+  };
+  return { find, remove };
+}
+
+async function useCache(rpc: Rpc, values: Record<string, unknown>) {
+  await withTotp(async (code) => {
+    const form = await rpc<{ version: number; values: Record<string, unknown> }>(
+      "dashboard.system.form",
+      { section: "cache" },
+    );
+    await rpc("dashboard.system.update", {
+      expectedVersion: form.version,
+      sections: [{ section: "cache", values: { ...form.values, ...values }, entries: null }],
+      code,
+      force: false,
+    });
+  });
 }
 
 async function openTriage(page: Page, account: Account) {
@@ -198,22 +240,10 @@ export default function decisionSpecs() {
     rpc,
     account,
   }) => {
-    const driveSlug = account.driveSlugs[APPROVAL_CHAT.drive] ?? "";
-    const scope = { workspaceSlug: account.workspaceSlug, driveSlug };
-    const approvalFolder = async () =>
-      (
-        await rpc<{ entries: { id: string; name: string }[] }>("drive.list", {
-          ...scope,
-          parentId: APPROVAL_CHAT.parentFolder,
-        })
-      ).entries.find((e) => e.name === APPROVAL_CHAT.folder);
+    const folders = teamFolders(rpc, account);
     try {
       await page.goto(workspacePath(account, "/assistant"));
-      const composer = page
-        .getByRole("group")
-        .filter({ hasText: "Sensitive actions ask for approval" })
-        .getByRole("textbox");
-      await ask(page, composer, "workspace", APPROVAL_CHAT.turn);
+      await ask(page, assistantComposer(page), "workspace", APPROVAL_CHAT.turn);
       expect(await failure(page)).toBeNull();
 
       const continued = chatResponse(page, "workspace");
@@ -223,10 +253,126 @@ export default function decisionSpecs() {
         .click();
       await (await continued).body();
 
-      expect(await approvalFolder()).toBeDefined();
+      expect(await folders.find(APPROVAL_CHAT.folder)).toBeDefined();
     } finally {
-      const folder = await approvalFolder();
-      if (folder) await rpc("drive.delete", { ...scope, fileId: folder.id });
+      await folders.remove(APPROVAL_CHAT.folder);
+      await deleteOpenThread(page, rpc, account);
+    }
+  });
+
+  test("two approvals in one step: they are counted, one is approved after a reload, one is declined with a reason", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const { approved, declined, reason, turn } = APPROVAL_BATCH_CHAT;
+    const folders = teamFolders(rpc, account);
+    try {
+      await page.goto(workspacePath(account, "/assistant"));
+      const composer = assistantComposer(page);
+      await ask(page, composer, "workspace", turn);
+      expect(await failure(page)).toBeNull();
+      const card = page.getByRole("region", { name: "Approval needed" });
+      await expect(card.getByText("1 of 2", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(card.getByText("1 of 2", { exact: true })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await expect(card).toContainText(approved);
+      const waiting = (folder: string) =>
+        conversation(page).getByRole("button", {
+          name: new RegExp(`^Waiting for your approval: creating "${folder}"`),
+        });
+      await expect(waiting(approved)).toBeVisible();
+      await expect(waiting(declined)).toBeVisible();
+      await waiting(approved).click();
+      await expect(conversation(page).getByText(`"name": "${approved}"`)).toBeVisible();
+      await card.getByRole("button", { name: "Approve", exact: true }).click();
+      await expect(card.getByText("2 of 2", { exact: true })).toBeVisible();
+      await expect(card).toContainText(declined);
+      expect(await folders.find(approved), "nothing runs until both are answered").toBeUndefined();
+
+      const continued = chatResponse(page, "workspace");
+      await composer.click();
+      await page.keyboard.type(reason);
+      await page.getByRole("button", { name: "Decline with reason", exact: true }).click();
+      await settle(page, await continued);
+      expect(await failure(page)).toBeNull();
+      await expect(card).toBeHidden();
+      expect(await folders.find(approved)).toBeDefined();
+      expect(await folders.find(declined)).toBeUndefined();
+
+      await page.reload();
+      await expect(conversation(page).getByText(turn, { exact: true })).toBeVisible();
+      await expect(card).toBeHidden();
+    } finally {
+      await folders.remove(approved);
+      await folders.remove(declined);
+      await deleteOpenThread(page, rpc, account);
+    }
+  });
+
+  test("stopping while an approved action runs says it may have finished, and Retry shows what happened", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const folders = teamFolders(rpc, account);
+    try {
+      await page.goto(workspacePath(account, "/assistant"));
+      await ask(page, assistantComposer(page), "workspace", APPROVAL_CHAT.turn);
+      let answered: Promise<unknown> = Promise.resolve();
+      await page.route(
+        "**/api/ai/chat/workspace",
+        (route) => {
+          answered = route.fetch();
+        },
+        { times: 1 },
+      );
+      await page
+        .getByRole("region", { name: "Approval needed" })
+        .getByRole("button", { name: "Approve", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Stop", exact: true }).click();
+      const log = conversation(page);
+      await expect(log.getByText("Stopped, may still have finished")).toBeVisible();
+      await answered;
+
+      const models = await harness.hits();
+      await page.getByRole("button", { name: "Retry" }).click();
+      await expect(log.getByText("Stopped, may still have finished")).toBeHidden();
+      await expect(page.getByText("Stopped before it finished.")).toBeHidden();
+      expect(await folders.find(APPROVAL_CHAT.folder)).toBeDefined();
+      expect((await harness.hits()).length, "Retry asks the model nothing").toBe(models.length);
+    } finally {
+      await folders.remove(APPROVAL_CHAT.folder);
+      await deleteOpenThread(page, rpc, account);
+    }
+  });
+
+  test("an approval the server no longer holds never runs, and the chat offers a retry", async ({
+    page,
+    rpc,
+    account,
+  }) => {
+    const folders = teamFolders(rpc, account);
+    try {
+      await page.goto(workspacePath(account, "/assistant"));
+      await ask(page, assistantComposer(page), "workspace", APPROVAL_CHAT.turn);
+      const card = page.getByRole("region", { name: "Approval needed" });
+      await expect(card).toBeVisible();
+
+      await useCache(rpc, { driver: "redis", url: env.cache.redisUrl });
+      await card.getByRole("button", { name: "Approve", exact: true }).click();
+      await page.getByRole("button", { name: "Reload chat" }).click();
+      const notice = page.getByRole("status").filter({ hasText: "Nothing was changed." });
+      await expect(notice).toBeVisible();
+      expect(await folders.find(APPROVAL_CHAT.folder)).toBeUndefined();
+      await expect(card).toBeHidden();
+      await expect(notice.getByRole("button", { name: "Retry" })).toBeVisible();
+    } finally {
+      await useCache(rpc, { driver: "memory" });
+      await folders.remove(APPROVAL_CHAT.folder);
+      await deleteOpenThread(page, rpc, account);
     }
   });
 }

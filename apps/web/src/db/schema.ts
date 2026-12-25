@@ -1,19 +1,21 @@
+import type { ModelMessage } from "@tanstack/ai";
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
   check,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
+import type { McpCapabilityPrefs } from "@/ai/roster/keys";
 import { AI_USAGE_FEATURES } from "@/ai/usage-features";
 import { CONNECTION_PROVIDERS } from "@/connections/types";
 import { TIME_FORMATS } from "@/lib/time-format";
-import type { McpCapabilityPrefs } from "@/mastra/roster/keys";
 import { MCP_PRESET_IDS } from "@/mcp/presets";
 import { DEFAULT_THEME_ID } from "@/theme/system";
 import type { ThemePalette } from "@/theme/tokens";
@@ -1085,6 +1087,41 @@ export const lastSignIn = sqliteTable("last_sign_in", {
     .references(() => authSchemas.user.id, { onDelete: "cascade" }),
   signedInAt: timestamp("signed_in_at").notNull(),
 });
+
+export const assistantThread = sqliteTable(
+  "assistant_thread",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authSchemas.user.id, { onDelete: "cascade" }),
+    title: text("title"),
+    draftTitle: text("draft_title"),
+    pinned: bool("pinned").notNull().default(false),
+    archived: bool("archived").notNull().default(false),
+    createdAt: timestamp("created_at").notNull(),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => [
+    index("assistant_thread_owner_idx").on(table.userId, table.workspaceId, table.updatedAt),
+    index("assistant_thread_workspace_idx").on(table.workspaceId),
+  ],
+);
+
+export const assistantMessage = sqliteTable(
+  "assistant_message",
+  {
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => assistantThread.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    message: text("message", { mode: "json" }).$type<ModelMessage>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.threadId, table.position] })],
+);
 
 export const aiUsage = sqliteTable(
   "ai_usage",

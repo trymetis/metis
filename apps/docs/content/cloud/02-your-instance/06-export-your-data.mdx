@@ -131,8 +131,7 @@ Each click makes a new download link that works for ten minutes. If a download d
 
 The archive holds:
 
-- **The app database**: your accounts, workspaces, connections, settings and the rest of the instance's data.
-- **The AI memory database**: the assistant's memory.
+- **The database**: your accounts, workspaces, connections, settings, chats with the assistant and the rest of the instance's data.
 - **The instance's settings, with its secret keys.** Because of them, people sign in with their usual accounts and their connections keep working once you restore the archive.
 
 The archive keeps your instance's settings for Metis Cloud's [instance mail](/cloud/your-instance/instance-mail) and [included AI](/cloud/your-instance/included-ai). These work only with Metis Cloud, so set up your own after you restore it. See [After you restore it](#after-you-restore-it). If you set up your own SMTP server, Resend or AI provider, those settings are in the archive too.
@@ -143,10 +142,10 @@ You open an export with the `metis` CLI on your own computer or server. To insta
 
 In these examples, replace `export.tar` with the name of the file you downloaded.
 
-- **Check the archive.** `metis export inspect export.tar` needs no key. It shows the release, the files and the recipients, and checks that the archive is complete. It lists 3 files. Its **Recipient** line matches the **Key fingerprint** column. See [Check an archive](/self-hosting/operate/export-and-import#check-an-archive).
+- **Check the archive.** `metis export inspect export.tar` needs no key. It shows the release, the files and the recipients, and checks that the archive is complete. It lists 2 files. Its **Recipient** line matches the **Key fingerprint** column. See [Check an archive](/self-hosting/operate/export-and-import#check-an-archive).
 - **Decrypt it.** `metis export decrypt export.tar --identity metis-export.key --out restored` writes the plain files into the folder `restored`. See [Decrypt an archive](/self-hosting/operate/export-and-import#decrypt-an-archive).
 - **Restore onto a new server.** `sudo metis setup --from-export export.tar --identity metis-export.key --domain mail.example.com` installs Metis Suite from the archive. Pass your own domain with `--domain`. Otherwise setup uses your Cloud address. See [After you restore it](#after-you-restore-it). The server must run the same release as the **Metis** column, or a newer one. See [Restore onto a new server](/self-hosting/operate/export-and-import#restore-onto-a-new-server).
-- **Load it into two new, empty databases**, for example on Turso, with `metis db load`. Pass your own address with `--app-url https://mail.example.com`. See [Load an export](/self-hosting/operate/export-and-import#load-an-export) and [When loading stops](/self-hosting/operate/export-and-import#when-loading-stops).
+- **Load it into a new, empty database**, for example on Turso, with `metis db load`. Pass your own address with `--app-url https://mail.example.com`. See [Load an export](/self-hosting/operate/export-and-import#load-an-export) and [When loading stops](/self-hosting/operate/export-and-import#when-loading-stops).
 
 For an archive encrypted to a passphrase key, pass `--passphrase` instead of `--identity`.
 

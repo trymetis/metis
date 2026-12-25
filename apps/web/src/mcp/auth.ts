@@ -2,13 +2,13 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { JWTPayload } from "jose";
 
+import type { McpCapabilityPrefs } from "@/ai/roster/keys";
 import { isBanned } from "@/auth/ban";
 import { instanceRoleOf } from "@/auth/instance-role";
 import { config } from "@/config";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { mcpClient } from "@/db/schema";
-import type { McpCapabilityPrefs } from "@/mastra/roster/keys";
 import type { InstanceRole } from "@/types/instance-role";
 
 export const MCP_AUDIENCE = new URL("/api/mcp", config.auth.url).toString();

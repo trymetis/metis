@@ -69,7 +69,6 @@ export function DriveAgentPanel({
       api="/api/ai/chat/drive"
       body={body}
       logTag="[drive-agent]"
-      name="Drive AI"
       icon={File}
       placeholder="Ask about these files…"
       emptyLabel={() => "Ask about these files"}

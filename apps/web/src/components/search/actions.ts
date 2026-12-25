@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock,
   Archive,
+  ArchiveRestore,
   ArrowRight,
   Ban,
   BookUser,
@@ -661,30 +662,50 @@ function localActions(ctx: ActionContext, hit: LocalSearchHit): SearchAction[] {
           { keepOpen: true },
         ),
         act(
-          "delete",
-          "Delete",
-          Trash2,
-          async () => {
-            if (
-              await ctx.prompts.confirm({
-                title: `Delete “${hit.title}”?`,
-                body: "The chat and its history are deleted for good.",
-                confirm: "Delete chat",
-              })
-            ) {
-              await attempt(
-                ctx,
-                () =>
-                  orpc.assistant.deleteThread({
-                    workspaceSlug: ws,
-                    threadId: hit.threadId,
-                  }),
-                "Chat deleted",
-              );
-            }
-          },
-          { destructive: true, keepOpen: true },
+          "archive",
+          hit.archived ? "Restore" : "Archive",
+          hit.archived ? ArchiveRestore : Archive,
+          () =>
+            attempt(
+              ctx,
+              () =>
+                orpc.assistant.archiveThread({
+                  workspaceSlug: ws,
+                  threadId: hit.threadId,
+                  archived: !hit.archived,
+                }),
+              hit.archived ? "Restored" : "Archived",
+            ),
         ),
+        ...(hit.archived
+          ? [
+              act(
+                "delete",
+                "Delete",
+                Trash2,
+                async () => {
+                  if (
+                    await ctx.prompts.confirm({
+                      title: `Delete “${hit.title}”?`,
+                      body: "The chat and its history are deleted for good.",
+                      confirm: "Delete chat",
+                    })
+                  ) {
+                    await attempt(
+                      ctx,
+                      () =>
+                        orpc.assistant.deleteThread({
+                          workspaceSlug: ws,
+                          threadId: hit.threadId,
+                        }),
+                      "Chat deleted",
+                    );
+                  }
+                },
+                { destructive: true, keepOpen: true },
+              ),
+            ]
+          : []),
       ];
 
     case "member": {

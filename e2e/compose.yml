@@ -27,7 +27,6 @@ services:
       default:
         aliases:
           - app.sqld
-          - mastra.sqld
           - resend.sqld
           - ses.sqld
     mem_limit: 1g
@@ -48,7 +47,7 @@ services:
       context: ..
       dockerfile: e2e/fakes/Dockerfile
     image: metis-e2e-fakes
-    command: ["namespaces", "http://sqld:9090", "app", "mastra", "resend", "ses"]
+    command: ["namespaces", "http://sqld:9090", "app", "resend", "ses"]
     environment:
       SQLD_ADMIN_KEY: ${E2E_SQLD_ADMIN_KEY:?set in e2e/.env.fixture}
     mem_limit: 64m

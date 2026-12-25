@@ -1,3 +1,4 @@
+import type { BooleanAnswer, ChoiceAnswer, ScoreAnswer } from "@tanstack/ai";
 import { z } from "zod";
 
 import {
@@ -11,11 +12,29 @@ import {
 
 export const OTHER_OPTION_TEXT = "None of the listed options fits";
 
-export type DecisionAnswer =
-  | { type: "boolean"; probability: number }
-  | { type: "choice"; probabilities: Record<string, number> }
-  | { type: "score"; score: number; probabilities: Record<string, number> }
-  | { type: "refusal" };
+export type DecisionAnswer = BooleanAnswer | ChoiceAnswer | ScoreAnswer;
+
+const ranked = {
+  value: z.string(),
+  probability: z.number(),
+  confidence: z.number(),
+  probabilities: z.record(z.string(), z.number()),
+};
+
+export const decisionAnswerSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("boolean"), value: z.boolean(), probability: z.number() }),
+  z.object({ type: z.literal("choice"), ...ranked }),
+  z.object({
+    type: z.literal("score"),
+    ...ranked,
+    score: z.number(),
+    legend: z.record(z.string(), z.string()),
+  }),
+]) satisfies z.ZodType<DecisionAnswer>;
+
+export function parseDecisionAnswer(answer: unknown): DecisionAnswer | null {
+  return decisionAnswerSchema.safeParse(answer).data ?? null;
+}
 
 export interface DecisionThresholds {
   yesAt: number;
@@ -138,63 +157,6 @@ export function decisionState(
   );
 }
 
-function criterion(item: { name: string; description?: string }): string {
-  return item.description ? `${item.name}: ${item.description}` : item.name;
-}
-
-export function wireQuestion(question: DecisionQuestion) {
-  switch (question.type) {
-    case "boolean":
-      return { type: "boolean" as const, instructions: question.instructions };
-    case "choice":
-      return {
-        type: "choice" as const,
-        instructions: question.instructions,
-        criteria: {
-          ...Object.fromEntries(question.options.map((o) => [o.id, criterion(o)])),
-          ...(question.other ? { [DECISION_OTHER_OPTION_ID]: OTHER_OPTION_TEXT } : {}),
-        },
-      };
-    case "score":
-      return {
-        type: "score" as const,
-        instructions: question.instructions,
-        criteria: question.levels.map(criterion),
-      };
-  }
-}
-
-const probabilitiesSchema = z.record(z.string(), z.number()).optional();
-
-const rawAnswerSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("boolean"), probability: z.number() }),
-  z.object({ type: z.literal("choice"), probabilities: probabilitiesSchema }),
-  z.object({
-    type: z.literal("score"),
-    score: z.number(),
-    probabilities: probabilitiesSchema,
-  }),
-]);
-
-export function toDecisionAnswer(answer: unknown): DecisionAnswer {
-  const parsed = rawAnswerSchema.safeParse(answer);
-  const raw = parsed.success ? parsed.data : undefined;
-  switch (raw?.type) {
-    case "boolean":
-      return { type: "boolean", probability: raw.probability };
-    case "choice":
-      return { type: "choice", probabilities: raw.probabilities ?? {} };
-    case "score":
-      return {
-        type: "score",
-        score: raw.score,
-        probabilities: raw.probabilities ?? {},
-      };
-    default:
-      return { type: "refusal" };
-  }
-}
-
 function top(probabilities: Record<string, number>): { id: string; probability: number } | null {
   let best: { id: string; probability: number } | null = null;
   for (const [id, probability] of Object.entries(probabilities)) {
@@ -205,16 +167,16 @@ function top(probabilities: Record<string, number>): { id: string; probability: 
 
 export function routeAnswer(
   question: DecisionQuestion,
-  answer: DecisionAnswer,
+  answer: DecisionAnswer | null,
   thresholds: DecisionThresholds,
 ): DecisionRoute {
-  if (question.type === "boolean" && answer.type === "boolean") {
+  if (question.type === "boolean" && answer?.type === "boolean") {
     const p = answer.probability;
     if (p >= thresholds.yesAt) return { handle: "yes", probability: p };
     if (p <= thresholds.noAt) return { handle: "no", probability: 1 - p };
     return { handle: "unsure", probability: p };
   }
-  if (question.type === "choice" && answer.type === "choice") {
+  if (question.type === "choice" && answer?.type === "choice") {
     const best = top(answer.probabilities);
     if (!best || best.probability < thresholds.minProbability) {
       return { handle: "unsure", probability: best?.probability ?? 0 };
@@ -224,7 +186,7 @@ export function routeAnswer(
     }
     return { handle: `opt:${best.id}`, probability: best.probability };
   }
-  if (question.type === "score" && answer.type === "score") {
+  if (question.type === "score" && answer?.type === "score") {
     const best = top(answer.probabilities);
     const level = best ? question.levels[Number(best.id)] : undefined;
     if (!best || !level || best.probability < thresholds.minProbability) {

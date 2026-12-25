@@ -10,7 +10,6 @@
     "DATABASE_*",
     "GOOGLE_CLIENT_*",
     "MAIL_FROM*",
-    "MASTRA_DATABASE_*",
     "METIS_*",
     "MICROSOFT_CLIENT_*",
     "NEXT_BUILD_OUTPUT",

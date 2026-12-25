@@ -68,6 +68,7 @@ export const CLIENTS_FOLDER = "Clients/";
 export const REBRAND_FOLDER = `${CLIENTS_FOLDER}${CLIENTS.aozora}/Rebrand/`;
 export const BRIEF = `${REBRAND_FOLDER}brief.md`;
 export const APPROVED_FOLDER = "Final artwork";
+export const BATCH_FOLDERS = ["Press kit", "Launch photos"] as const;
 
 export const MCP_CLIENT_HOSTS = {
   public: "mcp.quillmate.app",

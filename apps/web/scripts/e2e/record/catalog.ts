@@ -21,7 +21,6 @@ export const scenarioSchema = z.object({
   env: z.record(z.string(), z.string()),
   timeoutMs: z.number(),
   tables: z.array(z.string()).readonly(),
-  mastra: z.boolean(),
 });
 export type Scenario = z.infer<typeof scenarioSchema>;
 export type Step = Scenario["step"];
@@ -50,7 +49,6 @@ function scenario(fields: Pick<Scenario, "id" | "step"> & Partial<Scenario>): Sc
     env: {},
     timeoutMs: 20 * MINUTE,
     tables: USAGE,
-    mastra: false,
     ...fields,
   };
 }
@@ -95,7 +93,7 @@ export function catalog(driveKinds: string[]): Scenario[] {
     ),
     scenario({ id: "mail:gated", step: "mail", arg: "gated" }),
     scenario({ id: "mail:label-retry", step: "mail", arg: "label-retry" }),
-    workspaceChat("stored", { mastra: true }),
+    workspaceChat("stored", { tables: [...USAGE, "assistant_thread", "assistant_message"] }),
     scenario({
       id: "mail:llm",
       step: "mail",
@@ -152,10 +150,12 @@ export function catalog(driveKinds: string[]): Scenario[] {
       step: "mcp",
       arg: "previewDecision",
     }),
-    workspaceChat("approval", {
-      reads: [INBOX, ...drives.filter((d) => d !== approvalDrive)],
-      writes: [approvalDrive],
-    }),
+    ...["approval", "approval-batch"].map((name) =>
+      workspaceChat(name, {
+        reads: [INBOX, ...drives.filter((d) => d !== approvalDrive)],
+        writes: [approvalDrive],
+      }),
+    ),
     scenario({
       id: "late-arrival",
       step: "late-arrival",

@@ -65,7 +65,8 @@ interface DataExport {
   assistantThreads: {
     workspace: string | null;
     title: string;
-    messages: { role: string; parts: { type: string; text?: string }[] }[];
+    archived: boolean;
+    messages: { role: string; parts: { type: string; content?: unknown }[] }[];
   }[];
   securityActivity: {
     at: string;
@@ -84,7 +85,7 @@ test("the export holds the account's preferences, workspaces, labels, workflows 
   const data = await exportData(rpc);
 
   expect(data.format).toBe("metis-suite-export");
-  expect(data.version).toBe(2);
+  expect(data.version).toBe(3);
   expect(data.notice).toContain("not a mailbox archive");
   expect(data.account.email).toBe(account.email);
   expect(data.preferences.workspaceOrder).toContain(account.workspaceSlug);
@@ -120,8 +121,12 @@ test("the export holds the account's preferences, workspaces, labels, workflows 
   const stored = data.assistantThreads.find((t) =>
     t.messages
       .find((m) => m.role === "user")
-      ?.parts.some((p) => p.text === WORKSPACE_CHATS.stored[0]),
+      ?.parts.some(
+        ({ content }) =>
+          typeof content === "string" && content.endsWith(WORKSPACE_CHATS.stored[0] ?? ""),
+      ),
   );
+  expect(stored?.archived).toBe(false);
   expect(stored?.workspace).toBe(account.workspaceSlug);
   expect(stored?.messages.filter((m) => m.role === "user").length).toBe(
     WORKSPACE_CHATS.stored.length,

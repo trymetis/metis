@@ -3,7 +3,7 @@ title: Backups
 description: Where your instance keeps its data and secrets, so you know what to back up.
 ---
 
-For a deployment on a container platform, Vercel or another Node host, the `metis` CLI on your computer can copy the whole instance into one encrypted file, and load it into new databases later. See [Export and import](/self-hosting/operate/export-and-import).
+For a deployment on a container platform, Vercel or another Node host, the `metis` CLI on your computer can copy the whole instance into one encrypted file, and load it into a new database later. See [Export and import](/self-hosting/operate/export-and-import).
 
 On a server the `metis` CLI runs, `sudo metis db export` makes the same encrypted file on the server, in `/opt/metis-suite/exports`. Copy it off the server, because it is lost with the server's disk, or let the CLI upload it to S3 with `--out s3://example-backups/metis`. See [Upload to S3](/self-hosting/operate/export-and-import#upload-to-s3). The owner sees every export, and where each archive went, under **Dashboard**, **System**, **Exports**. The file does not hold the files on **Server storage**, the files under `/opt/metis-suite/env/`, Caddy's HTTPS certificates or the messages the Resend gateway stores. Back those up with the tools you already use for Docker volumes and files on your server. See [On a server the metis CLI runs](/self-hosting/operate/export-and-import#on-a-server-the-metis-cli-runs).
 
@@ -21,13 +21,13 @@ On a server the `metis` CLI runs, your data is in Docker volumes, and your setti
 
 ### Docker volumes
 
-| Volume                                      | What it holds                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `metis-sqld`                                | The app database and the AI memory database: accounts, workspaces, connections, settings and their history, workflows, scheduled mail, the audit log, stored copies of opened message bodies, and the assistant's memory. With the Resend gateway on `--database stack`, also its mail and tokens. |
-| `metis-caddy-data`, `metis-caddy-config`    | HTTPS certificates and Caddy's own state. Caddy gets a new certificate if these are lost, so they are optional. They stay after you switch to your own proxy or remove the domain.                                                                                                                 |
-| `metis-objstore`                            | The files on **Server storage**, unless you chose a folder with `--data-dir`. Then back up that folder instead. With the Resend gateway on `--blobs objstore`, it also holds the gateway's mail, in the `gateway-resend` bucket.                                                                   |
-| `metis-redis`                               | The workers' queue, which Redis keeps on disk.                                                                                                                                                                                                                                                     |
-| `metis-sqld-resend`, `metis-gateway-resend` | The Resend gateway's own database and its stored mail, with `--database own` and `--blobs dir` (the defaults).                                                                                                                                                                                     |
+| Volume                                      | What it holds                                                                                                                                                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `metis-sqld`                                | The app's database: accounts, workspaces, connections, settings and their history, workflows, scheduled mail, the audit log, stored copies of opened message bodies, and the assistant's chats. With the Resend gateway on `--database stack`, also its mail and tokens. |
+| `metis-caddy-data`, `metis-caddy-config`    | HTTPS certificates and Caddy's own state. Caddy gets a new certificate if these are lost, so they are optional. They stay after you switch to your own proxy or remove the domain.                                                                                       |
+| `metis-objstore`                            | The files on **Server storage**, unless you chose a folder with `--data-dir`. Then back up that folder instead. With the Resend gateway on `--blobs objstore`, it also holds the gateway's mail, in the `gateway-resend` bucket.                                         |
+| `metis-redis`                               | The workers' queue, which Redis keeps on disk.                                                                                                                                                                                                                           |
+| `metis-sqld-resend`, `metis-gateway-resend` | The Resend gateway's own database and its stored mail, with `--database own` and `--blobs dir` (the defaults).                                                                                                                                                           |
 
 You have only the volumes of the components you added. See [Manage components](/self-hosting/operate/manage-components).
 
@@ -45,7 +45,7 @@ You have only the volumes of the components you added. See [Manage components](/
 
 The folder also holds the CLI's record of which components are on, their options and the release you run. Back up the whole folder. `/etc/metis/install-dir` tells the CLI where the folder is.
 
-If your databases are on Turso or another database server, they live there instead of in the `metis-sqld` volume. The updater then takes no snapshot, so back them up before every upgrade.
+If your database is on Turso or another database server, it lives there instead of in the `metis-sqld` volume. The updater then takes no snapshot, so back it up before every upgrade.
 
 :::warning[The encryption key and the database belong together]
 The passwords and tokens in the database can be read only with the `METIS_ENCRYPTION_KEY` that was in use when they were stored. A database backup without its key is not enough to bring connections back: every user would have to reconnect every mailbox, calendar, drive and address book. Keep a copy of `.env`, or at least the key, with every database backup, and store it somewhere other than the server.

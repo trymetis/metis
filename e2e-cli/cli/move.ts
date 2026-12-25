@@ -11,16 +11,9 @@ import { output } from "./support/output";
 import { anaCookie, anaRpc, forgetSession } from "./support/session";
 
 export const DEPLOYMENT_ENV = "/root/deployment.env";
-export const NAMESPACES = [
-  "one-app",
-  "one-mastra",
-  "two-app",
-  "two-mastra",
-  "load-app",
-  "load-mastra",
-];
+export const NAMESPACES = ["one-app", "two-app", "load-app"];
 
-async function move(app: Database, mastra: Database): Promise<string> {
+async function move(app: Database): Promise<string> {
   const run = await metis("cli-host", [
     "db",
     "move",
@@ -28,10 +21,6 @@ async function move(app: Database, mastra: Database): Promise<string> {
     app.url,
     "--token",
     app.token,
-    "--mastra-url",
-    mastra.url,
-    "--mastra-token",
-    mastra.token,
     "--yes",
   ]);
   expect(run.code, output(run)).toBe(0);
@@ -40,7 +29,6 @@ async function move(app: Database, mastra: Database): Promise<string> {
   expect(await envValue("cli-host", "METIS_DB_DRIVER")).toBe("sqld");
   expect(await envValue("cli-host", "DATABASE_URL")).toBe(app.url);
   expect(await envValue("cli-host", "DATABASE_AUTH_TOKEN")).toBe(app.token);
-  expect(await envValue("cli-host", "MASTRA_DATABASE_URL")).toBe(mastra.url);
   return output(run);
 }
 
@@ -53,7 +41,7 @@ async function signedInAs(): Promise<string> {
 }
 
 export default function moveTests() {
-  test("db move copies the server's databases to an outside sqld and the app runs on it", async () => {
+  test("db move copies the server's database to an outside sqld and the app runs on it", async () => {
     await createNamespaces(NAMESPACES);
     expect(env.external.databaseToken).not.toBe("");
     const installed = await status("cli-host");
@@ -61,9 +49,9 @@ export default function moveTests() {
       expect.arrayContaining(["sqld", "updater"]),
     );
 
-    const said = await move(external("one-app"), external("one-mastra"));
-    expect(said).toContain("Copied both databases");
-    expect(said).toContain("Metis runs on the new databases");
+    const said = await move(external("one-app"));
+    expect(said).toContain("Copied the database");
+    expect(said).toContain("Metis runs on the new database");
     expect(said).toContain(
       "sqld keeps the old copy. Once you are sure, remove it with sudo metis remove sqld --purge.",
     );
@@ -101,8 +89,8 @@ export default function moveTests() {
   });
 
   test("db move moves again, from one outside sqld to another", async () => {
-    const said = await move(external("two-app"), external("two-mastra"));
-    expect(said).toContain("Metis runs on the new databases");
+    const said = await move(external("two-app"));
+    expect(said).toContain("Metis runs on the new database");
     expect(await signedInAs()).toContain((await harness.account()).email);
     await shell("cli-host", `cp ${INSTALL_DIR}/.env ${DEPLOYMENT_ENV}`, { check: true });
   });

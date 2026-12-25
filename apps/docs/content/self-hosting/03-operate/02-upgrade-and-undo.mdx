@@ -24,11 +24,11 @@ On a Metis Cloud instance, the **Updates** page works the same way, and a snapsh
 
 The updater can take a snapshot only when the app database is on the server's own database server (sqld). `metis setup` sets this up unless you choose another database.
 
-If your databases are on Turso, or on a database server you run elsewhere, then:
+If your database is on Turso, or on a database server you run elsewhere, then:
 
 - Upgrades still work, but there is no snapshot, and an upgrade cannot be undone.
 - The **Undo** row on the **Updates** page reads **Not available**, and the page says "The database is not this stack's sqld, so the updater cannot snapshot it and an upgrade cannot be undone. Back up the database before upgrading."
-- Back up your databases before every upgrade. See [Backups](/self-hosting/operate/backups).
+- Back up your database before every upgrade. See [Backups](/self-hosting/operate/backups).
 
 ## See what is available
 
@@ -166,7 +166,7 @@ When a step fails, it ends with one of these, followed by the error:
 
 ## Undo the last upgrade
 
-**Undo last upgrade** returns your instance to the release it ran before your last upgrade. It also puts back the database snapshot taken just before that upgrade, for both the app database and the AI memory database.
+**Undo last upgrade** returns your instance to the release it ran before your last upgrade. It also puts back the database snapshot taken just before that upgrade.
 
 Everything written to the database after the snapshot is lost. That includes settings you changed, accounts and workspaces people created, and mail they scheduled.
 

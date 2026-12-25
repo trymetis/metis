@@ -4,6 +4,8 @@ export type Row = Record<string, unknown>;
 
 export interface MigrationDb {
   read(sql: string, args?: InValue[]): Promise<Row[]>;
+  write(statements: InStatement[]): Promise<void>;
+  warn(message: string): void;
   apply(statements: InStatement[]): Promise<void>;
 }
 
@@ -16,6 +18,26 @@ export function schemaMigration(id: string, statements: InStatement[]): Migratio
   return { id, up: (db) => db.apply(statements) };
 }
 
+const BATCH_BYTES = 2_000_000;
+const BATCH_ITEMS = 100;
+
+export function inBatches<T>(items: readonly T[], bytesOf: (item: T) => number): T[][] {
+  const batches: T[][] = [];
+  let bytes = 0;
+  for (const item of items) {
+    const size = bytesOf(item);
+    const last = batches.at(-1);
+    if (last && last.length < BATCH_ITEMS && bytes + size <= BATCH_BYTES) {
+      last.push(item);
+      bytes += size;
+    } else {
+      batches.push([item]);
+      bytes = size;
+    }
+  }
+  return batches;
+}
+
 const BASELINE = "0000_baseline";
 const ID_PATTERN = /^\d{4}_[a-z0-9_]+$/;
 const MIGRATION_TABLE = "schema_migration";
@@ -26,6 +48,7 @@ const RECORD = "INSERT INTO `schema_migration` (`id`, `applied_at`) VALUES (?, ?
 export interface MigrateResult {
   applied: string[];
   baselined: boolean;
+  warnings: string[];
 }
 
 function checkOrder(migrations: readonly Migration[]): void {
@@ -44,7 +67,11 @@ function checkOrder(migrations: readonly Migration[]): void {
   }
 }
 
-function migrationDb(client: Client, id: string): { db: MigrationDb; applied: () => boolean } {
+function migrationDb(
+  client: Client,
+  id: string,
+  warnings: string[],
+): { db: MigrationDb; applied: () => boolean } {
   let applied = false;
   return {
     applied: () => applied,
@@ -54,6 +81,13 @@ function migrationDb(client: Client, id: string): { db: MigrationDb; applied: ()
         return result.rows.map((row): Row =>
           Object.fromEntries(result.columns.map((column) => [column, row[column]])),
         );
+      },
+      async write(statements) {
+        if (applied) throw new Error(`[migrate] ${id} wrote rows after it applied`);
+        if (statements.length > 0) await client.batch(statements, "write");
+      },
+      warn(message) {
+        warnings.push(message);
       },
       async apply(statements) {
         if (applied) throw new Error(`[migrate] ${id} applied twice; a migration applies once`);
@@ -114,13 +148,14 @@ export async function migrateDatabase(
   }
 
   const pending = migrations.filter((migration) => !done.has(migration.id));
-  if (pending.length === 0) return { applied: [], baselined };
+  if (pending.length === 0) return { applied: [], baselined, warnings: [] };
 
   const violationsBefore = await foreignKeyViolations(client);
   const applied: string[] = [];
+  const warnings: string[] = [];
   for (const migration of pending) {
     try {
-      const run = migrationDb(client, migration.id);
+      const run = migrationDb(client, migration.id, warnings);
       // oxlint-disable-next-line eslint/no-await-in-loop -- migrations apply in order; each builds on the schema and data the previous one left
       await migration.up(run.db);
       if (!run.applied()) throw new Error("it never applied its changes");
@@ -140,5 +175,5 @@ export async function migrateDatabase(
       `[migrate] ${applied.join(", ")} left ${added} new foreign key violation(s). Restore the database from the snapshot or backup taken before this release.`,
     );
   }
-  return { applied, baselined };
+  return { applied, baselined, warnings };
 }

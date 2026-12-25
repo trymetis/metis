@@ -46,17 +46,14 @@ export const dbConfigSchema = z.discriminatedUnion("driver", [
   z.object({
     driver: z.literal("sqld"),
     app: sqldConnection,
-    mastra: sqldConnection,
   }),
   z.object({
     driver: z.literal("turso"),
     app: tursoConnection,
-    mastra: tursoConnection,
   }),
   z.object({
     driver: z.literal("local"),
     app: localConnection,
-    mastra: localConnection,
   }),
 ]);
 

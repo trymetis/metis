@@ -27,8 +27,6 @@ const envSchema = z
   .object({
     DATABASE_URL: z.url(),
     DATABASE_AUTH_TOKEN: text,
-    MASTRA_DATABASE_URL: z.url(),
-    MASTRA_DATABASE_AUTH_TOKEN: text,
 
     METIS_IMAP_SERVERS: serverName,
     METIS_CALDAV_SERVERS: caldavServer,
@@ -119,10 +117,6 @@ const envSchema = z
   })
   .transform((e) => ({
     database: { url: e.DATABASE_URL, authToken: e.DATABASE_AUTH_TOKEN },
-    mastraDatabase: {
-      url: e.MASTRA_DATABASE_URL,
-      authToken: e.MASTRA_DATABASE_AUTH_TOKEN,
-    },
     servers: {
       imap: e.METIS_IMAP_SERVERS,
       caldav: e.METIS_CALDAV_SERVERS.name,

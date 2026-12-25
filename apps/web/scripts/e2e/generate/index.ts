@@ -22,5 +22,5 @@ await seedWorkspaceState(account, resources);
 await seedExportRecords();
 await seedWorkflows(account, resources);
 const mcp = await seedMcpClients(account, member);
-await writeSeed(scratch.app, account, resources, member, mcp);
+await writeSeed(scratch, account, resources, member, mcp);
 process.exit(0);

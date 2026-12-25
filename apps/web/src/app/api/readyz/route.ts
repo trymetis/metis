@@ -4,8 +4,8 @@ let lastError: string | null = null;
 
 export async function GET() {
   try {
-    const { databasesReady } = await import("@/db/readiness");
-    await databasesReady();
+    const { databaseReady } = await import("@/db/readiness");
+    await databaseReady();
     lastError = null;
     return new Response(null, { status: 200 });
   } catch (err) {

@@ -10,13 +10,13 @@ import { cn } from "@metis/ui/lib/utils";
 import { ChevronRight, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
-import { SearchInput } from "@/components/search-input";
 import {
   isSensitiveTool,
   type McpToolKey,
   type McpToolPrefs,
   type mcpToolsFor,
-} from "@/mastra/roster/keys";
+} from "@/ai/roster/keys";
+import { SearchInput } from "@/components/search-input";
 
 type McpTool = ReturnType<typeof mcpToolsFor>[number];
 

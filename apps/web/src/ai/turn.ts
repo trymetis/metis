@@ -4,7 +4,16 @@ import type { DriveEntryRow } from "@/server/schema";
 import type { CalendarEvent } from "@/types/calendar";
 import type { Email } from "@/types/mail";
 
-export const TURN_PART_TYPE = "data-turn";
+export const TURN_METADATA_KEY = "turn";
+export const STOPPED_METADATA_KEY = "stopped";
+export const ANSWERED_METADATA_KEY = "answered";
+export const THINKING_METADATA_KEY = "thinkingMs";
+
+const TURN_TEXT = /^<turn\b[^>]*?(?:\/>|>[\s\S]*?<\/turn>)\s*/;
+
+export function withoutTurnText(text: string): string {
+  return text.replace(TURN_TEXT, "");
+}
 
 export const AGENT_DROP_ID = "agent-panel-drop";
 

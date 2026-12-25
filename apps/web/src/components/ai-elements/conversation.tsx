@@ -2,7 +2,7 @@
 
 import { Button } from "@metis/ui/components/button";
 import { cn } from "@metis/ui/lib/utils";
-import type { UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai-react";
 import { ArrowDownIcon, DownloadIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useCallback } from "react";
@@ -93,7 +93,7 @@ export const ConversationScrollButton = ({
 const getMessageText = (message: UIMessage): string =>
   message.parts
     .filter((part) => part.type === "text")
-    .map((part) => part.text)
+    .map((part) => part.content)
     .join("");
 
 export type ConversationDownloadProps = Omit<ComponentProps<typeof Button>, "onClick"> & {

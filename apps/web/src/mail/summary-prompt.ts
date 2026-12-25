@@ -1,4 +1,4 @@
-import type { ModelMessage } from "ai";
+import type { ModelMessage } from "@tanstack/ai";
 
 import { keysOf } from "@/lib/guards";
 import { truncate } from "@/lib/utils";
@@ -76,17 +76,20 @@ export function buildPrompt(
     {
       role: "user",
       content: [
-        { type: "text", text },
+        { type: "text", content: text },
         ...messages.flatMap((m) =>
           m.images.flatMap((image) => [
             {
               type: "text" as const,
-              text: `Image attachment ${image.filename} (from ${m.from ?? "the sender"}):`,
+              content: `Image attachment ${image.filename} (from ${m.from ?? "the sender"}):`,
             },
             {
               type: "image" as const,
-              image: new Uint8Array(image.bytes),
-              mediaType: image.mediaType,
+              source: {
+                type: "data" as const,
+                value: Buffer.from(image.bytes).toString("base64"),
+                mimeType: image.mediaType,
+              },
             },
           ]),
         ),

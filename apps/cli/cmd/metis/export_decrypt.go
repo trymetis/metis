@@ -1,8 +1,10 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -29,10 +31,8 @@ func newExportDecryptCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, name := range []string{archive.App, archive.Mastra, archive.BootEnv, archive.GatewayResend} {
-				if path, ok := written[name]; ok {
-					ui.Done("Wrote %s", filepath.Clean(path))
-				}
+			for _, path := range slices.Sorted(maps.Values(written)) {
+				ui.Done("Wrote %s", filepath.Clean(path))
 			}
 			ui.Warn("These files are not encrypted; boot.env holds the instance's secrets.")
 			return nil

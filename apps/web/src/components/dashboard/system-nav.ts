@@ -113,7 +113,7 @@ const DRIVER_COPY: Record<SystemDriver, { label: string; description: string; ic
     },
     database: {
       label: "Database",
-      description: "The app database and Mastra's separate store.",
+      description: "Where accounts, settings, chats and workflows are stored.",
       icon: Database,
     },
   };

@@ -5,6 +5,12 @@ import { ORPCError } from "@orpc/server";
 import { and, count, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import {
+  isMcpToolEnabled,
+  knownMcpToolPrefs,
+  mcpToolsFor,
+  sensitiveToolsTurnedOn,
+} from "@/ai/roster/keys";
 import { appActor, recordAuditEvent } from "@/audit";
 import { instanceRoleOf } from "@/auth/instance-role";
 import { invalidSecondFactorMessage, verify2FA } from "@/auth/server";
@@ -12,12 +18,6 @@ import { config } from "@/config";
 import { db } from "@/db";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "@/db/auth-schema";
 import { mcpClient } from "@/db/schema";
-import {
-  isMcpToolEnabled,
-  knownMcpToolPrefs,
-  mcpToolsFor,
-  sensitiveToolsTurnedOn,
-} from "@/mastra/roster/keys";
 import { MCP_AUDIENCE } from "@/mcp/auth";
 import { createManualMcpClient, setMcpClientTools } from "@/mcp/clients";
 import { MCP_PRESETS } from "@/mcp/presets";

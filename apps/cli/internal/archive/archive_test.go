@@ -59,7 +59,7 @@ func build(t *testing.T, recipients []*keys.Public, inputs map[string][]byte) fi
 		t.Fatal(err)
 	}
 	var files []Source
-	for _, name := range []string{App, Mastra, BootEnv} {
+	for _, name := range []string{App, BootEnv, GatewayResend} {
 		if data, ok := inputs[name]; ok {
 			files = append(files, writeSource(t, sources, name, data))
 		}
@@ -89,9 +89,9 @@ func build(t *testing.T, recipients []*keys.Public, inputs map[string][]byte) fi
 
 func standardInputs(t *testing.T) map[string][]byte {
 	return map[string][]byte{
-		App:     randomBytes(t, 200_000),
-		Mastra:  bytes.Repeat([]byte("mastra row\n"), 10_000),
-		BootEnv: []byte("BETTER_AUTH_URL=https://mail.example.com\nMETIS_OWNER_EMAIL=owner@example.com\n"),
+		App:           randomBytes(t, 200_000),
+		GatewayResend: bytes.Repeat([]byte("gateway row\n"), 10_000),
+		BootEnv:       []byte("BETTER_AUTH_URL=https://mail.example.com\nMETIS_OWNER_EMAIL=owner@example.com\n"),
 	}
 }
 
@@ -146,7 +146,7 @@ func TestRoundTripWithOneRecipient(t *testing.T) {
 		header.CreatedAt != "2026-11-11T10:00:00Z" || header.MaintenanceSince == nil || *header.MaintenanceSince != "2026-11-11T09:58:00Z" {
 		t.Fatalf("header %+v", header)
 	}
-	if strings.Join(header.Files, ",") != App+","+Mastra+","+BootEnv || len(meta.Files) != 3 {
+	if strings.Join(header.Files, ",") != App+","+BootEnv+","+GatewayResend || len(meta.Files) != 3 {
 		t.Fatalf("files %v %v", header.Files, meta.Files)
 	}
 	if meta.Fingerprints()[0] != keys.Fingerprint(public.Key) {
@@ -301,14 +301,14 @@ func TestEditedFileListIsRefusedByInspect(t *testing.T) {
 	_, public := identity(t)
 	fx := build(t, []*keys.Public{public}, standardInputs(t))
 	edited := rewrite(t, fx.path, func(name string, data []byte) []byte {
-		if name != Mastra {
+		if name != GatewayResend {
 			return data
 		}
 		data[len(data)/2] ^= 0xff
 		return data
 	})
 	_, problems, err := Inspect(edited)
-	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], Mastra) {
+	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], GatewayResend) {
 		t.Fatalf("problems %v %v", problems, err)
 	}
 }

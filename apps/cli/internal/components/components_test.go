@@ -72,10 +72,10 @@ func TestSqldAddAndGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := in.Env
-	if env.Value("DATABASE_URL") != StackDatabaseURL || env.Value("MASTRA_DATABASE_URL") != StackMastraDatabaseURL || env.Value("METIS_DB_DRIVER") != "sqld" {
+	if env.Value("DATABASE_URL") != StackDatabaseURL || env.Value("METIS_DB_DRIVER") != "sqld" {
 		t.Fatalf("env %v", env.Map())
 	}
-	if env.Value("DATABASE_AUTH_TOKEN") == "" || env.Value("DATABASE_AUTH_TOKEN") != env.Value("MASTRA_DATABASE_AUTH_TOKEN") || env.Value("SQLD_ADMIN_KEY") == "" {
+	if env.Value("DATABASE_AUTH_TOKEN") == "" || env.Value("SQLD_ADMIN_KEY") == "" {
 		t.Fatalf("keys %v", env.Map())
 	}
 	token := env.Value("DATABASE_AUTH_TOKEN")

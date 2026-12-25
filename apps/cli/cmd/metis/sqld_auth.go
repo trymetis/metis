@@ -18,7 +18,7 @@ func newSqldAuthCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "SQLD_AUTH_JWT_KEY=%s\nDATABASE_AUTH_TOKEN=%s\nMASTRA_DATABASE_AUTH_TOKEN=%s\n", auth.JWTKey, auth.Token, auth.Token)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "SQLD_AUTH_JWT_KEY=%s\nDATABASE_AUTH_TOKEN=%s\n", auth.JWTKey, auth.Token)
 			return err
 		},
 	}

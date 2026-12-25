@@ -1,10 +1,11 @@
 import "server-only";
+import { generateObject } from "@/ai/generate";
 import { recordAiUsage } from "@/ai/usage";
-import { drafterAgent } from "@/mastra/agents/drafter";
+import { smartRepliesGenerationSchema } from "@/server/schema";
 import { getLlm } from "@/services/llm";
 
 import type { MailSession } from "./session";
-import { SMART_REPLY_GENERATE_OPTIONS, smartReplyPrompt } from "./smart-reply-prompt";
+import { SMART_REPLY_INSTRUCTIONS, smartReplyPrompt } from "./smart-reply-prompt";
 
 export interface SmartReplyRequest {
   id: string;
@@ -19,25 +20,30 @@ export async function generateSmartReplies(
 ): Promise<{ label: string; body: string }[]> {
   const body = await mail.adapter.getMessage(request.id);
 
-  const result = await drafterAgent.generate(
-    smartReplyPrompt({
+  const { smartReply } = getLlm();
+  const result = await generateObject({
+    adapter: smartReply,
+    feature: "smart-replies",
+    instructions: SMART_REPLY_INSTRUCTIONS,
+    prompt: smartReplyPrompt({
       sender: request.sender,
       subject: request.subject,
       snippet: request.snippet,
       body,
     }),
-    SMART_REPLY_GENERATE_OPTIONS,
-  );
+    schema: smartRepliesGenerationSchema,
+  });
 
   recordAiUsage({
     userId: mail.userId,
     workspaceId: mail.workspaceId,
     feature: "smart-replies",
-    model: getLlm().smartReply.modelId,
-    usage: result.totalUsage,
-    steps: result.steps?.length,
-    finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
+    model: smartReply.model,
+    usage: result.usage,
+    steps: result.calls || 1,
+    finishReason: result.finishReason,
   });
 
+  if (!result.ok) throw result.error;
   return result.object.replies;
 }

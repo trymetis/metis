@@ -6,31 +6,24 @@ import {
   REFERENCE_CHAT,
   WORKSPACE_CHATS,
 } from "@metis/e2e/lib/llm-scenarios";
-import type { Page } from "@playwright/test";
 
 import { calendarAgent, chooseView } from "../calendar";
-import { chatResponse, conversation, converse, dragOnto, failure, paceChat, settle } from "../chat";
+import {
+  assistantComposer,
+  chatResponse,
+  conversation,
+  converse,
+  deleteOpenThread,
+  dragOnto,
+  failure,
+  paceChat,
+  settle,
+} from "../chat";
 import { expect, type Rpc, test } from "../fixtures";
 import { type Account, calendarPath, drivePath, mailPath, workspacePath } from "../harness";
 import { mailAgent } from "../mail";
 
 test.describe.configure({ mode: "default", timeout: 10 * 60_000 });
-
-function composer(page: Page) {
-  return page
-    .getByRole("group")
-    .filter({ hasText: "Sensitive actions ask for approval" })
-    .getByRole("textbox");
-}
-
-async function deleteOpenThread(page: Page, rpc: Rpc, account: Account) {
-  const match = new URL(page.url()).pathname.match(/\/assistant\/([^/]+)$/);
-  if (!match?.[1]) return;
-  await rpc("assistant.deleteThread", {
-    workspaceSlug: account.workspaceSlug,
-    threadId: match[1],
-  });
-}
 
 test("the mail chat replays its scripted turns", async ({ page, account }) => {
   await page.goto(mailPath(account, MAIL_CHAT.folder));
@@ -119,7 +112,7 @@ test("contact, member and address-book chips are sent, and open what they name",
   account,
 }) => {
   await page.goto(workspacePath(account, "/assistant"));
-  const input = composer(page);
+  const input = assistantComposer(page);
   await input.click();
   const picker = page.getByRole("listbox", { name: "Insert a reference" });
   for (const pick of REFERENCE_CHAT.picks) {
@@ -162,7 +155,7 @@ test("contact, member and address-book chips are sent, and open what they name",
 test("the workspace chat replays its scripted turns", async ({ page, rpc, account }) => {
   await page.goto(workspacePath(account, "/assistant"));
   try {
-    await converse(page, composer(page), "workspace", WORKSPACE_CHATS.live);
+    await converse(page, assistantComposer(page), "workspace", WORKSPACE_CHATS.live);
   } finally {
     await deleteOpenThread(page, rpc, account);
   }
@@ -189,6 +182,33 @@ test("the suggestion chips replay", async ({ page, rpc, account }) => {
   }
 });
 
+test("a turn that is stopped says so, and Retry answers it", async ({ page, rpc, account }) => {
+  const [question] = WORKSPACE_CHATS.live;
+  await page.goto(workspacePath(account, "/assistant"));
+  const input = assistantComposer(page);
+  await page.route("**/api/ai/chat/workspace", () => undefined, { times: 1 });
+  try {
+    await input.click();
+    await page.keyboard.type(question);
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    const notice = page.getByRole("status").filter({ hasText: "Stopped before it finished." });
+    await expect(notice).toBeVisible();
+
+    await paceChat("workspace");
+    const response = chatResponse(page, "workspace");
+    await notice.getByRole("button", { name: "Retry" }).click();
+    const res = await response;
+    expect(res.status()).toBe(200);
+    await settle(page, res);
+    await expect(notice).toBeHidden();
+    expect(await failure(page)).toBeNull();
+    await expect(conversation(page).getByText(question, { exact: true })).toHaveCount(1);
+  } finally {
+    await deleteOpenThread(page, rpc, account);
+  }
+});
+
 test("the @ picker inserts a chip that resolves", async ({ page, rpc, account }) => {
   const { drives } = await rpc<{
     drives: { slug: string; server: string | null }[];
@@ -196,7 +216,7 @@ test("the @ picker inserts a chip that resolves", async ({ page, rpc, account })
   const webdav = drives.find((d) => d.slug === account.driveSlugs.webdav);
   expect(webdav?.server).toBeTruthy();
   await page.goto(workspacePath(account, "/assistant"));
-  await composer(page).click();
+  await assistantComposer(page).click();
   await page.keyboard.type("@brief");
   const picker = page.getByRole("listbox", { name: "Insert a reference" });
   const option = picker.getByRole("option", {
@@ -205,7 +225,7 @@ test("the @ picker inserts a chip that resolves", async ({ page, rpc, account })
   });
   await option.click();
   await expect(picker).toBeHidden();
-  await expect(composer(page)).toHaveText("brief.md");
+  await expect(assistantComposer(page)).toHaveText("brief.md");
 });
 
 async function storedThreadTitle(rpc: Rpc, account: Account): Promise<string> {
@@ -216,10 +236,14 @@ async function storedThreadTitle(rpc: Rpc, account: Account): Promise<string> {
   );
   for (const thread of threads) {
     const { messages } = await rpc<{
-      messages: { role: string; parts: { type: string; text?: string }[] }[];
+      messages: { role: string; parts: { type: string; content?: unknown }[] }[];
     }>("assistant.threadMessages", { ...scope, threadId: thread.id });
     const first = messages.find((m) => m.role === "user");
-    if (first?.parts.some((p) => p.text === WORKSPACE_CHATS.stored[0])) return thread.title;
+    const asked = first?.parts.some(
+      ({ content }) =>
+        typeof content === "string" && content.endsWith(WORKSPACE_CHATS.stored[0] ?? ""),
+    );
+    if (asked) return thread.title;
   }
   throw new Error("the stored assistant thread is not seeded");
 }

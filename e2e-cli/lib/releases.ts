@@ -7,6 +7,7 @@ export const ROOT = join(import.meta.dirname, "../..");
 
 export interface Releases {
   previous: string;
+  previousCli: string;
   current: string;
   preflightFails: string;
   neverReady: string;
@@ -47,6 +48,13 @@ function newest(track: string): string {
   return last;
 }
 
+function cliOf(app: string): string {
+  const file = readFileSync(join(ROOT, "releases", `app-v${app}.md`), "utf8");
+  const cli = /^cli: (\d+\.\d+\.\d+)$/m.exec(file)?.[1];
+  if (!cli) throw new Error(`[releases] app-v${app}.md names no cli`);
+  return cli;
+}
+
 let cached: Releases | null = null;
 
 export function releases(): Releases {
@@ -61,18 +69,18 @@ export function releases(): Releases {
       ? tree
       : format([publishedMajor, publishedMinor, publishedPatch + 1]);
   const [major, minor, patch] = parse(current);
-  const cli = newest("cli");
-  const [cliMajor, cliMinor, cliPatch] = parse(cli);
+  const [cliMajor, cliMinor, cliPatch] = parse(newest("cli"));
   cached = {
     previous,
+    previousCli: cliOf(previous),
     current,
     preflightFails: format([major, minor, patch + 1]),
     neverReady: format([major, minor, patch + 2]),
     needsCli: format([major, minor, patch + 3]),
     needsCliMin: format([cliMajor, cliMinor + 1, 0]),
     next: format([major, minor + 1, 0]),
-    cli,
-    cliNext: format([cliMajor, cliMinor, cliPatch + 1]),
+    cli: format([cliMajor, cliMinor, cliPatch + 1]),
+    cliNext: format([cliMajor, cliMinor, cliPatch + 2]),
     gateways: {
       "gateway-resend": newest("gateway-resend"),
       "gateway-cloudflare": newest("gateway-cloudflare"),

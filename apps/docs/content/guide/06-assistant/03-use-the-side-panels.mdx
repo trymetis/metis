@@ -18,7 +18,9 @@ All four panels work the same way:
 - Click the eraser icon (**Clear chat**), left of **Close assistant**, to start over. It shows once you have sent a message. See [Start over](#start-over).
 - On a view that combines several, such as **All inboxes** or **All drives**, the panel works on each item in its own mailbox, calendar account, drive or address book. It reaches only the ones in view that have AI on.
 - Sensitive actions ask for your approval first. On a combined view, the approval names the mailbox, calendar account, drive or address book. On a view of just one, it says "this mailbox", "this calendar", "this drive" or "this address book". See [Approve or decline actions](/guide/assistant/approve-or-decline-actions).
-- You can send up to 20 messages a minute across the four panels. If a panel says it hit a problem with "Too many requests. Try again in 20 seconds.", wait for the time shown and click **Retry**. See [Limits and troubleshooting](/guide/assistant/limits-and-troubleshooting).
+- An approval waits only while the panel's chat is open. When you close the panel or leave the page, it is gone with the chat, and the action does not run. An action you already approved still finishes if it is running.
+- To stop a reply early, press the **Stop** button, which takes the place of the send button. See [Stop a reply](#stop-a-reply).
+- You can send up to 20 messages a minute across the four panels. If a panel shows "Too many requests. Try again in 20 seconds.", wait for the time shown and click **Retry**. See [Limits and troubleshooting](/guide/assistant/limits-and-troubleshooting).
 
 ## Attach items
 
@@ -35,11 +37,19 @@ Attached items show as chips above the message box, with a count such as "2 atta
 
 Attachments go with your next message only. After you send, the chips above the message box are cleared. The items you sent stay visible with your message in the conversation, in every panel.
 
+## Stop a reply
+
+Press the **Stop** button to end a reply early. No new step starts. The panel says "Stopped before it finished." with a **Retry** button.
+
+**If no step was running when you stopped,** click **Retry** to go on. If a step had finished, the assistant carries on from there, and the chat shows a new message from you, "Continue from where you stopped." If not, it answers your question again from the start.
+
+**If a step was running when you stopped,** that step still finishes, such as an event being added. The step then starts with "Stopped, may still have finished", and it does not change later. Check your mailbox, calendar, drive or contacts to see whether the change was made. **Retry** sends "Continue from where you stopped. The last step may have finished, so check before you repeat it." If you type your own message instead, check first, so that you do not ask for the same change twice.
+
 ## Start over
 
 Click the eraser icon (**Clear chat**) in the panel's header to start a new conversation. It shows once you have sent a message.
 
-- Any reply still coming in stops.
+- Any reply still coming in stops. A step that is already running still finishes.
 - Every message and every attached chip is removed.
 - The panel shows its empty state again, with the suggestions.
 

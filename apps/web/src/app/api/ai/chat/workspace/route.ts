@@ -1,10 +1,8 @@
-import { createUIMessageStreamResponse } from "ai";
-
-import { parseUIMessages } from "@/ai/messages";
+import { chatResponse, readChatRequest } from "@/ai/chat-request";
+import { streamWorkspaceChat } from "@/ai/chat-streams";
+import { createAssistantThread, findThread } from "@/ai/threads";
 import { getAppUser } from "@/auth/session";
-import { streamWorkspaceChat } from "@/mastra/chat-streams";
-import { ownsThread, workspaceMemory } from "@/mastra/memory";
-import { workspaceChatInputSchema } from "@/server/schema";
+import { workspaceScopeSchema } from "@/server/schema";
 import { aiEnabled } from "@/services/llm";
 import { rateLimit, tooManyRequests } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
@@ -12,54 +10,33 @@ import { RATE_LIMITS } from "@/services/rate-limits";
 export async function POST(request: Request) {
   if (!aiEnabled()) return new Response(null, { status: 404 });
 
-  let json: unknown;
-  try {
-    json = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400 });
-  }
+  const chat = await readChatRequest(request, workspaceScopeSchema);
+  if (chat instanceof Response) return chat;
 
-  const parsed = workspaceChatInputSchema.safeParse(json);
-  if (!parsed.success) {
-    return Response.json({ error: "Invalid request body" }, { status: 400 });
-  }
-
-  const body = parsed.data;
-  const messages = await parseUIMessages(body.messages);
-  if (!messages) {
-    return Response.json({ error: "Invalid request body" }, { status: 400 });
-  }
-  const session = await getAppUser(request.headers, body.workspaceSlug);
+  const { scope, turn } = chat;
+  const session = await getAppUser(request.headers, scope.workspaceSlug);
   if (!session?.workspaceId || !session.workspaceRole) {
     return new Response("Unauthorized", { status: 401 });
   }
+  const { userId, workspaceId, workspaceRole } = session;
+  const owner = { userId, workspaceId };
 
-  const threadId = body.threadId ?? `ws-${session.workspaceId}-${session.userId}`;
-  const existingThread = await workspaceMemory.getThreadById({ threadId });
-  if (existingThread && !ownsThread(existingThread, session.userId, session.workspaceId)) {
-    return new Response("Not found", { status: 404 });
-  }
+  const found = await findThread(turn.threadId, owner);
+  if (found === "foreign") return new Response("Not found", { status: 404 });
 
-  const rl = await rateLimit(session.userId, RATE_LIMITS.aiWorkspaceChat);
+  const rl = await rateLimit(userId, RATE_LIMITS.aiWorkspaceChat);
   if (!rl.ok) return tooManyRequests(rl);
 
+  const thread =
+    found === "missing" ? await createAssistantThread(owner, undefined, turn.threadId) : found;
   const stream = await streamWorkspaceChat(
-    {
-      userId: session.userId,
-      workspaceId: session.workspaceId,
-      workspaceRole: session.workspaceRole,
-    },
+    { ...owner, workspaceRole },
     request.headers,
-    {
-      messages,
-      trigger: body.trigger,
-      threadId,
-      threadExists: Boolean(existingThread),
-    },
+    thread,
+    turn,
   );
   if (!stream) {
     return Response.json({ error: "AI is turned off for this workspace" }, { status: 403 });
   }
-
-  return createUIMessageStreamResponse({ stream });
+  return chatResponse(stream, turn);
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantThreadTexts, assistantThreadTitle, listAssistantThreads } from "@/ai/threads";
 import type { WorkspaceUserSession } from "@/auth/session";
 import { listCalendarsAcross } from "@/calendar/aggregate";
 import { cachedCalendarList } from "@/calendar/list-cache";
@@ -19,7 +20,6 @@ import { listCustomLabels } from "@/mail/custom-labels";
 import { LABEL_OPTIONS } from "@/mail/label-meta";
 import { mailSessionFor } from "@/mail/session";
 import { scanSubscriptions } from "@/mail/subscriptions";
-import { assistantThreadTexts, assistantThreadTitle, listAssistantThreads } from "@/mastra/memory";
 import { suggestPeople } from "@/people";
 import type { LocalSearchHit } from "@/server/schema";
 import { RateLimitedError } from "@/services/rate-limit";
@@ -71,11 +71,10 @@ function hasFreeText(ast: ParserAst | null): boolean {
 }
 
 async function chats(ctx: LocalSearchContext, ast: ParserAst | null) {
-  const threads = await listAssistantThreads({
+  const recent = await listAssistantThreads({
     userId: ctx.appUser.userId,
     workspaceId: ctx.appUser.workspaceId,
   });
-  const recent = threads.toSorted((a, b) => ms(b.updatedAt) - ms(a.updatedAt));
   const texts = hasFreeText(ast)
     ? await assistantThreadTexts(
         ctx.appUser.userId,
@@ -89,14 +88,15 @@ async function chats(ctx: LocalSearchContext, ast: ParserAst | null) {
         kind: "chat",
         id: thread.id,
         threadId: thread.id,
+        archived: thread.archived,
         title,
-        date: iso(thread.updatedAt),
+        date: thread.updatedAt.toISOString(),
       },
       doc: {
         type: "chat",
         title,
         text: [title, texts.get(thread.id) ?? ""],
-        date: ms(thread.updatedAt),
+        date: thread.updatedAt.getTime(),
       },
     };
   });

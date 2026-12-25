@@ -1,26 +1,22 @@
 import "server-only";
-import { modelMessageSchema } from "ai";
+import type { ModelMessage, TokenUsage } from "@tanstack/ai";
 import { z } from "zod";
 
-import { WORKFLOW_AGENTS, workflowWriterAgent } from "@/mastra/agents/workflow-agents";
-import { principalRequestContext } from "@/mastra/runtime-context";
-import {
-  DecisionConfigError,
-  decideOne,
-  decisionEnabled,
-  decisionUsageProvider,
-  getDecision,
-} from "@/services/decision";
-import { getLlm, structuredOutput } from "@/services/llm";
+import { WORKFLOW_AGENTS, WORKFLOW_WRITER_INSTRUCTIONS } from "@/ai/agents/workflow-agents";
+import { generateObject, generateText } from "@/ai/generate";
+import { principalScope } from "@/ai/scope";
+import { type AgentRound, readMessages, runAgentRound } from "@/ai/workflow-round";
+import { decisionConfigProblem, decisionEnabled, decisionUsageProvider } from "@/services/decision";
+import { getLlm } from "@/services/llm";
 
+import { type AskOutcome, askDecision } from "../ask";
 import {
   answerLabel,
   branchQuestion,
   decisionState,
   nodeQuestions,
+  parseDecisionAnswer,
   routeAnswer,
-  toDecisionAnswer,
-  wireQuestion,
 } from "../decision";
 import { type FieldDecl, parseCategories, parseFieldDecls } from "../fields";
 import type { Item } from "../runtime";
@@ -136,8 +132,41 @@ function cleanData(decls: FieldDecl[], data: unknown): Record<string, unknown> {
   );
 }
 
-function usage(ctx: StepCtx, feature: "workflow-ai", result: { totalUsage?: unknown }) {
-  ctx.usage({ feature, provider: "", model: getLlm().chat.modelId, usage: result.totalUsage });
+function recordUsage(
+  ctx: StepCtx,
+  feature: "workflow-ai" | "workflow-agent",
+  usage: TokenUsage | undefined,
+) {
+  ctx.usage({ feature, provider: "", model: getLlm().chat.model, usage });
+}
+
+async function write(ctx: StepCtx, prompt: string): Promise<string> {
+  const result = await generateText({
+    adapter: getLlm().chat,
+    feature: "workflow-ai",
+    instructions: WORKFLOW_WRITER_INSTRUCTIONS,
+    prompt,
+    signal: ctx.signal,
+  });
+  recordUsage(ctx, "workflow-ai", result.usage);
+  return result.text.trim();
+}
+
+async function writeObject<S extends z.ZodType>(
+  ctx: StepCtx,
+  prompt: string,
+  schema: S,
+): Promise<z.output<S> | null> {
+  const result = await generateObject({
+    adapter: getLlm().chat,
+    feature: "workflow-ai",
+    instructions: WORKFLOW_WRITER_INSTRUCTIONS,
+    prompt,
+    schema,
+    signal: ctx.signal,
+  });
+  recordUsage(ctx, "workflow-ai", result.usage);
+  return result.ok ? result.object : null;
 }
 
 async function structured(
@@ -145,19 +174,8 @@ async function structured(
   prompt: string,
   decls: FieldDecl[],
 ): Promise<{ data: Record<string, unknown>; complete: boolean }> {
-  const schema = fieldsObject(decls);
-  const result = await workflowWriterAgent.generate(prompt, {
-    structuredOutput: {
-      ...structuredOutput(schema),
-      errorStrategy: "fallback",
-      fallbackValue: null,
-    },
-    abortSignal: ctx.signal,
-  });
-  usage(ctx, "workflow-ai", result);
-  if (result.usedFallbackValue || !result.object)
-    return { data: cleanData(decls, {}), complete: false };
-  return { data: cleanData(decls, result.object), complete: true };
+  const object = await writeObject(ctx, prompt, fieldsObject(decls));
+  return { data: cleanData(decls, object ?? {}), complete: object !== null };
 }
 
 const ask: Runner = {
@@ -168,21 +186,16 @@ const ask: Runner = {
     await requireAiFor(ctx, params, [params.subject]);
     const include = Array.isArray(params.include) ? params.include.map(String) : [];
     const questions = nodeQuestions(ctx.node);
-    let outcome: Awaited<ReturnType<typeof decideOne>>;
+    let outcome: AskOutcome;
     try {
-      outcome = await decideOne({
-        state: decisionState(params.subject, include),
-        questions: Object.fromEntries(
-          questions.map((question) => [question.id, wireQuestion(question)]),
-        ),
-        signal: ctx.signal,
-      });
+      outcome = await askDecision(questions, decisionState(params.subject, include), ctx.signal);
     } catch (err) {
-      if (err instanceof DecisionConfigError) throw new BlockedError(err.message);
+      const problem = decisionConfigProblem(err);
+      if (problem) throw new BlockedError(problem);
       throw err;
     }
-    const model = outcome.refused ? getDecision().model.modelId : outcome.modelId;
-    if (!outcome.refused) {
+    const { answers, model } = outcome;
+    if (answers) {
       ctx.usage({
         feature: "workflow-decision",
         provider: decisionUsageProvider(),
@@ -190,19 +203,18 @@ const ask: Runner = {
         usage: outcome.usage,
       });
     }
-    const answers = outcome.refused ? null : record(outcome.answers);
     return {
       kind: "emit",
       emits: questions.map((question) => ({
         handle: `q:${question.id}`,
         result: {
-          answered: !outcome.refused,
+          answered: answers !== null,
           question,
-          answer: answers ? toDecisionAnswer(answers[question.id]) : { type: "refusal" },
+          answer: answers?.get(question.id) ?? null,
           model,
         },
       })),
-      detail: outcome.refused ? "refused" : "answered",
+      detail: answers ? "answered" : "refused",
     };
   },
 };
@@ -212,7 +224,7 @@ const branch: Runner = {
     const found = branchQuestion(ctx.graph, ctx.node.id);
     if (!found) throw new Error("This Branch step is not connected to a question");
     const asked = record(item.trail[found.ask.id]);
-    const answer = toDecisionAnswer(asked.answer ?? { type: "refusal" });
+    const answer = parseDecisionAnswer(asked.answer);
     const routed = routeAnswer(found.question, answer, {
       yesAt: numberOf(params, "yesAt", 0.8),
       noAt: numberOf(params, "noAt", 0.2),
@@ -261,9 +273,7 @@ const generate: Runner = {
         complete ? "filled in" : "could not fill in every field",
       );
     }
-    const result = await workflowWriterAgent.generate(prompt, { abortSignal: ctx.signal });
-    usage(ctx, "workflow-ai", result);
-    return emit({ text: result.text.trim(), data: {}, complete: true }, "written");
+    return emit({ text: await write(ctx, prompt), data: {}, complete: true }, "written");
   },
 };
 
@@ -290,12 +300,11 @@ const summarize: Runner = {
   async run(ctx, params) {
     await requireAiFor(ctx, params, [params.source]);
     const length = LENGTHS[text(params, "length")] ?? "one sentence";
-    const result = await workflowWriterAgent.generate(
+    const summary = await write(
+      ctx,
       `Summarize this in ${length}. Be concrete; keep names, dates and amounts.\n\n<source>\n${sourceText(params.source)}\n</source>`,
-      { abortSignal: ctx.signal },
     );
-    usage(ctx, "workflow-ai", result);
-    return emit({ summary: result.text.trim() }, "summarized");
+    return emit({ summary }, "summarized");
   },
 };
 
@@ -314,25 +323,14 @@ const classify: Runner = {
     const list = categories
       .map((c) => `- ${c.id}: ${c.name}${c.description ? ` — ${c.description}` : ""}`)
       .join("\n");
-    const result = await workflowWriterAgent.generate(
+    const picked = (await writeObject(
+      ctx,
       `${instructions ? `${instructions}\n\n` : ""}Put the source in exactly one category, or "other" when none fits.\n\nCategories:\n${list}\n\n<source>\n${sourceText(params.source)}\n</source>`,
-      {
-        structuredOutput: {
-          ...structuredOutput(schema),
-          errorStrategy: "fallback",
-          fallbackValue: { category: "other", confidence: 0 },
-        },
-        abortSignal: ctx.signal,
-      },
-    );
-    usage(ctx, "workflow-ai", result);
-    const picked = record(result.object);
-    const id =
-      typeof picked.category === "string" && ids.includes(picked.category)
-        ? picked.category
-        : "other";
+      schema,
+    )) ?? { category: "other", confidence: 0 };
+    const id = ids.includes(picked.category) ? picked.category : "other";
     const label = categories.find((c) => c.id === id)?.name ?? "Other";
-    const confidence = typeof picked.confidence === "number" ? picked.confidence : 0;
+    const { confidence } = picked;
     return {
       kind: "emit",
       emits: [
@@ -347,7 +345,7 @@ const classify: Runner = {
 };
 
 interface AgentState {
-  messages: unknown[];
+  messages: ModelMessage[];
   rounds: number;
   sources: string[];
   startedAt: string;
@@ -357,7 +355,7 @@ function agentState(ctx: StepCtx): AgentState | null {
   const state = ctx.state;
   if (!state || !Array.isArray(state.messages)) return null;
   return {
-    messages: state.messages,
+    messages: readMessages(state.messages),
     rounds: typeof state.rounds === "number" ? state.rounds : 0,
     sources: Array.isArray(state.sources) ? state.sources.map(String) : [],
     startedAt: typeof state.startedAt === "string" ? state.startedAt : ctx.now.toISOString(),
@@ -387,7 +385,7 @@ async function agentContext(
   ctx: StepCtx,
   params: Params,
   item: Item,
-): Promise<{ kind: AgentKind; rc: Awaited<ReturnType<typeof principalRequestContext>> }> {
+): Promise<{ kind: AgentKind; scope: Awaited<ReturnType<typeof principalScope>> }> {
   const kind = AGENT_KINDS.find((candidate) => candidate === (text(params, "agent") || "mailbox"));
   if (!kind) throw new Error("Pick an agent");
   const from = record(item.value);
@@ -395,7 +393,7 @@ async function agentContext(
   if (!principal.userId || !principal.workspaceId || !principal.role) {
     throw new BlockedError("This workflow has no execution principal");
   }
-  const scope = {
+  const owner = {
     userId: principal.userId,
     workspaceId: principal.workspaceId,
     workspaceRole: principal.role,
@@ -407,7 +405,7 @@ async function agentContext(
     if (!mailboxId) throw new Error("Pick the mailbox the agent works in");
     await ctx.requireAi([{ kind: "mailbox", id: mailboxId }]);
     await ctx.mailbox(mailboxId);
-    return { kind, rc: await principalRequestContext(kind, scope, { mailboxId }) };
+    return { kind, scope: await principalScope(kind, owner, { mailboxId }) };
   }
   if (kind === "calendar") {
     const accountId =
@@ -416,7 +414,7 @@ async function agentContext(
     await ctx.requireAi([{ kind: "calendar", id: accountId }]);
     return {
       kind,
-      rc: await principalRequestContext(kind, scope, { calendar: await ctx.calendar(accountId) }),
+      scope: await principalScope(kind, owner, { calendar: await ctx.calendar(accountId) }),
     };
   }
   if (kind === "drive") {
@@ -425,19 +423,18 @@ async function agentContext(
     await ctx.requireAi([{ kind: "drive", id: driveId }]);
     return {
       kind,
-      rc: await principalRequestContext(kind, scope, { drive: await ctx.drive(driveId) }),
+      scope: await principalScope(kind, owner, { drive: await ctx.drive(driveId) }),
     };
   }
-  return { kind, rc: await principalRequestContext(kind, scope, {}) };
+  return { kind, scope: await principalScope(kind, owner, {}) };
 }
 
 const ROUND_MARGIN_MS = 20_000;
 
 const agent: Runner = {
   async run(ctx, params, item) {
-    const { kind, rc } = await agentContext(ctx, params, item);
-    if (!rc) throw new BlockedError("AI is turned off for what this agent would read");
-    const runner = WORKFLOW_AGENTS[kind];
+    const { kind, scope } = await agentContext(ctx, params, item);
+    if (!scope) throw new BlockedError("AI is turned off for what this agent would read");
     const prior = agentState(ctx);
     const maxRounds = numberOf(params, "maxSteps", 8);
     const minutes = numberOf(params, "minutes", 5);
@@ -470,22 +467,18 @@ const agent: Runner = {
         };
       }
       // oxlint-disable-next-line eslint/no-await-in-loop -- each model round needs the previous round's messages
-      const result = await runner.generate(z.array(modelMessageSchema).parse(state.messages), {
-        requestContext: rc,
-        maxSteps: 1,
-        abortSignal: ctx.signal,
-      });
-      ctx.usage({
-        feature: "workflow-agent",
-        provider: "",
-        model: getLlm().chat.modelId,
-        usage: result.totalUsage,
-      });
+      const round: AgentRound = await runAgentRound(
+        WORKFLOW_AGENTS[kind],
+        scope,
+        state.messages,
+        ctx.signal,
+      );
+      recordUsage(ctx, "workflow-agent", round.usage);
       state.rounds += 1;
-      state.messages = [...state.messages, ...(result.response.messages ?? [])];
-      collectSources(result.toolResults, sources);
-      if (result.finishReason !== "tool-calls") {
-        finalText = result.text.trim();
+      state.messages = round.messages;
+      collectSources(round.results, sources);
+      if (round.text !== null) {
+        finalText = round.text;
         break;
       }
     }

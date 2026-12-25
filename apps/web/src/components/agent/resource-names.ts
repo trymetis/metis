@@ -3,13 +3,13 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import type { Names } from "@/ai/roster/entry";
 import { addressBookName } from "@/connections/address-book-name";
 import { calendarName } from "@/connections/calendar-name";
 import { driveName } from "@/drive/name";
 import { type MailboxEmailMap, useMailboxEmails } from "@/hooks/use-mailbox-emails";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { rpc } from "@/lib/orpc";
-import type { Names } from "@/mastra/roster/entry";
 
 export interface ResourceNames {
   mailboxes: MailboxEmailMap;
@@ -71,8 +71,7 @@ export function useResourceNames(): ResourceNames {
 }
 
 function named(map: Record<string, string>, id: string | undefined, fallback: string): string {
-  if (!id) return fallback;
-  return map[id] ?? id;
+  return (id && map[id]) || fallback;
 }
 
 export function namesOf(names: ResourceNames): Names {

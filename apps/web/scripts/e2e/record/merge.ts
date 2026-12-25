@@ -3,9 +3,8 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import type { LlmSeeds } from "@metis/e2e/lib/llm-key";
 import { z } from "zod";
 
-import { dumpNewRows, dumpRows } from "../dump";
-import { LLM_MANIFEST, LLM_SEEDS, MASTRA_FRAGMENTS, RECORD_FRAGMENTS } from "../harness-files";
-import type { ScratchDatabase } from "../scratch-db";
+import { dumpNewRows } from "../dump";
+import { LLM_MANIFEST, LLM_SEEDS, RECORD_FRAGMENTS } from "../harness-files";
 import { fragmentName, type Scenario } from "./catalog";
 import type { Journal } from "./journal";
 import type { Recorder } from "./recorder";
@@ -71,10 +70,9 @@ function nextManifest(
 async function writeFragments(
   scenarios: Scenario[],
   outcomes: Map<string, Outcome>,
-  databases: Map<string, ScratchDatabase>,
+  databases: Map<string, string>,
 ): Promise<string[]> {
   await mkdir(RECORD_FRAGMENTS, { recursive: true });
-  await mkdir(MASTRA_FRAGMENTS, { recursive: true });
   const lines: string[] = [];
   for (const scenario of scenarios) {
     const own = databases.get(scenario.id);
@@ -83,7 +81,7 @@ async function writeFragments(
     const base = scenario.from ? databases.get(scenario.from) : undefined;
     const app = new URL(name, RECORD_FRAGMENTS);
     if (scenario.tables.length > 0) {
-      const { sql, counts } = dumpNewRows(own.app, base?.app ?? null, scenario.tables);
+      const { sql, counts } = dumpNewRows(own, base ?? null, scenario.tables);
       if (Object.values(counts).some((n) => n > 0)) {
         await writeAtomic(app, sql);
         lines.push(
@@ -95,25 +93,12 @@ async function writeFragments(
         await rm(app, { force: true });
       }
     }
-    if (scenario.mastra) {
-      const sql = dumpRows(own.mastra, new Set(), {
-        schema: true,
-        ifNotExists: true,
-      });
-      await writeAtomic(new URL(name, MASTRA_FRAGMENTS), sql);
-      lines.push(`mastra/${name}: ${(sql.length / 1024).toFixed(1)} KB`);
-    }
   }
   const known = new Set(scenarios.map((scenario) => fragmentName(scenario.id)));
-  for (const [label, dir] of [
-    ["record", RECORD_FRAGMENTS],
-    ["mastra", MASTRA_FRAGMENTS],
-  ] as const) {
-    for (const file of await readdir(dir)) {
-      if (file.endsWith(".sql") && !known.has(file)) {
-        await rm(new URL(file, dir));
-        lines.push(`${label}/${file}: removed, no scenario writes it`);
-      }
+  for (const file of await readdir(RECORD_FRAGMENTS)) {
+    if (file.endsWith(".sql") && !known.has(file)) {
+      await rm(new URL(file, RECORD_FRAGMENTS));
+      lines.push(`record/${file}: removed, no scenario writes it`);
     }
   }
   return lines;
@@ -122,7 +107,7 @@ async function writeFragments(
 export async function mergeOutputs(input: {
   scenarios: Scenario[];
   outcomes: Map<string, Outcome>;
-  databases: Map<string, ScratchDatabase>;
+  databases: Map<string, string>;
   recorder: Recorder;
   journal: Journal;
   previous: LlmSeeds;

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import {
+  APPROVAL_BATCH_CHAT,
   APPROVAL_CHAT,
   CALENDAR_CHAT,
   CONTACTS_CHAT,
@@ -10,103 +11,118 @@ import {
   VIEWER_TIME_ZONE,
   WORKSPACE_CHATS,
 } from "@metis/e2e/lib/llm-scenarios";
-import { isToolUIPart, readUIMessageStream, type UIMessage } from "ai";
+import { ChatClient, fetchServerSentEvents } from "@tanstack/ai-client";
+import { z } from "zod";
 
-import { suggestReferences, workspaceReferenceScope } from "../../../../src/ai/reference-directory";
-import { serializeReference, WORKSPACE_REFERENCE_TYPES } from "../../../../src/ai/references";
-import { TURN_PART_TYPE, toAgentEmail } from "../../../../src/ai/turn";
-import { viewRange } from "../../../../src/calendar/layout";
-import { getCalendarSession } from "../../../../src/calendar/session";
-import { getAddressBookSession } from "../../../../src/contacts/session";
-import { driveName } from "../../../../src/drive/name";
-import { getDriveSession } from "../../../../src/drive/session";
+import { decline } from "../../../../src/ai/approval";
+import { chatResponse, readChatRequest } from "../../../../src/ai/chat-request";
 import {
   type ChatStream,
+  type ChatTurn,
   streamCalendarChat,
   streamContactsChat,
   streamDriveChat,
   streamMailboxChat,
   streamWorkspaceChat,
-} from "../../../../src/mastra/chat-streams";
-import { createAssistantThread, workspaceMemory } from "../../../../src/mastra/memory";
+} from "../../../../src/ai/chat-streams";
+import { suggestReferences, workspaceReferenceScope } from "../../../../src/ai/reference-directory";
+import { serializeReference, WORKSPACE_REFERENCE_TYPES } from "../../../../src/ai/references";
+import { createAssistantThread, findThread } from "../../../../src/ai/threads";
+import { toAgentEmail, TURN_METADATA_KEY } from "../../../../src/ai/turn";
+import { viewRange } from "../../../../src/calendar/layout";
+import { getCalendarSession } from "../../../../src/calendar/session";
+import { getAddressBookSession } from "../../../../src/contacts/session";
+import { driveName } from "../../../../src/drive/name";
+import { getDriveSession } from "../../../../src/drive/session";
 import type { RecordSession } from "../session";
-import { removeApprovalFolder } from "./approval-folder";
+import { removeApprovalFolders } from "./approval-folder";
 import { findEmail, loadWorld, type StepContext } from "./context";
 
-type Send = (messages: UIMessage[]) => Promise<ChatStream>;
+type Answer = (turn: ChatTurn) => Promise<ChatStream | null>;
 
+const CHAT_URL = "http://chat.recorder/";
 const TITLE_TIMEOUT_MS = 30_000;
 const TITLE_POLL_MS = 500;
 
-function describeReply(message: UIMessage): string {
-  return message.parts
+function openChat(threadId: string, what: string, answer: Answer) {
+  const fetchClient = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = await readChatRequest(new Request(input, init), z.object({}));
+    if (request instanceof Response) return request;
+    const stream = await answer(request.turn);
+    if (!stream) throw new Error(`AI is turned off for the ${what}`);
+    return chatResponse(stream, request.turn);
+  };
+  return new ChatClient({
+    threadId,
+    connection: fetchServerSentEvents(CHAT_URL, { fetchClient }),
+  });
+}
+
+type Chat = ReturnType<typeof openChat>;
+
+function describeReply(chat: Chat): string {
+  return (chat.getMessages().at(-1)?.parts ?? [])
     .map((part) => {
-      if (part.type === "text") return `text: ${part.text}`;
-      if (isToolUIPart(part)) return `${part.type} (${part.state})`;
+      if (part.type === "text") return `text: ${part.content}`;
+      if (part.type === "tool-call") return `${part.name} (${part.state})`;
       return part.type;
     })
     .join(" | ");
 }
 
-function userMessage(text: string, turn: Record<string, unknown>): UIMessage {
-  return {
-    id: crypto.randomUUID(),
-    role: "user",
-    parts: [
-      { type: "text", text },
-      {
-        type: TURN_PART_TYPE,
-        data: {
-          sentAt: new Date().toISOString(),
-          timeZone: VIEWER_TIME_ZONE,
-          ...turn,
-        },
-      },
-    ],
-  };
-}
-
-function required(stream: ChatStream | null, what: string): ChatStream {
-  if (!stream) throw new Error(`AI is turned off for the ${what}`);
-  return stream;
-}
-
-async function reply(name: string, stream: ChatStream, continuing?: UIMessage): Promise<UIMessage> {
-  let last: UIMessage | undefined;
-  let streamError: unknown;
-  try {
-    for await (const message of readUIMessageStream<UIMessage>({
-      message: continuing,
-      stream,
-      terminateOnError: true,
-      onError: (err) => {
-        streamError ??= err;
-      },
-    })) {
-      last = message;
+async function settled(chat: Chat, name: string, answered?: string): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+  const check = () => {
+    const { status, error, interruptState } = chat.getSnapshot();
+    if (error) reject(new Error(`${name}: ${error.message}`));
+    else if (
+      status === "ready" &&
+      !interruptState.resuming &&
+      chat.getMessages().at(-1)?.id !== answered
+    ) {
+      resolve(undefined);
     }
-  } catch (err) {
-    streamError ??= err;
+  };
+  const unsubscribe = chat.subscribeSnapshot(check);
+  check();
+  try {
+    await promise;
+  } finally {
+    unsubscribe();
   }
-  if (streamError !== undefined) {
-    throw new Error(
-      `${name}: ${streamError instanceof Error ? streamError.message : JSON.stringify(streamError)}`,
-    );
+}
+
+async function say(
+  chat: Chat,
+  name: string,
+  text: string,
+  turn: Record<string, unknown>,
+): Promise<void> {
+  if (chat.getSnapshot().interruptState.hasPendingInterrupts) {
+    throw new Error(`${name}: the turn before waits for an answer: ${describeReply(chat)}`);
   }
-  if (!last) throw new Error(`${name}: no reply`);
-  return last;
+  await chat.sendMessage({
+    content: text,
+    metadata: {
+      [TURN_METADATA_KEY]: {
+        sentAt: new Date().toISOString(),
+        timeZone: VIEWER_TIME_ZONE,
+        ...turn,
+      },
+    },
+  });
+  await settled(chat, name);
+  if (chat.getMessages().at(-1)?.role !== "assistant") throw new Error(`${name}: no reply`);
 }
 
 async function converse(
   name: string,
   turns: readonly string[],
   turnData: (index: number) => Record<string, unknown>,
-  send: Send,
+  chat: Chat,
 ): Promise<void> {
-  const messages: UIMessage[] = [];
   for (const [index, text] of turns.entries()) {
-    messages.push(userMessage(text, turnData(index)));
-    messages.push(await reply(`${name} turn ${index + 1}`, await send(messages)));
+    await say(chat, `${name} turn ${index + 1}`, text, turnData(index));
     console.log(`[record] ${name} turn ${index + 1}/${turns.length}`);
   }
 }
@@ -122,14 +138,7 @@ async function mailboxChat(ctx: StepContext): Promise<void> {
       folder: MAIL_CHAT.folder,
       emails: index === 0 ? [attached] : [],
     }),
-    async (messages) =>
-      required(
-        await streamMailboxChat(mail, headers, {
-          messages,
-          trigger: "submit-message",
-        }),
-        "mailbox",
-      ),
+    openChat(crypto.randomUUID(), "mailbox", (turn) => streamMailboxChat(mail, headers, turn)),
   );
 }
 
@@ -156,14 +165,9 @@ async function calendarChat(session: RecordSession): Promise<void> {
       },
       events: [],
     }),
-    async (messages) =>
-      required(
-        await streamCalendarChat(calendar, headers, {
-          messages,
-          trigger: "submit-message",
-        }),
-        "calendar",
-      ),
+    openChat(crypto.randomUUID(), "calendar", (turn) =>
+      streamCalendarChat(calendar, headers, turn),
+    ),
   );
 }
 
@@ -179,14 +183,7 @@ async function driveChat(session: RecordSession, kind: string): Promise<void> {
     `chat:drive:${kind}`,
     kind === DRIVE_CHAT.conversationDrive ? DRIVE_CHAT.turns : DRIVE_CHAT.turns.slice(0, 1),
     () => ({ kind: "drive", folderPath: [root], files: [] }),
-    async (messages) =>
-      required(
-        await streamDriveChat(drive, headers, {
-          messages,
-          trigger: "submit-message",
-        }),
-        `${kind} drive`,
-      ),
+    openChat(crypto.randomUUID(), `${kind} drive`, (turn) => streamDriveChat(drive, headers, turn)),
   );
 }
 
@@ -198,14 +195,9 @@ async function contactsChat(session: RecordSession): Promise<void> {
     "chat:contacts",
     CONTACTS_CHAT.turns,
     () => ({ kind: "contacts", contacts: [] }),
-    async (messages) =>
-      required(
-        await streamContactsChat(book, headers, {
-          messages,
-          trigger: "submit-message",
-        }),
-        "address book",
-      ),
+    openChat(crypto.randomUUID(), "address book", (turn) =>
+      streamContactsChat(book, headers, turn),
+    ),
   );
 }
 
@@ -224,44 +216,26 @@ async function referenceText(session: RecordSession): Promise<string> {
   return `${tokens.join(" ")} ${REFERENCE_CHAT.question}`;
 }
 
-async function waitForTitle(name: string, threadId: string): Promise<void> {
-  const deadline = Date.now() + TITLE_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const thread = await workspaceMemory.getThreadById({ threadId });
-    if (thread?.title) return;
-    await sleep(TITLE_POLL_MS);
-  }
-  console.log(`[record] ${name}: no thread title after ${TITLE_TIMEOUT_MS / 1000}s`);
-}
-
-async function workspaceSender(
-  session: RecordSession,
-  name: string,
-  firstTurn: string,
-): Promise<{ send: Send; titled: () => Promise<void> }> {
+async function assistantChat(session: RecordSession, name: string, firstTurn: string) {
   const { appUser, headers } = session;
-  const { id: threadId } = await createAssistantThread(appUser, firstTurn);
-  const send: Send = async (messages) => {
-    const existing = await workspaceMemory.getThreadById({ threadId });
-    return required(
-      await streamWorkspaceChat(
-        {
-          userId: appUser.userId,
-          workspaceId: appUser.workspaceId,
-          workspaceRole: appUser.workspaceRole,
-        },
-        headers,
-        {
-          messages,
-          trigger: "submit-message",
-          threadId,
-          threadExists: Boolean(existing),
-        },
-      ),
-      "workspace",
-    );
+  const { userId, workspaceId, workspaceRole } = appUser;
+  const owner = { userId, workspaceId };
+  const { id: threadId } = await createAssistantThread(owner, firstTurn);
+  const chat = openChat(threadId, "workspace", async (turn) => {
+    const thread = await findThread(threadId, owner);
+    if (typeof thread === "string") throw new Error(`${name}: the thread is ${thread}`);
+    return streamWorkspaceChat({ ...owner, workspaceRole }, headers, thread, turn);
+  });
+  const titled = async () => {
+    const deadline = Date.now() + TITLE_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const thread = await findThread(threadId, owner);
+      if (typeof thread !== "string" && thread.title) return;
+      await sleep(TITLE_POLL_MS);
+    }
+    console.log(`[record] ${name}: no thread title after ${TITLE_TIMEOUT_MS / 1000}s`);
   };
-  return { send, titled: () => waitForTitle(name, threadId) };
+  return { chat, titled };
 }
 
 async function workspaceChat(
@@ -269,61 +243,60 @@ async function workspaceChat(
   name: string,
   turns: readonly string[],
 ): Promise<void> {
-  const chat = `chat:workspace:${name}`;
-  const { send, titled } = await workspaceSender(session, chat, turns[0] ?? "");
-  await converse(chat, turns, () => ({ kind: "workspace" }), send);
+  const id = `chat:workspace:${name}`;
+  const { chat, titled } = await assistantChat(session, id, turns[0] ?? "");
+  await converse(id, turns, () => ({ kind: "workspace" }), chat);
   await titled();
 }
 
-function approve(message: UIMessage): UIMessage {
-  return {
-    ...message,
-    parts: message.parts.map((part) =>
-      isToolUIPart(part) && part.state === "approval-requested"
-        ? {
-            ...part,
-            state: "approval-responded",
-            approval: {
-              ...part.approval,
-              id: part.approval.id,
-              approved: true,
-              reason: undefined,
-            },
-          }
-        : part,
-    ),
-  };
+const askedSchema = z.object({
+  "tanstack:interruptBinding": z.object({ originalArgs: z.object({ name: z.string() }) }),
+});
+
+function askedFolders(chat: Chat) {
+  return chat.getSnapshot().interruptState.interrupts.flatMap((interrupt) => {
+    const asked = askedSchema.safeParse(interrupt.metadata).data;
+    return interrupt.kind === "generic" && asked
+      ? [{ interrupt, folder: asked["tanstack:interruptBinding"].originalArgs.name }]
+      : [];
+  });
 }
 
-async function approvalChat(session: RecordSession): Promise<void> {
-  const messages: UIMessage[] = [userMessage(APPROVAL_CHAT.turn, { kind: "workspace" })];
+async function approvalChat(
+  session: RecordSession,
+  name: string,
+  turn: string,
+  answers: Readonly<Record<string, { approved: boolean; reason?: string }>>,
+): Promise<void> {
+  const id = `chat:workspace:${name}`;
   let failure: unknown;
   try {
-    const { send, titled } = await workspaceSender(
-      session,
-      "chat:workspace:approval",
-      APPROVAL_CHAT.turn,
-    );
-    const asked = await reply("chat:workspace:approval", await send(messages));
-    if (!asked.parts.some((part) => isToolUIPart(part) && part.state === "approval-requested")) {
+    const { chat, titled } = await assistantChat(session, id, turn);
+    await say(chat, id, turn, { kind: "workspace" });
+    const asked = askedFolders(chat);
+    const expected = Object.keys(answers);
+    if (asked.map(({ folder }) => folder).join("\n") !== expected.join("\n")) {
       throw new Error(
-        `no tool call is waiting for approval; the reply was: ${describeReply(asked)}`,
+        `the folders waiting for approval are not ${expected.join(", ")}; the reply was: ${describeReply(chat)}`,
       );
     }
-    const approved = approve(asked);
-    messages.push(approved);
-    messages[messages.length - 1] = await reply(
-      "chat:workspace:approval continued",
-      await send(messages),
-      approved,
-    );
-    console.log("[record] chat:workspace:approval approved and continued");
+    const answered = chat.getMessages().at(-1)?.id;
+    for (const { interrupt, folder } of asked) {
+      const answer = answers[folder];
+      interrupt.resolveInterrupt(
+        answer?.approved
+          ? { approved: true }
+          : { approved: false, payload: decline(answer?.reason) },
+      );
+    }
+    await settled(chat, `${id} continued`, answered);
+    console.log(`[record] ${id} answered and continued`);
     await titled();
   } catch (err) {
     failure = err;
   }
   try {
-    const removed = await removeApprovalFolder(session);
+    const removed = await removeApprovalFolders(session);
     console.log(`[record] removed ${removed} approval folder(s)`);
   } catch (err) {
     failure ??= err;
@@ -339,7 +312,17 @@ export async function run(ctx: StepContext): Promise<void> {
   if (kind === "drive") return driveChat(ctx.session, name);
   if (kind === "contacts") return contactsChat(ctx.session);
   if (kind === "workspace") {
-    if (name === "approval") return approvalChat(ctx.session);
+    if (name === "approval") {
+      return approvalChat(ctx.session, name, APPROVAL_CHAT.turn, {
+        [APPROVAL_CHAT.folder]: { approved: true },
+      });
+    }
+    if (name === "approval-batch") {
+      return approvalChat(ctx.session, name, APPROVAL_BATCH_CHAT.turn, {
+        [APPROVAL_BATCH_CHAT.approved]: { approved: true },
+        [APPROVAL_BATCH_CHAT.declined]: { approved: false, reason: APPROVAL_BATCH_CHAT.reason },
+      });
+    }
     if (name === "stored") {
       return workspaceChat(ctx.session, name, WORKSPACE_CHATS.stored);
     }

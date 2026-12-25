@@ -1,6 +1,6 @@
 # Export and import — encrypted archives of an install
 
-One export format for every install: an encrypted archive of the app database, the Mastra database and the boot environment, made while the app is in maintenance and loadable into empty databases anywhere.
+One export format for every install: an encrypted archive of the app database and the boot environment, made while the app is in maintenance and loadable into an empty database anywhere.
 This doc covers the archive format, its keys, the copy over Hrana, and the `metis` commands that make and read archives. Paths are relative to `apps/cli/` unless they name another folder.
 See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (maintenance mode), [database.md](database.md), [workflow-runtime.md](workflow-runtime.md), [cli.md](cli.md).
 
@@ -27,7 +27,8 @@ See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (mainte
   - `db export` asks the app's URL (`--app-url`, else `BETTER_AUTH_URL`) with `Accept: application/json` and needs a 503 carrying `Metis-Maintenance`; its time and `Metis-Version` go into the header.
   - `--force` skips the check for an app that is already down, records `maintenanceSince: null`, and takes the version from `--app-version`, which it then needs.
 - **Nothing that writes an archive can read it.** Writers hold public keys only; reading needs the private key or the passphrase.
-- **An archive restores only into empty databases**, on its release or a newer one. `dbcopy.Empty` refuses a target with any table, index, trigger or view outside `sqlite_*` and `libsql_*`, naming one.
+- **An archive restores only into an empty database**, on its release or a newer one. `dbcopy.Empty` refuses a target with any table, index, trigger or view outside `sqlite_*` and `libsql_*`, naming one.
+- **Only the app database is copied, and nothing checks for a second one.** An instance or an archive from before `0021_mastra_threads` keeps the assistant's chats in a Mastra database, which export, load and move leave behind; the CLI's upgrade notes say so.
 
 ### Keys
 
@@ -42,7 +43,7 @@ See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (mainte
 
 - **The archive is a tar file named `metis-export-20261111T100000Z.tar` (its creation time in UTC).** Its entries come in this order:
   - `metadata.json`, unencrypted;
-  - `app.sqlite.gz.enc`, `mastra.sqlite.gz.enc` and `boot.env.gz.enc`;
+  - `app.sqlite.gz.enc` and `boot.env.gz.enc`;
   - any further files the header lists.
 - **`metadata.json` is `{format, header, files}`.**
   - `header` holds `createdAt`, `appVersion`, `migration` (the last id in `schema_migration`), `source` (`turso` for a `*.turso.io` host, otherwise `sqld`), `maintenanceSince`, `files` (entry names) and `recipients`.
@@ -83,28 +84,28 @@ See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (mainte
 
 - **`db export --env-file FILE`** runs these steps in order:
   1. reads the file with no interpolation, dropping a trailing carriage return and one pair of surrounding quotes, and unescaping `\n`, `\"` and `\\` inside double quotes;
-  2. names every missing one of `DATABASE_URL`, `MASTRA_DATABASE_URL`, `METIS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and `METIS_OWNER_EMAIL`, because a platform that hides sensitive values on pull leaves them empty;
+  2. names every missing one of `DATABASE_URL`, `METIS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and `METIS_OWNER_EMAIL`, because a platform that hides sensitive values on pull leaves them empty;
   3. checks the encryption key;
   4. checks maintenance;
   5. checks free space;
   6. waits out running work;
-  7. copies both databases and writes `boot.env` into a temporary folder;
+  7. copies the database and writes `boot.env` into a temporary folder;
   8. writes the archive.
 - **The encryption key must open the current `instance_config.servers` value** (`v1:IV:TAG:BODY`, AES-256-GCM, the format of `apps/web/src/db/crypto.ts`) before anything else runs, because an archive made with the wrong key restores an instance that cannot read its own secrets.
 - **Running work is waited out through its leases.**
   - The export polls every 5 s until no `workflow_run` and no `workflow_tick` row has `lease_expires_at` in the future (milliseconds).
   - Leases last `RUN_LEASE_MS` and `DISCOVERY_LEASE_MS` (`apps/web/src/workflow/tick.ts`), so work cut off when maintenance began is visible for at most that long.
   - After 5 minutes it stops, naming the likely cause: a worker on another host without `METIS_MAINTENANCE`.
-- **Free space must cover twice the databases' `page_count × page_size`, plus 10 %**: the plain copies and the encrypted entries exist together until the archive is written.
+- **Free space must cover twice the database's `page_count × page_size`, plus 10 %**: the plain copies and the encrypted entries exist together until the archive is written.
 - **`boot.env` is the env file minus `excludedKeys`** (the database variables, `METIS_DB_DRIVER`, the sqld keys, `METIS_MAINTENANCE`, `METIS_UPDATER_SOCKET`, `METIS_ADMIN_SOCKET`, the force-keys variable) and every `--drop-env` key.
   - A value with a line break is refused, naming it, because a raw env file cannot carry it.
 - **`db load FILE`** works in this order:
-  1. checks that both targets are empty;
+  1. checks that the target is empty;
   2. decrypts beside the archive;
-  3. loads the app database, then the Mastra database;
-  4. prints `boot.env` with the four database variables and `METIS_DB_DRIVER`, or writes it with `--write-env` (mode 600);
+  3. loads the database;
+  4. prints `boot.env` with the two database variables and `METIS_DB_DRIVER`, or writes it with `--write-env` (mode 600);
   5. says which release's preflight to run with it before deploying.
-  - The targets must be what the app accepts (`dbConfigSchema` in `apps/web/src/config/schema.ts`), checked before anything else: both `libsql://` (driver `turso`) or both `http(s)://` or `ws(s)://` (driver `sqld`), each with a token.
+  - The target must be what the app accepts (`dbConfigSchema` in `apps/web/src/config/schema.ts`), checked before anything else: `libsql://` (driver `turso`), or `http(s)://` or `ws(s)://` (driver `sqld`), with a token.
   - `--app-url` sets a new `BETTER_AUTH_URL`, and the command then says the OAuth redirect URIs must be registered again and every MCP client must sign in again.
 - **`export decrypt` writes the plain files, mode 600; `export inspect` prints the header and checks every entry without a key.**
 
@@ -130,15 +131,15 @@ See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (mainte
   - It copies the Resend gateway's database as `gateway-resend.sqlite.gz.enc`, then runs the export with the release `metis.json` pins.
   - Afterwards it starts the gateway again and ends maintenance, unless `--keep-down` (for a move).
   - The maintenance time is the CLI's own, so the export makes no HTTP check.
-- **The CLI reaches the stack's sqld from the host through its published port, naming the namespace in the `Host` header** (`stackClient`: `app.sqld`, `mastra.sqld`, `resend.sqld`, `sqld-resend`), because those names resolve only inside the `metis` network.
+- **The CLI reaches the stack's sqld from the host through its published port, naming the namespace in the `Host` header** (`stackClient`: `app.sqld`, `resend.sqld`, `sqld-resend`), because those names resolve only inside the `metis` network.
 - **`sudo metis setup --from-export FILE` restores an archive onto a fresh server.**
   - It decrypts beside the install folder, takes the owner and the domain from the archive's `boot.env` (`exportDomain`), and refuses a release older than the archive's ("This export needs Metis 1.4.0 or later; run sudo metis self-update").
   - `.env` is `boot.env` plus this server's database variables; the app's secrets are kept, never regenerated.
-  - Both databases load right after sqld and its namespaces exist and before the first preflight (`Install.AfterSqld`), so preflight sees the restored `schema_migration`.
+  - The database loads right after sqld and its namespace exist and before the first preflight (`Install.AfterSqld`), so preflight sees the restored `schema_migration`.
   - It warns when `BETTER_AUTH_URL` changes and when the stored mailer is the Cloud-only `console` driver.
-- **`sudo metis db move --to URL --token T --mastra-url URL --mastra-token T` copies both databases and switches the app onto them.**
-  - It checks both targets (the same rules as `db load`), then puts the app in maintenance under the lock with `running` set to `move` and copies both databases.
-  - It rewrites the database variables in `.env` and applies, which recreates the app on the new databases with preflight.
+- **`sudo metis db move --to URL --token T` copies the database and switches the app onto it.**
+  - It checks the target (the same rules as `db load`), then puts the app in maintenance under the lock with `running` set to `move` and copies the database.
+  - It rewrites the database variables in `.env` and applies, which recreates the app on the new database with preflight.
   - The old sqld data stays until `metis remove sqld --purge`.
 
 - **Plain SQLite files live only in a `.metis-export-tmp-*` folder beside the output, mode 700**, removed on success, on failure, and by the next run when a crash left one.
@@ -157,5 +158,4 @@ See also [AGENTS.md](../AGENTS.md), [configuration.md](configuration.md) (mainte
 - **Exports are not in the app's audit log**, because the app is in maintenance while they run.
 - **Inbound webhooks during maintenance get 503** and depend on their senders retrying.
 - **A passphrase-derived key is only as strong as the passphrase**: anyone with the archive can try passphrases offline against its salt.
-- **A load that fails on the Mastra database leaves the app database loaded**; both targets are checked empty first, so the fix is emptying them and loading again.
-- **libSQL-only schema features do not survive the copy.** Vector indexes and other objects the pure-Go SQLite cannot create would fail the dump; neither database uses them today.
+- **libSQL-only schema features do not survive the copy.** Vector indexes and other objects the pure-Go SQLite cannot create would fail the dump; the app's database has none.

@@ -1,4 +1,4 @@
-import { APPROVED_FOLDER, SUBJECTS } from "./cast";
+import { APPROVED_FOLDER, BATCH_FOLDERS, SUBJECTS } from "./cast";
 
 export const INBOX_PAGE_SIZE = 100;
 export const CLASSIFY_BATCH_SIZE = 25;
@@ -76,6 +76,13 @@ export const APPROVAL_CHAT = {
   parentFolder: "Team/",
   folder: APPROVED_FOLDER,
   turn: `Make a folder called ${APPROVED_FOLDER} in Team on my WebDAV drive.`,
+} as const;
+
+export const APPROVAL_BATCH_CHAT = {
+  approved: BATCH_FOLDERS[0],
+  declined: BATCH_FOLDERS[1],
+  reason: "The photos go in a shared album instead.",
+  turn: `Make two folders in Team on my WebDAV drive in one go: ${BATCH_FOLDERS[0]}, then ${BATCH_FOLDERS[1]}.`,
 } as const;
 
 export const MCP_CALLS = {

@@ -1,7 +1,7 @@
 import "server-only";
+import { generateText } from "@/ai/generate";
 import { recordAiUsage } from "@/ai/usage";
 import { htmlToText, truncate } from "@/lib/utils";
-import { drafterAgent } from "@/mastra/agents/drafter";
 import type { ApologyTone, ReplyStance, RewriteMode } from "@/server/schema";
 import { getLlm } from "@/services/llm";
 
@@ -14,19 +14,24 @@ const REWRITE_GUIDANCE: Record<RewriteMode, string> = {
   friendly: "Make it warmer and friendlier, keeping its meaning and facts.",
 };
 
-function recordDraftUsage(
-  mail: MailSession,
-  result: { totalUsage?: unknown; steps?: unknown[]; finishReason?: unknown },
-) {
+async function draft(mail: MailSession, prompt: string, instructions: string): Promise<string> {
+  const { smartReply } = getLlm();
+  const result = await generateText({
+    adapter: smartReply,
+    feature: "draft-reply",
+    instructions,
+    prompt,
+  });
   recordAiUsage({
     userId: mail.userId,
     workspaceId: mail.workspaceId,
     feature: "draft-reply",
-    model: getLlm().smartReply.modelId,
-    usage: result.totalUsage,
-    steps: result.steps?.length,
-    finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
+    model: smartReply.model,
+    usage: result.usage,
+    steps: result.calls || 1,
+    finishReason: result.finishReason,
   });
+  return result.text;
 }
 
 function paragraphsHtml(text: string): string {
@@ -55,7 +60,8 @@ export async function draftApology(
         ? "Use a formal register. Acknowledge the issue and propose a concrete next step."
         : "Warm and personal but not effusive. Acknowledge the issue, take responsibility, propose a next step.";
 
-  const result = await drafterAgent.generate(
+  const drafted = await draft(
+    mail,
     `Original email from ${body.fromName ?? body.from ?? "sender"}:
 Subject: ${body.subject ?? "(no subject)"}
 
@@ -65,20 +71,16 @@ User is apologizing for: ${input.situation}
 Tone: ${toneGuidance}
 
 Write the apology body.`,
-    {
-      instructions: `You draft an apology reply for an email. Rules:
+    `You draft an apology reply for an email. Rules:
 - Acknowledge the specific issue named by the user — don't be vague.
 - Take responsibility without over-explaining.
 - Propose a concrete next step (reschedule, fix, follow-up).
 - Match the requested tone exactly.
 - Plain prose, 2-4 sentences. No greeting, no signature, no placeholders like [Name].
 - Never use phrases like "sorry for any inconvenience" — be specific.`,
-    },
   );
 
-  recordDraftUsage(mail, result);
-
-  return paragraphsHtml(result.text);
+  return paragraphsHtml(drafted);
 }
 
 export async function draftStanceReply(
@@ -104,7 +106,8 @@ export async function draftStanceReply(
       "Politely indicate this should be handled by someone else, suggest who, and offer to make the intro if appropriate.",
   };
 
-  const result = await drafterAgent.generate(
+  const drafted = await draft(
+    mail,
     `Original email from ${body.fromName ?? body.from ?? "sender"}:
 Subject: ${body.subject ?? "(no subject)"}
 
@@ -121,34 +124,27 @@ ${input.draft.trim()}
     : ""
 }
 Write the reply body.`,
-    {
-      instructions: `You draft a reply in a specific stance the user has chosen. Rules:
+    `You draft a reply in a specific stance the user has chosen. Rules:
 - Match the requested stance exactly — don't hedge into a different one.
 - Plain prose, 2-4 sentences. No greeting, no signature, no placeholders like [Name].
 - Natural, professional tone matching the sender's register.
 - Be specific to the email's content, not generic.`,
-    },
   );
 
-  recordDraftUsage(mail, result);
-
-  return paragraphsHtml(result.text);
+  return paragraphsHtml(drafted);
 }
 
 export async function rewriteText(
   mail: MailSession,
   input: { text: string; mode: RewriteMode },
 ): Promise<string> {
-  const result = await drafterAgent.generate(
+  const drafted = await draft(
+    mail,
     `${REWRITE_GUIDANCE[input.mode]}\n\nText:\n${input.text}`,
-    {
-      instructions: `You edit a passage the user selected in an email they are writing. Rules:
+    `You edit a passage the user selected in an email they are writing. Rules:
 - Return only the edited passage, with no preface, quotes or explanation.
 - Keep the user's language, names, numbers, dates and links exactly.
 - Keep line breaks between paragraphs; no greeting or signature unless the passage has one.`,
-    },
   );
-
-  recordDraftUsage(mail, result);
-  return result.text.trim();
+  return drafted.trim();
 }

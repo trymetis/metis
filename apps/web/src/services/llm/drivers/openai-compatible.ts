@@ -1,21 +1,26 @@
 import "server-only";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
 
 import type { OpenAICompatibleLLMConfig } from "@/config/schema";
 
 import type { LlmDriver } from "../types";
 
+const KEYLESS_PLACEHOLDER = "metis-keyless";
+
 export function createOpenAiCompatibleDriver(cfg: OpenAICompatibleLLMConfig): LlmDriver {
-  const provider = createOpenAICompatible({
-    name: cfg.name ?? "openai-compatible",
-    baseURL: cfg.baseUrl,
-    apiKey: cfg.apiKey,
-    supportsStructuredOutputs: cfg.structuredOutputs,
-  });
+  const model = (name: string) =>
+    openaiCompatibleText(name, {
+      name: cfg.name ?? "openai-compatible",
+      baseURL: cfg.baseUrl,
+      apiKey: cfg.apiKey || KEYLESS_PLACEHOLDER,
+      ...(cfg.apiKey ? {} : { defaultHeaders: { Authorization: null } }),
+      strictFallbackWarning: false,
+    });
   return {
-    chat: provider(cfg.chatModel),
-    smartReply: provider(cfg.smartReplyModel),
-    classifier: provider(cfg.classifierModel),
-    summary: provider(cfg.summaryModel),
+    chat: model(cfg.chatModel),
+    smartReply: model(cfg.smartReplyModel),
+    classifier: model(cfg.classifierModel),
+    summary: model(cfg.summaryModel),
+    outputLimit: (tokens) => ({ max_tokens: tokens }),
   };
 }

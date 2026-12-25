@@ -1,13 +1,18 @@
 import type { Spec } from "@json-render/core";
-import type { ModelMessage } from "ai";
+import { boolean, decide, type ModelMessage } from "@tanstack/ai";
 import { decodeHTMLStrict } from "entities";
 
+import { generateObject } from "@/ai/generate";
 import { recordAiUsage } from "@/ai/usage";
 import { keysOf } from "@/lib/guards";
-import { summarizerAgent } from "@/mastra/agents/summarizer";
 import type { SummaryPreviewThread } from "@/server/schema";
-import { decideOne, decisionEnabled, decisionUsageProvider } from "@/services/decision";
-import { getLlm, structuredOutput } from "@/services/llm";
+import {
+  decisionEnabled,
+  decisionUsageProvider,
+  getDecision,
+  isDecisionRefusal,
+} from "@/services/decision";
+import { getLlm } from "@/services/llm";
 import { enforceRateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import type { ThreadSummary } from "@/types/thread-summary";
@@ -50,21 +55,6 @@ function retryDue(summary: ThreadSummary): boolean {
   return (
     summary.failedAt !== undefined && Date.now() - Date.parse(summary.failedAt) >= FAILURE_RETRY_MS
   );
-}
-
-function trackSummaryUsage(
-  session: MailScope,
-  result: { totalUsage?: unknown; steps?: unknown[]; finishReason?: unknown },
-) {
-  recordAiUsage({
-    userId: session.userId,
-    workspaceId: session.workspaceId,
-    feature: "thread-summary",
-    model: getLlm().summary.modelId,
-    usage: result.totalUsage,
-    steps: result.steps?.length,
-    finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
-  });
 }
 
 type AllowedLinks = Map<string, string>;
@@ -148,10 +138,7 @@ const UNGATED: GateVerdict = { skip: false, types: null };
 const GATE_WORTH_INSTRUCTIONS = `Does this conversation contain anything a reader would want summarized: ${Object.values(CARD_DEFINITIONS).join("; ")}; or a request or a decision?`;
 
 function cardQuestion(type: DetailCardType) {
-  return {
-    type: "boolean" as const,
-    instructions: `Does this conversation contain ${CARD_DEFINITIONS[type]}?`,
-  };
+  return boolean({ instructions: `Does this conversation contain ${CARD_DEFINITIONS[type]}?` });
 }
 
 function probabilityOf(
@@ -167,7 +154,9 @@ async function gateSummary(session: MailScope, msgs: ConvMsg[]): Promise<GateVer
   if (!decisionEnabled("summaryGate")) return UNGATED;
   const cardTypes = keysOf(CARD_DEFINITIONS);
   try {
-    const outcome = await decideOne({
+    const { meta, worth, ...cards } = await decide({
+      adapter: getDecision().adapter,
+      debug: false,
       state: {
         messages: msgs.map((m) => ({
           subject: m.subject ?? "",
@@ -176,29 +165,26 @@ async function gateSummary(session: MailScope, msgs: ConvMsg[]): Promise<GateVer
         })),
       },
       questions: {
-        worth: { type: "boolean", instructions: GATE_WORTH_INSTRUCTIONS },
+        worth: boolean({ instructions: GATE_WORTH_INSTRUCTIONS }),
         ...Object.fromEntries(cardTypes.map((type) => [`card:${type}`, cardQuestion(type)])),
       },
     });
-    if (outcome.refused) return UNGATED;
     recordAiUsage({
       userId: session.userId,
       workspaceId: session.workspaceId,
       feature: "summary-gate",
       provider: decisionUsageProvider(),
-      model: outcome.modelId,
-      usage: outcome.usage,
+      model: meta.model,
+      usage: meta.usage,
     });
-    const answers = outcome.answers as Record<string, { probability: number } | undefined>;
-    if (probabilityOf(answers, "worth") < GATE_WORTH_MIN) {
-      return { skip: true };
-    }
+    if (worth.probability < GATE_WORTH_MIN) return { skip: true };
+    const answers: Record<string, { probability: number }> = cards;
     const types = cardTypes.filter(
       (type) => probabilityOf(answers, `card:${type}`) >= GATE_CARD_MIN,
     );
     return { skip: false, types: types.length > 0 ? types : null };
   } catch (err) {
-    console.error("[mail/summary] gate failed:", err);
+    if (!isDecisionRefusal(err)) console.error("[mail/summary] gate failed:", err);
     return UNGATED;
   }
 }
@@ -210,12 +196,25 @@ async function generateCards(
   allowed: AllowedLinks,
   types: CardTypes,
 ): Promise<ThreadSummary> {
-  const result = await summarizerAgent.generate(messages, {
+  const { summary, outputLimit } = getLlm();
+  const result = await generateObject({
+    adapter: summary,
+    feature: "thread-summary",
     instructions,
-    structuredOutput: structuredOutput(summaryOutputSchemaFor(types)),
-    modelSettings: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+    prompt: messages,
+    modelOptions: outputLimit(MAX_OUTPUT_TOKENS),
+    schema: summaryOutputSchemaFor(types),
   });
-  trackSummaryUsage(session, result);
+  recordAiUsage({
+    userId: session.userId,
+    workspaceId: session.workspaceId,
+    feature: "thread-summary",
+    model: summary.model,
+    usage: result.usage,
+    steps: result.calls || 1,
+    finishReason: result.finishReason,
+  });
+  if (!result.ok) throw result.error;
   const output: SummaryOutput = result.object;
   return { cards: restrictLinks(cardsFromOutput(output), allowed) };
 }
@@ -260,7 +259,7 @@ function refine(
 }
 
 function summaryModelKey(): string {
-  return `${getLlm().summary.modelId}#${SUMMARY_FORMAT}`;
+  return `${getLlm().summary.model}#${SUMMARY_FORMAT}`;
 }
 
 export async function buildThreadSummary(

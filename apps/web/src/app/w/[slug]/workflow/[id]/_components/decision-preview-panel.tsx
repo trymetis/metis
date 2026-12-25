@@ -27,8 +27,8 @@ function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-function describeAnswer(question: DecisionQuestion, answer: DecisionAnswer): string {
-  if (answer.type === "refusal") return "Refused";
+function describeAnswer(question: DecisionQuestion, answer: DecisionAnswer | null): string {
+  if (!answer) return "Refused";
   if (answer.type === "boolean") return `Yes ${percent(answer.probability)}`;
   const best = Object.entries(answer.probabilities).toSorted((a, b) => b[1] - a[1])[0];
   if (!best) return "No answer";
@@ -151,7 +151,7 @@ function DecisionPreview({ node }: { node: GraphNode }) {
           <span className="truncate font-medium text-sm">{item.subject || "(no subject)"}</span>
           <span className="truncate text-muted-foreground text-xs">{item.from}</span>
           {questions.map((question, index) => {
-            const answer = item.answers?.[question.id] ?? { type: "refusal" as const };
+            const answer = item.answers?.[question.id] ?? null;
             return (
               <div key={question.id} className="text-xs">
                 <span className="text-muted-foreground">Q{index + 1}: </span>

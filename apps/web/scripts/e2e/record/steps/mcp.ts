@@ -1,6 +1,6 @@
 import { MCP_CALLS } from "@metis/e2e/lib/llm-scenarios";
 
-import { getAgentScope, workspaceRequestContext } from "../../../../src/mastra/runtime-context";
+import { workspaceScope as agentWorkspaceScope } from "../../../../src/ai/scope";
 import { summarizeThread } from "../../../../src/ops/summaries";
 import { previewDecision } from "../../../../src/ops/workflow";
 import { listWorkspaceWorkflows } from "../../../../src/workflow";
@@ -15,7 +15,7 @@ function failOnToolError(result: unknown): void {
 
 export async function run(ctx: StepContext): Promise<void> {
   const { appUser, headers } = ctx.session;
-  const context = await workspaceRequestContext(
+  const agentScope = await agentWorkspaceScope(
     {
       userId: appUser.userId,
       workspaceId: appUser.workspaceId,
@@ -23,8 +23,8 @@ export async function run(ctx: StepContext): Promise<void> {
     },
     headers,
   );
-  if (!context) throw new Error("AI is turned off for the workspace");
-  const workspace = getAgentScope(context).ws;
+  if (!agentScope) throw new Error("AI is turned off for the workspace");
+  const workspace = agentScope.ws;
   const [mailbox] = workspace.mailboxes;
   if (!mailbox) throw new Error("the workspace has no mailbox");
 

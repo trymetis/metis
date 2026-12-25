@@ -2,11 +2,11 @@ import "server-only";
 import { generateRandomString } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 
+import type { McpCapabilityPrefs, McpToolPrefs } from "@/ai/roster/keys";
 import { getAuth } from "@/auth/server";
 import { db } from "@/db";
 import { oauthClientResource } from "@/db/auth-schema";
 import { mcpClient } from "@/db/schema";
-import type { McpCapabilityPrefs, McpToolPrefs } from "@/mastra/roster/keys";
 
 import { MCP_AUDIENCE } from "./auth";
 import { MCP_PRESETS, type McpPresetId } from "./presets";

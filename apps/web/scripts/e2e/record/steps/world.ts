@@ -12,7 +12,7 @@ import { scopeMessage } from "../../../../src/mail/session";
 import { muteThread } from "../../../../src/ops/inbox";
 import { listMessagesOutputSchema } from "../../../../src/server/schema";
 import type { Email } from "../../../../src/types/mail";
-import { removeApprovalFolder } from "./approval-folder";
+import { removeApprovalFolders } from "./approval-folder";
 import { findEmail, type StepContext, type World } from "./context";
 
 const MUTED_SUBJECT = SUBJECTS.otp;
@@ -22,7 +22,7 @@ export async function run(ctx: StepContext): Promise<void> {
   const { mail } = ctx.session;
 
   await deleteLateArrival(env.imap);
-  const removed = await removeApprovalFolder(ctx.session);
+  const removed = await removeApprovalFolders(ctx.session);
   console.log(
     `[record] stack converged: late arrival absent, ${removed} leftover approval folder(s) removed`,
   );

@@ -1,11 +1,9 @@
-import { BUILT_IN_LABELS, type ClassifyItemInput, classifyResultSchema } from "@/server/schema";
-import { structuredOutput } from "@/services/llm";
+import { BUILT_IN_LABELS, type ClassifyItemInput } from "@/server/schema";
 
 import { LABEL_DESCRIPTIONS } from "./label-meta";
 
-export const CLASSIFY_GENERATE_OPTIONS = {
-  structuredOutput: structuredOutput(classifyResultSchema),
-};
+export const CLASSIFY_INSTRUCTIONS =
+  "You classify emails into exactly one category each, using only the category keys provided in the prompt. You echo back the exact ref token for every email and return a confidence score from 0-100. Reply only with json matching the requested schema.";
 
 export function classifyPrompt(
   emails: ClassifyItemInput[],

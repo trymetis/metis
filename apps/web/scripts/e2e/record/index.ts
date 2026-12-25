@@ -6,12 +6,7 @@ import { env } from "@metis/e2e/lib/env";
 import { type LlmSeeds, llmSeedsSchema } from "@metis/e2e/lib/llm-key";
 
 import { ENROLLMENT, LLM_MANIFEST, LLM_SEEDS, RECORD_JOURNAL, SEED_SQL } from "../harness-files";
-import {
-  copyScratchDatabase,
-  createScratchDatabase,
-  type ScratchDatabase,
-  scratchEnv,
-} from "../scratch-db";
+import { copyScratchDatabase, createScratchDatabase, scratchEnv } from "../scratch-db";
 import { catalog, matches, type Scenario } from "./catalog";
 import { Journal } from "./journal";
 import { manifestSchema, mergeOutputs, readJson } from "./merge";
@@ -123,20 +118,20 @@ process.on("SIGINT", () => {
   killWorkers();
 });
 
-const databases = new Map<string, ScratchDatabase>();
+const databases = new Map<string, string>();
 
 async function runScenario(scenario: Scenario): Promise<Outcome> {
   const started = Date.now();
   const dir = `${runDir}/${scenario.id.replaceAll(":", "-")}`;
   const source = scenario.from ? databases.get(scenario.from) : undefined;
-  const paths = source
+  const database = source
     ? await copyScratchDatabase(source, dir)
     : await createScratchDatabase(dir, SEED_SQL);
-  databases.set(scenario.id, paths);
+  databases.set(scenario.id, database);
 
   const childEnv: NodeJS.ProcessEnv = {
     ...process.env,
-    ...scratchEnv(paths),
+    ...scratchEnv(database),
     ...scenario.env,
     METIS_LLM_BASE_URL: recorder.urlFor(scenario.id),
     METIS_DECISION_BASE_URL: recorder.urlFor(scenario.id),

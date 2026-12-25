@@ -19,17 +19,16 @@ Invalid configuration:
   - app.ownerEmail: METIS_OWNER_EMAIL is required: set it to the instance owner's email address
 ```
 
-| Key in the error                       | Variable                                            |
-| -------------------------------------- | --------------------------------------------------- |
-| `auth.url`, `auth.secret`              | `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`             |
-| `encryption.key`                       | `METIS_ENCRYPTION_KEY`                              |
-| `db.app.url`, `db.app.authToken`       | `DATABASE_URL`, `DATABASE_AUTH_TOKEN`               |
-| `db.mastra.url`, `db.mastra.authToken` | `MASTRA_DATABASE_URL`, `MASTRA_DATABASE_AUTH_TOKEN` |
-| `app.ownerEmail`                       | `METIS_OWNER_EMAIL`                                 |
-| `app.setupCode`                        | `METIS_SETUP_CODE`                                  |
-| `maintenance.since`                    | `METIS_MAINTENANCE`                                 |
-| `drive.spoolDir`                       | `METIS_WORKFLOW_SPOOL_DIR`                          |
-| `rateLimitOverrides`                   | `METIS_RATELIMIT_OVERRIDES`                         |
+| Key in the error                 | Variable                                |
+| -------------------------------- | --------------------------------------- |
+| `auth.url`, `auth.secret`        | `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` |
+| `encryption.key`                 | `METIS_ENCRYPTION_KEY`                  |
+| `db.app.url`, `db.app.authToken` | `DATABASE_URL`, `DATABASE_AUTH_TOKEN`   |
+| `app.ownerEmail`                 | `METIS_OWNER_EMAIL`                     |
+| `app.setupCode`                  | `METIS_SETUP_CODE`                      |
+| `maintenance.since`              | `METIS_MAINTENANCE`                     |
+| `drive.spoolDir`                 | `METIS_WORKFLOW_SPOOL_DIR`              |
+| `rateLimitOverrides`             | `METIS_RATELIMIT_OVERRIDES`             |
 
 ## Core
 
@@ -44,56 +43,49 @@ Invalid configuration:
 
 ## Database
 
-| Variable                     | Kind    | What it does                                                                                                                               | Default |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `METIS_DB_DRIVER`            | Startup | `sqld` (a libSQL server, as on a server the `metis` CLI runs), `turso`, or `local` (a file, for development only, never for a deployment). |         |
-| `DATABASE_URL`               | Startup | The app database: `http(s)://` or `ws(s)://` for sqld, `libsql://` for Turso, `file:` for local.                                           |         |
-| `DATABASE_AUTH_TOKEN`        | Startup | Its token. Required for sqld and Turso.                                                                                                    |         |
-| `MASTRA_DATABASE_URL`        | Startup | The AI memory database. A separate database on the same driver.                                                                            |         |
-| `MASTRA_DATABASE_AUTH_TOKEN` | Startup | Its token. Required for sqld and Turso.                                                                                                    |         |
-| `SQLD_AUTH_JWT_KEY`          | Startup | The public key the server's database server (sqld) checks tokens with. `metis setup` generates it.                                         |         |
-| `SQLD_ADMIN_KEY`             | Startup | The key for the admin access of the server's database server. `metis setup` generates it.                                                  |         |
+| Variable              | Kind    | What it does                                                                                                                               | Default |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `METIS_DB_DRIVER`     | Startup | `sqld` (a libSQL server, as on a server the `metis` CLI runs), `turso`, or `local` (a file, for development only, never for a deployment). |         |
+| `DATABASE_URL`        | Startup | The app's database, which also holds the assistant's chats: `http(s)://` or `ws(s)://` for sqld, `libsql://` for Turso, `file:` for local. |         |
+| `DATABASE_AUTH_TOKEN` | Startup | Its token. Required for sqld and Turso.                                                                                                    |         |
+| `SQLD_AUTH_JWT_KEY`   | Startup | The public key the server's database server (sqld) checks tokens with. `metis setup` generates it.                                         |         |
+| `SQLD_ADMIN_KEY`      | Startup | The key for the admin access of the server's database server. `metis setup` generates it.                                                  |         |
 
-For a sqld server you run yourself, `metis sqld-auth` prints a new `SQLD_AUTH_JWT_KEY` and the token that goes with it, as `DATABASE_AUTH_TOKEN` and `MASTRA_DATABASE_AUTH_TOKEN`. It runs on any computer with the `metis` CLI.
+For a sqld server you run yourself, `metis sqld-auth` prints a new `SQLD_AUTH_JWT_KEY` and the token that goes with it, as `DATABASE_AUTH_TOKEN`. It runs on any computer with the `metis` CLI.
 
-### Create the databases on Turso
+### Create the database on Turso
 
-With Turso, you need two separate databases: one for the app and one for AI memory. Use the [Turso CLI](https://docs.turso.tech/quickstart), signed in to your Turso account. The names below are examples.
+With Turso, you need one database. Use the [Turso CLI](https://docs.turso.tech/quickstart), signed in to your Turso account. The name below is an example.
 
-1. Create the two databases:
+1. Create the database:
 
    ```bash
    turso db create metis-app
-   turso db create metis-memory
    ```
 
-2. Get the URL of each one, and copy it exactly as printed. It starts with `libsql://`.
+2. Get its URL, and copy it exactly as printed. It starts with `libsql://`.
 
    ```bash
    turso db show metis-app --url
-   turso db show metis-memory --url
    ```
 
-3. Create a token for each one:
+3. Create a token for it:
 
    ```bash
    turso db tokens create metis-app
-   turso db tokens create metis-memory
    ```
 
-   Do not use `--read-only`, because the app writes to both databases. If you give a token an end date with `--expiration`, replace it before that date.
+   Do not use `--read-only`, because the app writes to the database. If you give the token an end date with `--expiration`, replace it before that date.
 
 4. Set the variables:
 
-   | Variable                     | Value                        |
-   | ---------------------------- | ---------------------------- |
-   | `METIS_DB_DRIVER`            | `turso`                      |
-   | `DATABASE_URL`               | The URL of `metis-app`.      |
-   | `DATABASE_AUTH_TOKEN`        | The token of `metis-app`.    |
-   | `MASTRA_DATABASE_URL`        | The URL of `metis-memory`.   |
-   | `MASTRA_DATABASE_AUTH_TOKEN` | The token of `metis-memory`. |
+   | Variable              | Value                     |
+   | --------------------- | ------------------------- |
+   | `METIS_DB_DRIVER`     | `turso`                   |
+   | `DATABASE_URL`        | The URL of `metis-app`.   |
+   | `DATABASE_AUTH_TOKEN` | The token of `metis-app`. |
 
-Leave both databases empty. Preflight creates the app's tables, and the AI memory database sets itself up when the app first uses it. In the dashboard's database health checks, the two show as **App database** and **Mastra database**. See Turso's guides to [creating a database](https://docs.turso.tech/cli/db/create), [showing its URL](https://docs.turso.tech/cli/db/show) and [creating a token](https://docs.turso.tech/cli/db/tokens/create).
+Leave the database empty. Preflight creates the tables. In the dashboard's database health check, it shows as **App database**. See Turso's guides to [creating a database](https://docs.turso.tech/cli/db/create), [showing its URL](https://docs.turso.tech/cli/db/show) and [creating a token](https://docs.turso.tech/cli/db/tokens/create).
 
 ## OAuth providers
 
@@ -217,11 +209,11 @@ A decision switch does nothing while the LLM driver is `disabled`, because AI is
 
 ## Cache
 
-| Variable             | Kind           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Default  |
-| -------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `METIS_CACHE_DRIVER` | Starting value | `memory`, `redis` or `upstash`. Sessions are stored in the database, so sign-in works on every process and survives a restart. With `memory`, each process counts rate limits on its own and loses the counts on restart, and a sign-out may not end the session on other processes right away. With `memory`, a new person from mail can also take up to 10 minutes to show in address suggestions and search on another process. Other processes can also show an old list of calendars, address books and saved contacts in search for up to 1 minute, and drive changes for up to 30 seconds. After a custom label is added, renamed or deleted, messages that AI labels left without a label can stay without one for up to 7 days on the other processes. Use `redis` or `upstash` when you run more than one process. | `memory` |
-| `METIS_CACHE_URL`    | Starting value | For `redis`, a `redis://` or `rediss://` URL. For `upstash`, the database's REST URL, which starts with `https://`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |          |
-| `METIS_CACHE_TOKEN`  | Starting value | For `upstash` only: the database's REST token.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |          |
+| Variable             | Kind           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Default  |
+| -------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `METIS_CACHE_DRIVER` | Starting value | `memory`, `redis` or `upstash`. Sessions are stored in the database, so sign-in works on every process and survives a restart. With `memory`, each process counts rate limits on its own and loses the counts on restart, and a sign-out may not end the session on other processes right away. With `memory`, a new person from mail can also take up to 10 minutes to show in address suggestions and search on another process. Other processes can also show an old list of calendars, address books and saved contacts in search for up to 1 minute, and drive changes for up to 30 seconds. After a custom label is added, renamed or deleted, messages that AI labels left without a label can stay without one for up to 7 days on the other processes. Approvals that wait for an answer in Workspace AI are kept in the cache too. With `memory`, a restart loses them, and another process does not know them. The action does not run. If the approval box is still open, answering it says "This was already answered in another tab, or it waited too long. Reload the chat to see where it stands." After a reload, the chat says "Nobody answered in time, so this was not run. Nothing was changed." with **Retry**. Use `redis` or `upstash` when you run more than one process. | `memory` |
+| `METIS_CACHE_URL`    | Starting value | For `redis`, a `redis://` or `rediss://` URL. For `upstash`, the database's REST URL, which starts with `https://`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |          |
+| `METIS_CACHE_TOKEN`  | Starting value | For `upstash` only: the database's REST token.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |          |
 
 The dashboard sets the same values on the **Cache** page under **System**, in the **URL** and **Token** fields. Where to find them on Upstash:
 
@@ -513,7 +505,7 @@ The `503` answer also carries `Cache-Control: no-store`.
 
 No background work runs in maintenance mode. Under the `internal` runner, the app does not start it. A `bullmq` worker that has the variable stays idle. Under `cron`, the tick endpoint answers `503`. See [Background work](/self-hosting/configure/background-work).
 
-The health endpoints do not change, so a load balancer that checks them keeps sending traffic to the instance while the databases answer. To check for maintenance, see [Health checks](/self-hosting/operate/health-checks#maintenance-mode).
+The health endpoints do not change, so a load balancer that checks them keeps sending traffic to the instance while the database answers. To check for maintenance, see [Health checks](/self-hosting/operate/health-checks#maintenance-mode).
 
 On a container platform or Vercel, set the variable on the app (and on the worker, if you run one) and redeploy. To end maintenance, remove it and redeploy. Set it before you stop or move the database, and remove it only once the database answers again.
 

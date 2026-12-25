@@ -1,6 +1,8 @@
+import type { Interrupt, UIMessage } from "@tanstack/ai";
 import { z } from "zod";
 
 import { REFERENCE_TYPES } from "@/ai/references";
+import type { McpToolKey } from "@/ai/roster/keys";
 import { AI_USAGE_FEATURES } from "@/ai/usage-features";
 import { isTwoFactorCodeComplete } from "@/auth/two-factor-code";
 import { connectionCredentialsSchema } from "@/connections/credential-schema";
@@ -15,7 +17,6 @@ import {
 import { TIME_FORMATS } from "@/lib/time-format";
 import { SIGNATURE_HTML_MAX, SIGNATURE_NAME_MAX } from "@/mail/signature-markup";
 import { summaryCardSchema, summarySpecSchema } from "@/mail/summary-catalog";
-import type { McpToolKey } from "@/mastra/roster/keys";
 import { MCP_PRESET_IDS } from "@/mcp/presets";
 import { LOCAL_MAIL_STATES, SEARCH_KINDS } from "@/search/fields";
 import { MAX_SEARCH_LENGTH } from "@/search/query";
@@ -66,6 +67,7 @@ import {
   WORKSPACE_PHISHING_DETECTION_POLICIES,
   WORKSPACE_ROLES,
 } from "@/types/workspace";
+import { decisionAnswerSchema } from "@/workflow/decision";
 import { RUN_SOURCES } from "@/workflow/runtime";
 import {
   edgeSchema,
@@ -511,7 +513,7 @@ export type DashboardAudit = z.infer<typeof dashboardAuditOutputSchema>;
 
 export const dataExportSchema = z.object({
   format: z.literal("metis-suite-export"),
-  version: z.literal(2),
+  version: z.literal(3),
   exportedAt: z.string(),
   notice: z.string(),
   account: z.object({
@@ -617,6 +619,7 @@ export const dataExportSchema = z.object({
     z.object({
       workspace: z.string().nullable(),
       title: z.string(),
+      archived: z.boolean(),
       createdAt: z.string(),
       updatedAt: z.string(),
       messages: z.array(z.any()),
@@ -2505,7 +2508,6 @@ export const dashboardSystemDatabaseOutputSchema = z.object({
   driver: z.string(),
   vendor: systemVendorSchema,
   app: z.string(),
-  mastra: z.string(),
 });
 
 export const classificationSchema = z.enum(CLASSIFICATIONS);
@@ -2582,6 +2584,7 @@ export const assistantThreadSchema = z.object({
 
 export const listAssistantThreadsOutputSchema = z.object({
   threads: z.array(assistantThreadSchema),
+  archived: z.array(assistantThreadSchema),
 });
 
 export const createAssistantThreadInputSchema = workspaceScopeSchema.extend({
@@ -2607,36 +2610,15 @@ export const pinAssistantThreadInputSchema = workspaceScopeSchema.extend({
   pinned: z.boolean(),
 });
 
-export const chatTriggerSchema = z.enum(["submit-message", "regenerate-message"]);
-
-export const mailboxChatInputSchema = mailboxScopeSchema.extend({
-  messages: z.array(z.any()).default([]),
-  trigger: chatTriggerSchema.optional(),
-});
-
-export const calendarChatInputSchema = calendarScopeSchema.extend({
-  messages: z.array(z.any()).default([]),
-  trigger: chatTriggerSchema.optional(),
-});
-
-export const contactsChatInputSchema = addressBookScopeSchema.extend({
-  messages: z.array(z.any()).default([]),
-  trigger: chatTriggerSchema.optional(),
-});
-
-export const driveChatInputSchema = driveScopeSchema.extend({
-  messages: z.array(z.any()).default([]),
-  trigger: chatTriggerSchema.optional(),
-});
-
-export const workspaceChatInputSchema = workspaceScopeSchema.extend({
-  messages: z.array(z.any()).default([]),
-  trigger: chatTriggerSchema.optional(),
-  threadId: z.string().min(1).optional(),
+export const archiveAssistantThreadInputSchema = workspaceScopeSchema.extend({
+  threadId: z.string().min(1),
+  archived: z.boolean(),
 });
 
 export const assistantThreadMessagesOutputSchema = z.object({
-  messages: z.array(z.any()),
+  messages: z.array(z.custom<UIMessage>()),
+  waiting: z.object({ runId: z.string(), pending: z.array(z.custom<Interrupt>()) }).nullable(),
+  answering: z.boolean(),
 });
 
 export const referenceTypeSchema = z.enum(REFERENCE_TYPES);
@@ -3291,24 +3273,13 @@ export const previewDecisionInputSchema = workspaceScopeSchema.extend({
   limit: z.number().int().min(1).max(20).default(10),
 });
 
-const decisionAnswerSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("boolean"), probability: z.number() }),
-  z.object({ type: z.literal("choice"), probabilities: z.record(z.string(), z.number()) }),
-  z.object({
-    type: z.literal("score"),
-    score: z.number(),
-    probabilities: z.record(z.string(), z.number()),
-  }),
-  z.object({ type: z.literal("refusal") }),
-]);
-
 export const previewDecisionOutputSchema = z.object({
   items: z.array(
     z.object({
       messageId: z.string(),
       from: z.string(),
       subject: z.string(),
-      answers: z.record(z.string(), decisionAnswerSchema).nullable(),
+      answers: z.record(z.string(), decisionAnswerSchema.nullable()).nullable(),
     }),
   ),
 });
@@ -3766,6 +3737,7 @@ export const localSearchHitSchema = z.discriminatedUnion("kind", [
     kind: z.literal("chat"),
     ...localHitBase,
     threadId: z.string(),
+    archived: z.boolean(),
   }),
   z.object({
     kind: z.literal("member"),

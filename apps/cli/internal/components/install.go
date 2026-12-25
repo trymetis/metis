@@ -114,7 +114,7 @@ func (runner *Runner) namespaces(st *state.State, env *envfile.File) Hook {
 		if err != nil {
 			return err
 		}
-		names := slices.Clone(sqld.Namespaces)
+		names := []string{sqld.AppNamespace}
 		if _, resend := st.Components.ResendGateway(); resend != nil && resend.Database == "stack" {
 			names = append(names, sqld.ResendNamespace)
 		}

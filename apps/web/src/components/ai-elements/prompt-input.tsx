@@ -32,7 +32,7 @@ import {
 import { Spinner } from "@metis/ui/components/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@metis/ui/components/tooltip";
 import { cn } from "@metis/ui/lib/utils";
-import type { ChatStatus, FileUIPart, SourceDocumentUIPart } from "ai";
+import type { UseChatReturn } from "@tanstack/ai-react";
 import { CornerDownLeftIcon, ImageIcon, Monitor, PlusIcon, SquareIcon, XIcon } from "lucide-react";
 import { nanoid } from "nanoid";
 import type {
@@ -60,6 +60,23 @@ import {
 } from "react";
 
 import { isCoarsePointer } from "@/hooks/use-is-mobile";
+
+export type ChatStatus = UseChatReturn["status"];
+
+interface FileUIPart {
+  type: "file";
+  mediaType: string;
+  filename?: string;
+  url: string;
+}
+
+interface SourceDocumentUIPart {
+  type: "source-document";
+  sourceId: string;
+  mediaType: string;
+  title: string;
+  filename?: string;
+}
 
 // ============================================================================
 // Helpers

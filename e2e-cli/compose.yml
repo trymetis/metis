@@ -21,11 +21,8 @@ services:
           - resend.sqld-external
           - ses.sqld-external
           - one-app.sqld-external
-          - one-mastra.sqld-external
           - two-app.sqld-external
-          - two-mastra.sqld-external
           - load-app.sqld-external
-          - load-mastra.sqld-external
     mem_limit: 1g
     cpus: 1
     pids_limit: 256
@@ -278,8 +275,6 @@ services:
     environment:
       DATABASE_URL: http://app.sqld:8080
       DATABASE_AUTH_TOKEN: replay-opens-no-database
-      MASTRA_DATABASE_URL: http://mastra.sqld:8080
-      MASTRA_DATABASE_AUTH_TOKEN: replay-opens-no-database
     mem_limit: 512m
     cpus: 1
     pids_limit: 128

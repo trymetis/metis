@@ -21,7 +21,7 @@ export default function remoteExportTests() {
     await shell("cli-host", `rm -rf ${OUT} ${LOADED_ENV}`, { check: true });
   });
 
-  test("db export --env-file exports a deployment's outside databases from a machine with no install", async () => {
+  test("db export --env-file exports a deployment's outside database from a machine with no install", async () => {
     const exported = await metis("cli-host", [
       "db",
       "export",
@@ -46,9 +46,8 @@ export default function remoteExportTests() {
     archive.path = `${OUT}/${name}`;
   });
 
-  test("db load loads that archive into two empty databases with every row and sequence", async () => {
+  test("db load loads that archive into an empty database with every row and sequence", async () => {
     const app = external("load-app");
-    const mastra = external("load-mastra");
     const loaded = await metis("cli-host", [
       "db",
       "load",
@@ -59,27 +58,19 @@ export default function remoteExportTests() {
       app.url,
       "--database-token",
       app.token,
-      "--mastra-url",
-      mastra.url,
-      "--mastra-token",
-      mastra.token,
       "--write-env",
       LOADED_ENV,
     ]);
     expect(loaded.code, output(loaded)).toBe(0);
-    expect(output(loaded)).toContain("Loaded both databases");
+    expect(output(loaded)).toContain("Loaded the database");
     expect(output(loaded)).toContain(
       `Run the preflight of Metis ${r.current} or newer with this environment, then deploy it.`,
     );
     const written = await readFile("cli-host", LOADED_ENV);
     expect(written).toContain(`DATABASE_URL=${app.url}`);
-    expect(written).toContain(`MASTRA_DATABASE_URL=${mastra.url}`);
 
     const sourceApp = await fingerprint(external("two-app"));
     expect(Number(sourceApp.rows.user)).toBeGreaterThan(0);
     expect(await fingerprint(app)).toEqual(sourceApp);
-    const sourceMastra = await fingerprint(external("two-mastra"));
-    expect(Object.keys(sourceMastra.rows).length).toBeGreaterThan(0);
-    expect(await fingerprint(mastra)).toEqual(sourceMastra);
   });
 }

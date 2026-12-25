@@ -1,17 +1,18 @@
 import "server-only";
+import { choice, decide, type TokenUsage } from "@tanstack/ai";
 import { and, desc, eq, inArray } from "drizzle-orm";
 
+import { addTokenUsage } from "@/ai/token-usage";
 import { recordAiUsage } from "@/ai/usage";
 import { db } from "@/db";
 import { mailboxLabel, mailLabel } from "@/db/schema";
 import { BUILT_IN_LABELS, type ClassifyItemInput } from "@/server/schema";
 import {
-  decideOne,
   decisionClassifierBatch,
   decisionUsageProvider,
   getDecision,
-  neutralCriteria,
-  topChoice,
+  isDecisionRefusal,
+  neutralOptions,
 } from "@/services/decision";
 import type { Email, MessagesResponse } from "@/types/mail";
 import { labelsApplied } from "@/workflow/hooks";
@@ -225,12 +226,9 @@ export async function setLabelOnMessages(params: {
 
 const DECISION_LABEL_MIN = 0.5;
 const DECISION_MAX_OPTIONS = 255;
-export async function classifyByDecision(
-  mail: MailSession,
-  items: ClassifyItemInput[],
-  customLabels: { key: string; name: string }[],
-): Promise<{ id: string; label: string; confidence: number }[]> {
-  const options = [
+
+function decisionOptions(customLabels: { key: string; name: string }[]) {
+  return [
     ...BUILT_IN_LABELS.map((key) => ({
       key,
       name: resolveLabelName(key, []),
@@ -238,65 +236,80 @@ export async function classifyByDecision(
     })),
     ...customLabels.map((label) => ({ key: label.key, name: label.name })),
   ];
-  if (options.length > DECISION_MAX_OPTIONS) {
+}
+
+export async function awaitingDecision(
+  mail: MailSession,
+  items: ClassifyItemInput[],
+  customLabels: { key: string; name: string }[],
+): Promise<ClassifyItemInput[]> {
+  const count = decisionOptions(customLabels).length;
+  if (count > DECISION_MAX_OPTIONS) {
     console.warn(
-      `[mail/labels] ${options.length} labels exceed the ${DECISION_MAX_OPTIONS} a decision question can carry; skipping classification`,
+      `[mail/labels] ${count} labels exceed the ${DECISION_MAX_OPTIONS} a decision question can carry; skipping classification`,
     );
     return [];
   }
-  const { criteria, keyOf } = neutralCriteria<string>(options);
 
   const targets = items.map((item) => scopeMessage(mail, item.id));
   const unsure = await unsureMessages(targets);
-  const pending = items.filter((_, index) => {
+  return items.filter((_, index) => {
     const target = targets[index];
     return !target || !unsure.has(`${target.mailboxId}:${target.messageId}`);
   });
+}
 
-  async function decide(item: ClassifyItemInput) {
+export async function classifyByDecision(
+  mail: MailSession,
+  items: ClassifyItemInput[],
+  customLabels: { key: string; name: string }[],
+): Promise<{ id: string; label: string; confidence: number }[]> {
+  const { options: labelOptions, keyOf } = neutralOptions<string>(decisionOptions(customLabels));
+
+  async function decideLabel(item: ClassifyItemInput) {
     try {
-      const outcome = await decideOne({
+      const outcome = await decide({
+        adapter: getDecision().adapter,
+        debug: false,
         state: {
           from: item.sender ?? "",
           subject: item.subject ?? "",
           snippet: item.snippet ?? "",
         },
         questions: {
-          label: {
-            type: "choice",
+          label: choice({
             instructions: "Which category fits this email?",
-            criteria,
-          },
+            options: labelOptions,
+          }),
         },
       });
-      return { item, outcome };
+      return { item, asked: true, outcome };
     } catch (err) {
+      if (isDecisionRefusal(err)) return { item, asked: true, outcome: null };
       console.error("[mail/labels] classify decision call failed:", err);
-      return { item, outcome: null };
+      return { item, asked: false, outcome: null };
     }
   }
 
-  const outcomes: Awaited<ReturnType<typeof decide>>[] = [];
+  const outcomes: Awaited<ReturnType<typeof decideLabel>>[] = [];
   const batch = decisionClassifierBatch();
-  for (let i = 0; i < pending.length; i += batch) {
+  for (let i = 0; i < items.length; i += batch) {
     outcomes.push(
       // oxlint-disable-next-line eslint/no-await-in-loop -- batches run one after another to cap concurrent decision-model calls
-      ...(await Promise.all(pending.slice(i, i + batch).map(decide))),
+      ...(await Promise.all(items.slice(i, i + batch).map(decideLabel))),
     );
   }
 
-  const usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
+  let usage: TokenUsage | undefined;
+  let calls = 0;
   const decided: { id: string; label: string; confidence: number }[] = [];
   const undecided: string[] = [];
-  for (const { item, outcome } of outcomes) {
-    if (!outcome) continue;
-    usage.calls++;
-    if (!outcome.refused) {
-      usage.inputTokens += outcome.usage.inputTokens ?? 0;
-      usage.outputTokens += outcome.usage.outputTokens ?? 0;
-    }
-    const top = outcome.refused ? null : topChoice(outcome.answers.label, DECISION_LABEL_MIN);
-    const label = top ? keyOf.get(top.id) : undefined;
+  for (const { item, asked, outcome } of outcomes) {
+    if (!asked) continue;
+    calls++;
+    if (outcome) usage = addTokenUsage(usage, outcome.meta.usage);
+    const top = outcome && outcome.label.probability >= DECISION_LABEL_MIN ? outcome.label : null;
+    const label = top ? keyOf.get(top.value) : undefined;
     if (top && label) {
       decided.push({
         id: item.id,
@@ -308,18 +321,15 @@ export async function classifyByDecision(
     }
   }
 
-  if (usage.calls > 0) {
+  if (calls > 0) {
     recordAiUsage({
       userId: mail.userId,
       workspaceId: mail.workspaceId,
       feature: "classify",
       provider: decisionUsageProvider(),
-      model: getDecision().model.modelId,
-      usage: {
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-      },
-      steps: usage.calls,
+      model: getDecision().adapter.model,
+      usage,
+      steps: calls,
     });
   }
 

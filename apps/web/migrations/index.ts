@@ -20,6 +20,8 @@ import gatewayServers from "./0016_gateway_servers";
 import cleanLinks from "./0017_clean_links";
 import timeFormat from "./0018_time_format";
 import resourceOrder from "./0019_resource_order";
+import assistantThreads from "./0020_assistant_threads";
+import mastraThreads from "./0021_mastra_threads";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -42,4 +44,6 @@ export const MIGRATIONS: readonly Migration[] = [
   cleanLinks,
   timeFormat,
   resourceOrder,
+  assistantThreads,
+  mastraThreads,
 ];

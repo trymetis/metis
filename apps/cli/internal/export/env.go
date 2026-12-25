@@ -80,7 +80,7 @@ func (env *Env) Set(key, value string) {
 
 func (env *Env) Missing() []string {
 	var missing []string
-	for _, key := range append([]string{"DATABASE_URL", "MASTRA_DATABASE_URL"}, requiredKeys...) {
+	for _, key := range append([]string{"DATABASE_URL"}, requiredKeys...) {
 		if strings.TrimSpace(env.values[key]) == "" {
 			missing = append(missing, key)
 		}

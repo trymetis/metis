@@ -64,7 +64,6 @@ export function MailAgentPanel() {
       api="/api/ai/chat/mail"
       body={scope}
       logTag="[mail-agent]"
-      name="Mail AI"
       icon={Mail}
       placeholder="Ask about your emails…"
       emptyLabel={(attached) => (attached > 0 ? "Ask about this email" : "Ask Mail AI")}

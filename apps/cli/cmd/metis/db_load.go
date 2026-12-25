@@ -14,38 +14,34 @@ import (
 )
 
 type dbLoadFlags struct {
-	identity    identityFlags
-	appURL      string
-	appToken    string
-	mastraURL   string
-	mastraToken string
-	authURL     string
-	writeEnv    string
+	identity identityFlags
+	appURL   string
+	appToken string
+	authURL  string
+	writeEnv string
 }
 
 func newDBLoadCommand() *cobra.Command {
 	flags := dbLoadFlags{}
 	cmd := &cobra.Command{
 		Use:   "load FILE",
-		Short: "Load an export into two empty databases and print the environment to deploy with",
+		Short: "Load an export into an empty database and print the environment to deploy with",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDBLoad(cmd.Context(), args[0], flags)
 		},
 	}
 	flags.identity.add(cmd)
-	cmd.Flags().StringVar(&flags.appURL, "database-url", "", "the empty app database (libsql://, https:// or http://)")
+	cmd.Flags().StringVar(&flags.appURL, "database-url", "", "the empty database (libsql://, https:// or http://)")
 	cmd.Flags().StringVar(&flags.appToken, "database-token", "", "its auth token (required)")
-	cmd.Flags().StringVar(&flags.mastraURL, "mastra-url", "", "the empty Mastra database")
-	cmd.Flags().StringVar(&flags.mastraToken, "mastra-token", "", "its auth token (required)")
 	cmd.Flags().StringVar(&flags.authURL, "app-url", "", "the new deployment's address, when it differs from the exported BETTER_AUTH_URL")
 	cmd.Flags().StringVar(&flags.writeEnv, "write-env", "", "write the environment to this file (mode 600) instead of printing it")
 	return cmd
 }
 
 func runDBLoad(ctx context.Context, path string, flags dbLoadFlags) error {
-	if flags.appURL == "" || flags.mastraURL == "" {
-		return errors.New("pass --database-url and --mastra-url: two empty databases to load into")
+	if flags.appURL == "" {
+		return errors.New("pass --database-url: an empty database to load into")
 	}
 	if flags.writeEnv != "" {
 		if _, err := os.Stat(flags.writeEnv); err == nil {
@@ -57,19 +53,17 @@ func runDBLoad(ctx context.Context, path string, flags dbLoadFlags) error {
 		return err
 	}
 	result, err := export.Load(ctx, export.LoadOptions{
-		Archive:     path,
-		Identity:    id,
-		AppURL:      flags.appURL,
-		AppToken:    flags.appToken,
-		MastraURL:   flags.mastraURL,
-		MastraToken: flags.mastraToken,
-		NewAuthURL:  flags.authURL,
-		Logf:        func(format string, args ...any) { ui.Faint("  "+format, args...) },
+		Archive:    path,
+		Identity:   id,
+		AppURL:     flags.appURL,
+		AppToken:   flags.appToken,
+		NewAuthURL: flags.authURL,
+		Logf:       func(format string, args ...any) { ui.Faint("  "+format, args...) },
 	})
 	if err != nil {
 		return err
 	}
-	ui.Done("Loaded both databases")
+	ui.Done("Loaded the database")
 	lines := strings.Join(result.Env.Lines(), "\n") + "\n"
 	if flags.writeEnv != "" {
 		if err := writeNew(flags.writeEnv, []byte(lines), 0o600); err != nil {

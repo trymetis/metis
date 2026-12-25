@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, type Response } from "@playwright/test";
 import { z } from "zod";
 
+import type { Rpc } from "../clients/rpc";
+import type { Account } from "./harness";
+
 export type ChatEndpoint = "mail" | "calendar" | "drive" | "contacts" | "workspace";
 
 const CHAT_LIMIT = 15;
@@ -36,14 +39,27 @@ export async function paceChat(endpoint: ChatEndpoint): Promise<void> {
   writeFileSync(PACING, JSON.stringify({ ...readPacing(), [scope]: recent }));
 }
 
+export function assistantComposer(page: Page): Locator {
+  return page
+    .getByRole("group")
+    .filter({ hasText: "Sensitive actions ask for approval" })
+    .getByRole("textbox");
+}
+
+export async function deleteOpenThread(page: Page, rpc: Rpc, account: Account): Promise<void> {
+  const match = new URL(page.url()).pathname.match(/\/assistant\/([^/]+)$/);
+  if (!match?.[1]) return;
+  const thread = { workspaceSlug: account.workspaceSlug, threadId: match[1] };
+  await rpc("assistant.archiveThread", { ...thread, archived: true });
+  await rpc("assistant.deleteThread", thread);
+}
+
 export function conversation(page: Page): Locator {
   return page.getByRole("log");
 }
 
 export function problem(page: Page): Locator {
-  return conversation(page)
-    .locator("div:has(> button)")
-    .filter({ has: page.getByText(/^.+ hit a problem$/) });
+  return conversation(page).getByRole("alert");
 }
 
 export function chatResponse(page: Page, endpoint: ChatEndpoint): Promise<Response> {

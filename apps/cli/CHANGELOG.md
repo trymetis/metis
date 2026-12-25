@@ -8,7 +8,18 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
+- This CLI works with Metis server releases newer than 0.5.0. For older servers and exports made by them, stay on CLI 0.2.0 (`sudo metis self-update 0.2.0`).
 - On a server whose updater runs under systemd, applying this CLI's catalog after `sudo metis self-update` recreates the app once.
+
+### Changed
+
+- `metis setup` with a database elsewhere asks for one database instead of two.
+- `metis db export` archives hold one database.
+- `metis sqld-auth` prints two lines, the JWT key and `DATABASE_AUTH_TOKEN`.
+
+### Removed
+
+- `--mastra-url` and `--mastra-token` of `metis db move` and `metis db load`: both take one database.
 
 ### Fixed
 

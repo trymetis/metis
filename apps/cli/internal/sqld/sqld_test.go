@@ -16,16 +16,16 @@ func TestCreateNamespaces(t *testing.T) {
 			return
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/namespaces/"), "/create")
-		if name == "mastra" {
+		if name == "resend" {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":"Namespace mastra already exists"}`))
+			_, _ = w.Write([]byte(`{"error":"Namespace resend already exists"}`))
 			return
 		}
 		created = append(created, name)
 	}))
 	defer server.Close()
 	addr := strings.TrimPrefix(server.URL, "http://")
-	if err := CreateNamespaces(context.Background(), addr, "admin-key", "app", "mastra"); err != nil {
+	if err := CreateNamespaces(context.Background(), addr, "admin-key", "app", "resend"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(created, ",") != "app" {

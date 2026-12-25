@@ -45,7 +45,6 @@ type Options struct {
 	Logf       func(format string, args ...any)
 
 	App              *hrana.Client
-	Mastra           *hrana.Client
 	MaintenanceSince *time.Time
 	Extra            []archive.Source
 	LocationKind     string
@@ -66,30 +65,12 @@ type Result struct {
 	MaintenanceSince *time.Time
 }
 
-type databases struct {
-	app    *hrana.Client
-	mastra *hrana.Client
-	source string
-}
-
 func Source(rawURL string) string {
 	parsed, err := url.Parse(rawURL)
 	if err == nil && strings.HasSuffix(parsed.Hostname(), ".turso.io") {
 		return "turso"
 	}
 	return "sqld"
-}
-
-func connect(env *Env) (databases, error) {
-	app, err := hrana.New(env.Get("DATABASE_URL"), env.Get("DATABASE_AUTH_TOKEN"))
-	if err != nil {
-		return databases{}, fmt.Errorf("DATABASE_URL: %w", err)
-	}
-	mastra, err := hrana.New(env.Get("MASTRA_DATABASE_URL"), env.Get("MASTRA_DATABASE_AUTH_TOKEN"))
-	if err != nil {
-		return databases{}, fmt.Errorf("MASTRA_DATABASE_URL: %w", err)
-	}
-	return databases{app: app, mastra: mastra, source: Source(env.Get("DATABASE_URL"))}, nil
 }
 
 func EncryptionKey(encoded string) ([]byte, error) {
@@ -230,23 +211,15 @@ func (opts *Options) defaults() {
 	}
 }
 
-func CheckSpace(ctx context.Context, app, mastra *hrana.Client, dir string) error {
-	return checkSpace(ctx, databases{app: app, mastra: mastra}, dir, nil)
-}
-
-func checkSpace(ctx context.Context, dbs databases, dir string, extra []archive.Source) error {
-	var total int64
+func CheckSpace(ctx context.Context, app *hrana.Client, dir string, extra ...archive.Source) error {
+	total, err := dbcopy.Size(ctx, app)
+	if err != nil {
+		return fmt.Errorf("reading the database size: %w", err)
+	}
 	for _, file := range extra {
 		if info, err := os.Stat(file.Path); err == nil {
 			total += info.Size()
 		}
-	}
-	for _, db := range []*hrana.Client{dbs.app, dbs.mastra} {
-		size, err := dbcopy.Size(ctx, db)
-		if err != nil {
-			return fmt.Errorf("reading the database size: %w", err)
-		}
-		total += size
 	}
 	need := uint64(total) * 2 * 11 / 10
 	free, err := archive.FreeBytes(dir)
@@ -254,7 +227,7 @@ func checkSpace(ctx context.Context, dbs databases, dir string, extra []archive.
 		return fmt.Errorf("checking free space in %s: %w", dir, err)
 	}
 	if free < need {
-		return fmt.Errorf("%s has %d MB free; this export needs about %d MB (the databases are %d MB, copied once in plain form and once encrypted)", dir, free>>20, need>>20, total>>20)
+		return fmt.Errorf("%s has %d MB free; this export needs about %d MB (the database is %d MB, copied once in plain form and once encrypted)", dir, free>>20, need>>20, total>>20)
 	}
 	return nil
 }
@@ -267,14 +240,14 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	if len(opts.Recipients) == 0 {
 		return Result{}, errors.New("pass at least one --recipient public key")
 	}
-	dbs, err := connect(opts.Env)
-	if err != nil {
-		return Result{}, err
+	app := opts.App
+	if app == nil {
+		var err error
+		if app, err = hrana.New(opts.Env.Get("DATABASE_URL"), opts.Env.Get("DATABASE_AUTH_TOKEN")); err != nil {
+			return Result{}, fmt.Errorf("DATABASE_URL: %w", err)
+		}
 	}
-	if opts.App != nil && opts.Mastra != nil {
-		dbs.app, dbs.mastra = opts.App, opts.Mastra
-	}
-	if err := CheckEncryptionKey(ctx, dbs.app, opts.Env.Get("METIS_ENCRYPTION_KEY")); err != nil {
+	if err := CheckEncryptionKey(ctx, app, opts.Env.Get("METIS_ENCRYPTION_KEY")); err != nil {
 		return Result{}, err
 	}
 	result := Result{AppVersion: opts.AppVersion}
@@ -308,13 +281,13 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	if err := archive.CleanStale(opts.OutDir); err != nil {
 		return Result{}, err
 	}
-	if err := checkSpace(ctx, dbs, opts.OutDir, opts.Extra); err != nil {
+	if err := CheckSpace(ctx, app, opts.OutDir, opts.Extra...); err != nil {
 		return Result{}, err
 	}
-	if err := WaitForWork(ctx, dbs.app, opts.LeasePoll, opts.LeaseWait, opts.Now, opts.Logf); err != nil {
+	if err := WaitForWork(ctx, app, opts.LeasePoll, opts.LeaseWait, opts.Now, opts.Logf); err != nil {
 		return Result{}, err
 	}
-	migration, err := lastMigration(ctx, dbs.app)
+	migration, err := lastMigration(ctx, app)
 	if err != nil {
 		return Result{}, err
 	}
@@ -330,18 +303,13 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	defer os.RemoveAll(tmp)
 	files := []archive.Source{
 		{Name: archive.App, Path: filepath.Join(tmp, "app.sqlite")},
-		{Name: archive.Mastra, Path: filepath.Join(tmp, "mastra.sqlite")},
 		{Name: archive.BootEnv, Path: filepath.Join(tmp, "boot.env")},
 	}
 	opts.Logf("copying the app database")
-	if _, err := dbcopy.Dump(ctx, dbs.app, files[0].Path); err != nil {
+	if _, err := dbcopy.Dump(ctx, app, files[0].Path); err != nil {
 		return Result{}, fmt.Errorf("copying the app database: %w", err)
 	}
-	opts.Logf("copying the Mastra database")
-	if _, err := dbcopy.Dump(ctx, dbs.mastra, files[1].Path); err != nil {
-		return Result{}, fmt.Errorf("copying the Mastra database: %w", err)
-	}
-	if err := os.WriteFile(files[2].Path, []byte(boot), 0o600); err != nil {
+	if err := os.WriteFile(files[1].Path, []byte(boot), 0o600); err != nil {
 		return Result{}, err
 	}
 	files = append(files, opts.Extra...)
@@ -352,7 +320,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		CreatedAt:        createdAt,
 		AppVersion:       result.AppVersion,
 		Migration:        migration,
-		Source:           dbs.source,
+		Source:           Source(opts.Env.Get("DATABASE_URL")),
 		MaintenanceSince: result.MaintenanceSince,
 		Recipients:       opts.Recipients,
 		Files:            files,
@@ -398,7 +366,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		result.Cloud = true
 		return result, nil
 	}
-	result.Recorded, result.RecordError = record(ctx, dbs.app, recordInput{
+	result.Recorded, result.RecordError = record(ctx, app, recordInput{
 		createdAt:        createdAt,
 		appVersion:       result.AppVersion,
 		migration:        migration,

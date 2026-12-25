@@ -42,7 +42,7 @@ import {
   Wrench,
 } from "lucide-react";
 
-import type { ToolIcon } from "@/mastra/roster/entry";
+import type { ToolIcon } from "@/ai/roster/entry";
 
 export const TOOL_ICON_COMPONENTS = {
   Archive,

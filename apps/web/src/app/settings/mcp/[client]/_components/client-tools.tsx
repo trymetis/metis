@@ -3,15 +3,15 @@
 import { Button } from "@metis/ui/components/button";
 import { useState } from "react";
 
-import { McpToolPicker } from "@/components/mcp-tool-picker";
-import { usePlatformPolicy } from "@/components/platform-policy-context";
-import { orpc } from "@/lib/orpc";
 import {
   isMcpToolEnabled,
   type McpToolKey,
   type McpToolPrefs,
   mcpToolsFor,
-} from "@/mastra/roster/keys";
+} from "@/ai/roster/keys";
+import { McpToolPicker } from "@/components/mcp-tool-picker";
+import { usePlatformPolicy } from "@/components/platform-policy-context";
+import { orpc } from "@/lib/orpc";
 import type { InstanceRole } from "@/types/instance-role";
 
 type Manifest = ReturnType<typeof mcpToolsFor>;

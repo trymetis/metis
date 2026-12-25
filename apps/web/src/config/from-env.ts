@@ -8,10 +8,6 @@ export function dbConfigFromEnv(e: Env): Record<string, unknown> {
   return {
     driver: e.METIS_DB_DRIVER,
     app: { url: e.DATABASE_URL, authToken: e.DATABASE_AUTH_TOKEN },
-    mastra: {
-      url: e.MASTRA_DATABASE_URL,
-      authToken: e.MASTRA_DATABASE_AUTH_TOKEN,
-    },
   };
 }
 

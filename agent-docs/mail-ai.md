@@ -6,23 +6,23 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [mail.md](mail
 
 ## Code map
 
-| Concern                                  | Where                                                                                                                                                                                                                   |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phishing backend                         | a separate proprietary service, not part of this repository                                                                                                                                                             |
-| Phishing request                         | `src/services/phishing-detection/backend.ts` → `analyzeEmail` · registry `src/services/phishing-detection/registry.ts` → `getPhishingDetection` · drivers `src/services/phishing-detection/drivers/{metis,disabled}.ts` |
-| Phishing backend token                   | `src/auth/backend-token.ts` → `mintBackendToken`                                                                                                                                                                        |
-| Phishing entry points                    | the one analysis `src/ops/phishing.ts` → `analyzeMessage` (refusals as `PhishingRefusal`) · tool body `analyzePhishing` · procedure `ai.analyzePhishing` in `src/server/routes/ai.ts`                                   |
-| Labels: entry and path choice            | `src/mail/classify.ts` → `classifyMessages` (picks the decision or LLM path) · procedure `mail.labels.classify` in `src/server/routes/mail/labels.ts` (adds the rate limit)                                             |
-| Labels: decision path and storage        | `src/mail/labels.ts` → `classifyByDecision`, `setUserLabel`, `DECISION_LABEL_MIN` · `src/mail/classify-unsure.ts` → `unsureMessages`, `markUnsure`, `forgetUnsure`, `UNSURE_TTL_SEC` · table `mailLabel`                |
-| Labels: LLM path                         | prompt `src/mail/classify-prompt.ts` → `classifyPrompt` · agent `src/mastra/agents/classifier.ts` → `classifierAgent`                                                                                                   |
-| Label vocabulary                         | `src/mail/label-meta.ts` → `LABEL_DESCRIPTIONS`                                                                                                                                                                         |
-| Decision options                         | `src/services/decision/decide.ts` → `neutralCriteria`                                                                                                                                                                   |
-| Summary build, refine, gate, link filter | `src/mail/thread-summary.ts` → `buildThreadSummary`, `gateSummary`                                                                                                                                                      |
-| Card schema and spec                     | `src/mail/summary-catalog.ts` → `summaryCardSchema`, `buildSummarySpec`, `summarySpecSchema`                                                                                                                            |
-| Card wording                             | `src/mail/summary-prompt.ts` → `CARD_DEFINITIONS`                                                                                                                                                                       |
-| Input bounding (the caps)                | `src/mail/summary-conversation.ts` → `loadConversation` · `src/mail/structured-data.ts` → `prepareHtml` · `src/mail/attachment-data.ts` → `parseAttachment`, `ATTACHMENT_PARSERS`                                       |
-| Summary cache                            | `src/mail/cache.ts` → `getThreadSummary` · table `mailThreadSummary`                                                                                                                                                    |
-| Rendering and card actions               | `src/app/w/[slug]/m/[mailbox]/[folder]/_components/thread-summary/` → `ThreadSummaryCards`, `SummaryActionsProvider`, `add-to-calendar.tsx`                                                                             |
+| Concern                                  | Where                                                                                                                                                                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phishing backend                         | a separate proprietary service, not part of this repository                                                                                                                                                                  |
+| Phishing request                         | `src/services/phishing-detection/backend.ts` → `analyzeEmail` · registry `src/services/phishing-detection/registry.ts` → `getPhishingDetection` · drivers `src/services/phishing-detection/drivers/{metis,disabled}.ts`      |
+| Phishing backend token                   | `src/auth/backend-token.ts` → `mintBackendToken`                                                                                                                                                                             |
+| Phishing entry points                    | the one analysis `src/ops/phishing.ts` → `analyzeMessage` (refusals as `PhishingRefusal`) · tool body `analyzePhishing` · procedure `ai.analyzePhishing` in `src/server/routes/ai.ts`                                        |
+| Labels: entry and path choice            | `src/mail/classify.ts` → `classifyMessages` (picks the decision or LLM path) · rate limit `src/ops/classify.ts` → `classifyLabels` · procedure `mail.labels.classify` in `src/server/routes/mail/labels.ts`                  |
+| Labels: decision path and storage        | `src/mail/labels.ts` → `awaitingDecision`, `classifyByDecision`, `setUserLabel`, `DECISION_LABEL_MIN` · `src/mail/classify-unsure.ts` → `unsureMessages`, `markUnsure`, `forgetUnsure`, `UNSURE_TTL_SEC` · table `mailLabel` |
+| Labels: LLM path                         | prompt `src/mail/classify-prompt.ts` → `classifyPrompt` · call `src/mail/classify.ts` through `generateObject` ([ai-agents.md](ai-agents.md))                                                                                |
+| Label vocabulary                         | `src/mail/label-meta.ts` → `LABEL_DESCRIPTIONS`                                                                                                                                                                              |
+| Decision options                         | `src/services/decision/decide.ts` → `neutralOptions`                                                                                                                                                                         |
+| Summary build, refine, gate, link filter | `src/mail/thread-summary.ts` → `buildThreadSummary`, `gateSummary`                                                                                                                                                           |
+| Card schema and spec                     | `src/mail/summary-catalog.ts` → `summaryCardSchema`, `buildSummarySpec`, `summarySpecSchema`                                                                                                                                 |
+| Card wording                             | `src/mail/summary-prompt.ts` → `CARD_DEFINITIONS`                                                                                                                                                                            |
+| Input bounding (the caps)                | `src/mail/summary-conversation.ts` → `loadConversation` · `src/mail/structured-data.ts` → `prepareHtml` · `src/mail/attachment-data.ts` → `parseAttachment`, `ATTACHMENT_PARSERS`                                            |
+| Summary cache                            | `src/mail/cache.ts` → `getThreadSummary` · table `mailThreadSummary`                                                                                                                                                         |
+| Rendering and card actions               | `src/app/w/[slug]/m/[mailbox]/[folder]/_components/thread-summary/` → `ThreadSummaryCards`, `SummaryActionsProvider`, `add-to-calendar.tsx`                                                                                  |
 
 ## Rules
 
@@ -50,6 +50,8 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [mail.md](mail
 - **A failed decision call leaves only its own message unlabeled**, asked again on the next render, with no LLM fallback; the other calls still write their labels, unsure keys and usage.
 - **Summaries, phishing results and smart replies are kept in the browser for the session** (`staleTime: Infinity` in `src/hooks/use-email-detail.ts`), since each is keyed by message.
   - A rate-limited smart-replies call retries quietly after the wait; a rate-limited summary or phishing check shows its wait message and retries on its own after it (`retryWhenRateLimited`, `waitingOnRateLimit`).
+- **Only a classify request that asks the model counts toward `mailClassify`.** The list cannot tell a flagged message from a new one, so it sends flagged messages again each time it opens.
+  - `classifyMessages` drops labeled messages and those `awaitingDecision` leaves out, then calls `beforeAsking`, where `classifyLabels` counts the request.
 - **A rate-limited `mail.labels.classify` batch is retried once its wait has passed** (`email-list.tsx`), and no other batch starts meanwhile; any other failure is not retried in that session.
 - **The LLM prompt and the decision options render the label names and descriptions from one table**, `LABEL_DESCRIPTIONS`.
 
@@ -85,7 +87,7 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [mail.md](mail
 
 ## How it works
 
-- **Decision classifier (`decisionEnabled("classifier")`).** `classifyByDecision` asks one `choice` question per message (state `{ from, subject, snippet }`, options through `neutralCriteria`), `decisionClassifierBatch()` calls at a time.
+- **Decision classifier (`decisionEnabled("classifier")`).** `classifyByDecision` asks one `choice` question per message (state `{ from, subject, snippet }`, options through `neutralOptions`), `decisionClassifierBatch()` calls at a time.
 - **Summary cache.** `mail_thread_summary` caches per `(mailboxId, threadKey)`.
   - A cached row is current while the thread's message count and last message's key match it. A message's key is its `Message-ID` header, falling back to its message id (Zoho, and threadless messages).
   - Moving mail between folders changes IMAP and Microsoft message ids but not the `Message-ID`, so archive, delete and restore reuse the cached cards instead of calling the summarizer mid-move, when the label row may not have followed the message yet.

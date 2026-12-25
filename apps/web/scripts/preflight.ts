@@ -57,6 +57,8 @@ function warn(kind: PreflightWarningKind, message: string): void {
   console.warn(`[preflight] ⚠ ${message}`);
 }
 
+for (const warning of migrated.warnings) warn("migration", warning);
+
 const seeded = await seedInstanceConfig();
 const forced =
   forcedKeys.length > 0 ? await forceInstanceConfigKeys(forcedKeys).catch(failForced) : null;

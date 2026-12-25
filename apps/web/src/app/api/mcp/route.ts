@@ -1,14 +1,11 @@
-import type http from "node:http";
-
 import { requireMcpAuth } from "@better-auth/mcp";
-import { toFetchResponse, toReqRes } from "fetch-to-node";
 import type { JWTPayload } from "jose";
 
+import { mcpCall } from "@/ai/mcp/context";
+import { buildMcpServer } from "@/ai/mcp/server";
 import { BANNED_MESSAGE } from "@/auth/ban";
 import { getAuth } from "@/auth/server";
 import { sectionCached } from "@/config/runtime";
-import type { McpAuthInfo } from "@/mastra/mcp/context";
-import { buildMcpServer } from "@/mastra/mcp/server";
 import {
   APP_ORIGIN,
   MCP_AUDIENCE,
@@ -72,30 +69,27 @@ const handle = async (request: Request, jwt: JWTPayload) => {
   );
 
   const authorization = request.headers.get("authorization") ?? "";
-  const { req, res } = toReqRes(request);
-  (req as http.IncomingMessage & { auth?: McpAuthInfo }).auth = {
-    token: authorization.replace(/^Bearer /, ""),
-    clientId: client.clientId,
-    scopes: typeof jwt.scope === "string" ? jwt.scope.split(" ") : [],
-    expiresAt: typeof jwt.exp === "number" ? jwt.exp : 0,
-    extra: {
-      userId: client.userId,
-      userName: client.userName,
-      userEmail: client.userEmail,
-      instanceRole: client.instanceRole,
-      hiddenWorkspaceIds: client.hiddenWorkspaceIds,
-    },
-  };
-
-  const served = mcpServer.startHTTP({
-    url: new URL(request.url),
-    httpPath: "/api/mcp",
-    req,
-    res,
-    options: { serverless: true },
-  });
+  const { clientId, userId, userName, userEmail, instanceRole, hiddenWorkspaceIds } = client;
   try {
-    return await Promise.race([toFetchResponse(res), served.then(() => toFetchResponse(res))]);
+    return await mcpServer.handle(request, {
+      authInfo: {
+        token: authorization.replace(/^Bearer /, ""),
+        clientId,
+        scopes: typeof jwt.scope === "string" ? jwt.scope.split(" ") : [],
+        expiresAt: typeof jwt.exp === "number" ? jwt.exp : 0,
+        extra: { sub: userId },
+      },
+      context: {
+        mcp: mcpCall({
+          userId,
+          userName,
+          userEmail,
+          instanceRole,
+          clientId,
+          hiddenWorkspaceIds,
+        }),
+      },
+    });
   } catch (err) {
     console.error("[mcp]", err);
     return Response.json(

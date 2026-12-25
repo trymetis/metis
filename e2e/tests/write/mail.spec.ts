@@ -1421,10 +1421,10 @@ export default function mailSpecs() {
     const toolbar = box.getByRole("toolbar", { name: "Formatting" });
     await toolbar.getByRole("button", { name: "Stance" }).click();
     await page.getByRole("menuitem", { name: "Accept", exact: true }).click();
-    await expect(body).not.toContainText(COMPOSE_AI.draft.text, { timeout: 60_000 });
+    await expect(body).not.toHaveText(COMPOSE_AI.draft.text, { timeout: 60_000 });
     await expect(body).toContainText(/\w{3,}/);
     await toolbar.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(body).toContainText(COMPOSE_AI.draft.text);
+    await expect(body).toHaveText(COMPOSE_AI.draft.text);
     await closeComposer(page);
     await discardDrafts(rpc, account, subject);
   });

@@ -8,7 +8,7 @@ Use this page to run Metis Suite on a platform that runs container images, such 
 Without the `metis` CLI running your server, a few jobs become yours:
 
 - You create the secrets and set every environment variable on the platform.
-- You provide the two databases, for example on Turso.
+- You provide the database, for example on Turso.
 - You run preflight once for every deploy, before the new version takes traffic.
 - You choose how background work runs, if the platform stops idle containers.
 - You upgrade by deploying a new version. The **Updates** page in the owner dashboard is not available.
@@ -30,11 +30,11 @@ Preflight runs only from the preflight image. The app image does not include it.
 ## Before you start
 
 - **A platform** that can run a public container image, set environment variables, and run a one-off task with an image of your choice.
-- **Two databases.** Use [Turso](https://turso.tech) for both: an app database and an AI memory database, each with its own URL and token. See [Create the databases on Turso](/self-hosting/reference/environment-variables#create-the-databases-on-turso). The app needs no disk of its own, so it does not matter if the platform wipes the container's files.
+- **A database.** Use [Turso](https://turso.tech): one empty database, with its URL and token. See [Create the database on Turso](/self-hosting/reference/environment-variables#create-the-database-on-turso). The app needs no disk of its own, so it does not matter if the platform wipes the container's files.
 - **An `https://` address** for the app: the address the platform gives you, or your own domain pointed at the platform.
 - **OpenSSL**, on your own computer, to generate the secrets.
 
-You can also use a libSQL server (sqld) that you run yourself. The platform must be able to reach it over the network. Set `METIS_DB_DRIVER=sqld`. Both database URLs must start with `http://`, `https://`, `ws://` or `wss://`. Both tokens are required: `DATABASE_AUTH_TOKEN` and `MASTRA_DATABASE_AUTH_TOKEN`. Both databases must exist on the server before the first preflight. To make a matching key and token for it, run `metis sqld-auth` on any computer that has the `metis` CLI. It prints three lines: `SQLD_AUTH_JWT_KEY`, the key sqld checks tokens with, then `DATABASE_AUTH_TOKEN` and `MASTRA_DATABASE_AUTH_TOKEN`, which hold the same token. See [Use the metis CLI from your computer](#use-the-metis-cli-from-your-computer) and the [database variables](/self-hosting/reference/environment-variables#database).
+You can also use a libSQL server (sqld) that you run yourself. The platform must be able to reach it over the network. Set `METIS_DB_DRIVER=sqld`. `DATABASE_URL` must start with `http://`, `https://`, `ws://` or `wss://`. The token, `DATABASE_AUTH_TOKEN`, is required. The database must exist on the server before the first preflight. To make a matching key and token for it, run `metis sqld-auth` on any computer that has the `metis` CLI. It prints two lines: `SQLD_AUTH_JWT_KEY`, the key sqld checks tokens with, and `DATABASE_AUTH_TOKEN`, the token. See [Use the metis CLI from your computer](#use-the-metis-cli-from-your-computer) and the [database variables](/self-hosting/reference/environment-variables#database).
 
 Do not use the `local` database driver on a platform, even with a persistent volume. It is for development only.
 
@@ -97,14 +97,12 @@ Do not use the `local` database driver on a platform, even with a persistent vol
     METIS_DB_DRIVER=turso
     DATABASE_URL=libsql://metis-app-acme.turso.io
     DATABASE_AUTH_TOKEN=your-app-database-token
-    MASTRA_DATABASE_URL=libsql://metis-memory-acme.turso.io
-    MASTRA_DATABASE_AUTH_TOKEN=your-memory-database-token
     METIS_SETUP_CODE=K7QM-2HXP-9RTA
     METIS_OWNER_EMAIL=you@example.com
     ```
 
     Replace every example value with your own. Use the URL that
-    `turso db show` prints for each database with `--url`, for example
+    `turso db show` prints for the database with `--url`, for example
     `turso db show metis-app --url`. It starts with `libsql://`.
 
     - **`BETTER_AUTH_URL`** is the one address people use. It must start
@@ -154,7 +152,7 @@ Do not use the `local` database driver on a platform, even with a persistent vol
     - **Kubernetes:** a Job that runs before you roll out the app.
     - **Google Cloud Run:** a Cloud Run job.
     - **Any platform:** run the preflight image from your own computer or a
-      CI job, wait for it to succeed, then deploy the app. The databases
+      CI job, wait for it to succeed, then deploy the app. The database
       must be reachable from there.
 
       ```bash
@@ -183,8 +181,7 @@ Do not use the `local` database driver on a platform, even with a persistent vol
     it after it exits runs it again and again, and several copies would
     change the database at the same time.
 
-    Preflight applies the release's changes to the app database. The AI
-    memory database sets itself up when the app first uses it. On the first
+    Preflight applies the release's changes to the database. On the first
     run, preflight also stores your starting settings. Later runs store
     starting settings only for a new group of settings that a release adds
     to the dashboard, such as a new card. If a variable later differs from
@@ -286,7 +283,7 @@ Do not use the `local` database driver on a platform, even with a persistent vol
 | Topic                  | On a container platform                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Upgrades               | The **Updates** page does not appear, because it needs the updater on a server the `metis` CLI runs. You upgrade by deploying a new version (see below).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Undo                   | There are no upgrade snapshots, so an upgrade cannot be undone. Back up your databases before every upgrade.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Undo                   | There are no upgrade snapshots, so an upgrade cannot be undone. Back up your database before every upgrade.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | HTTPS                  | The platform serves HTTPS. If you later change the address, update `BETTER_AUTH_URL` and register the new redirect URIs with your OAuth providers. See [OAuth providers](/self-hosting/configure/sign-in-providers). If **Public URL for webhooks and push** is not set, every webhook address changes too, so update the services that call them. Every user's passkeys stop working at the new address, so users add them again. A user with only passkeys signs in with a backup code first. See [Passkeys and your address](/self-hosting/install/domain-and-https#passkeys-and-your-address). |
 | Relayed drives         | WebDAV, FTP, FTPS, SFTP and relayed S3 transfers work on a container that stays running. The **Transfers per user, per process** limit counts on each container separately. See [Drive transfers](/self-hosting/configure/drive-transfers).                                                                                                                                                                                                                                                                                                                                                        |
 | Several app copies     | Use a `redis` or `upstash` cache. Background work is never done twice.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -322,7 +319,7 @@ For `metis config set`, `metis config unset` and `metis connect google`, pass `-
   metis config set --env-file production.env --version 1.2.3 GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com GOOGLE_CLIENT_SECRET=your-client-secret
   ```
 
-  The databases must be reachable from your computer. See [Change settings away from the server](/self-hosting/configure/how-configuration-works#change-settings-away-from-the-server).
+  The database must be reachable from your computer. See [Change settings away from the server](/self-hosting/configure/how-configuration-works#change-settings-away-from-the-server).
 
 - **Set up Google sign-in.** The file must contain `BETTER_AUTH_URL`. See [Set up Google with the metis CLI](/self-hosting/configure/sign-in-providers#set-up-google-with-the-metis-cli).
 
@@ -350,7 +347,7 @@ The CLI stores dashboard settings by passing `METIS__UPDATER__FORCE_UPDATE_CONFI
 
 ## Back up or move
 
-The `metis` CLI on your computer can copy the whole instance into one encrypted file: both databases and the deployment's environment. You make a key once with `metis keygen`, then make the file with `metis db export --env-file production.env --recipient metis-export.pub` while the app is in maintenance. Later you can load it into two new, empty databases with `metis db load`, to restore the instance or move it to another platform or address. See [Export and import](/self-hosting/operate/export-and-import).
+The `metis` CLI on your computer can copy the whole instance into one encrypted file: the database and the deployment's environment. You make a key once with `metis keygen`, then make the file with `metis db export --env-file production.env --recipient metis-export.pub` while the app is in maintenance. Later you can load it into a new, empty database with `metis db load`, to restore the instance or move it to another platform or address. See [Export and import](/self-hosting/operate/export-and-import).
 
 The owner sees every export under **Dashboard**, **System**, **Exports**. To send the file straight to a bucket, add `--out s3://example-backups/metis`. See [Upload to S3](/self-hosting/operate/export-and-import#upload-to-s3).
 
@@ -364,11 +361,10 @@ The owner sees every export under **Dashboard**, **System**, **Exports**. To sen
     read the notes of every release in between.
   </Step>
 
-  <Step title="Back up both databases">
-    Back up the app database and the AI memory database, and keep your
-    encryption key with the backup. See
-    [Backups](/self-hosting/operate/backups). To make one encrypted file
-    of both databases and the environment, see
+  <Step title="Back up the database">
+    Back up the database, and keep your encryption key with the backup.
+    See [Backups](/self-hosting/operate/backups). To make one encrypted
+    file of the database and the environment, see
     [Export and import](/self-hosting/operate/export-and-import).
 
   </Step>

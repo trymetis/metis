@@ -9,7 +9,7 @@ Every member of a workspace can use search, whatever their role. Search shows on
 
 - Every mailbox, calendar, drive and address book in the workspace, and the contacts in the address books it shows. Resources that are not in the workspace do not show. See [Roles and permissions](/guide/reference/roles-and-permissions#who-can-see-each-resource).
 - Drive folders, calendars and address books that the workspace hides stay hidden in search too.
-- **Chats** are only your own Workspace AI conversations.
+- **Chats** are only your own Workspace AI conversations, archived ones too.
 - **Connections** are only your own connected accounts that this workspace uses.
 - Pending invites show only to owners and admins.
 

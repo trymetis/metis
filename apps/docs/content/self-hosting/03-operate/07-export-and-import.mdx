@@ -1,6 +1,6 @@
 ---
 title: Export and import
-description: Copy a whole instance into one encrypted file with the metis CLI, on its server or from your computer, and load it into new databases to restore it or move it.
+description: Copy a whole instance into one encrypted file with the metis CLI, on its server or from your computer, and load it into a new database to restore it or move it.
 ---
 
 An export is one file that holds a whole instance. You make it with the `metis` CLI:
@@ -8,7 +8,7 @@ An export is one file that holds a whole instance. You make it with the `metis` 
 - **On a server the `metis` CLI runs**, you make it on the server with `sudo metis db export`. The CLI puts the app in maintenance and brings it back for you. See [On a server the metis CLI runs](#on-a-server-the-metis-cli-runs).
 - **On a container platform, Vercel or another Node host**, you make it on your own computer, from the deployment's environment file. See [Put the app in maintenance](#put-the-app-in-maintenance) and [Export](#export).
 
-Later you can load it into two new, empty databases, on the same platform or on another one, or restore it onto a new server.
+Later you can load it into a new, empty database, on the same platform or on another one, or restore it onto a new server.
 
 Use it as a backup, or to move your instance to a new platform or a new address. It is the same file either way: what you do with it is your choice.
 
@@ -18,18 +18,17 @@ To download the CLI, see [Install the CLI on your computer](/self-hosting/refere
 
 An export is a file named after the time it was made, in UTC, such as `metis-export-20261111T100000Z.tar`. It holds:
 
-- **The app database**: accounts, workspaces, connections, settings, workflows and the rest of the instance's data.
-- **The AI memory database**: the assistant's memory. The CLI calls it the Mastra database.
+- **The app database**: accounts, workspaces, connections, settings, workflows, the assistant's chats and the rest of the instance's data.
 - **The deployment's environment**: the variables from the environment file, secrets included, such as `METIS_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`. On a server, these are the variables in `/opt/metis-suite/.env`.
 - **The Resend gateway's database**, only in an export made on a server that runs the [Resend gateway](/self-hosting/mail-gateways/resend). The messages the gateway stores are not in it. They stay in the gateway's own storage.
 
 All of them are encrypted to the public keys you name when you export, called recipients. Only a matching private key or passphrase opens them; whatever makes an export cannot read it.
 
-A small part of the file is not encrypted, so you can check an archive without a key. It shows when the archive was made, the Metis Suite release, the last database migration, where the databases came from (`turso` or `sqld`), when maintenance began, the size and checksum of each file, and the fingerprint of each recipient. See [Check an archive](#check-an-archive).
+A small part of the file is not encrypted, so you can check an archive without a key. It shows when the archive was made, the Metis Suite release, the last database migration, where the database came from (`turso` or `sqld`), when maintenance began, the size and checksum of each file, and the fingerprint of each recipient. See [Check an archive](#check-an-archive).
 
-These variables are left out of the archive, because they belong to the old databases or to the moment of the export:
+These variables are left out of the archive, because they belong to the old database or to the moment of the export:
 
-- `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `MASTRA_DATABASE_URL` and `MASTRA_DATABASE_AUTH_TOKEN`
+- `DATABASE_URL` and `DATABASE_AUTH_TOKEN`
 - `METIS_DB_DRIVER`, `SQLD_AUTH_JWT_KEY` and `SQLD_ADMIN_KEY`
 - `METIS_MAINTENANCE`, so a loaded instance starts out of maintenance
 - `METIS_UPDATER_SOCKET`, `METIS_ADMIN_SOCKET` and `METIS__UPDATER__FORCE_UPDATE_CONFIG_KEYS`
@@ -37,7 +36,7 @@ These variables are left out of the archive, because they belong to the old data
 
 Everything else goes in.
 
-An archive loads only into empty databases, and only on the release it came from or a newer one. The preflight of an older release refuses the database.
+An archive loads only into an empty database, and only on the release it came from or a newer one. The preflight of an older release refuses the database.
 
 ## Make a key
 
@@ -132,7 +131,7 @@ It works in this order, and prints a faint line for each step:
 
 1. It puts the site in maintenance. When Caddy serves your domain, Caddy starts to give the maintenance answers, then the app and the workers are stopped (`putting the site in maintenance`, `stopping metis-app`, `stopping metis-worker-1` and so on). Without a domain, or behind your own proxy or tunnel, the app and the workers restart in maintenance mode (`putting the app in maintenance`).
 2. If the Resend gateway runs on this server, it stops the gateway and copies the gateway's database (`copying the Resend gateway's database (its stored messages are not copied)`).
-3. It waits for running background work to finish (`waiting for 2 running workflow runs and 0 ticks to finish`, only if there is any), then copies both databases and encrypts the archive (`copying the app database`, `copying the Mastra database`, `encrypting the archive`).
+3. It waits for running background work to finish (`waiting for 2 running workflow runs and 0 ticks to finish`, only if there is any), then copies the database and encrypts the archive (`copying the app database`, `encrypting the archive`).
 4. After it prints the result (shown below), it starts the Resend gateway again and takes the app out of maintenance (`taking the app out of maintenance`). When Caddy serves your domain, it then waits until the app answers and lets Caddy serve it again (`taking the site out of maintenance`).
 
 While it runs, people see the maintenance page. When Caddy serves your domain, that is Caddy's plain maintenance page, with the status `503`. Without a domain, or behind your own proxy, it is the app's own maintenance page. See [Upgrade and undo](/self-hosting/operate/upgrade-and-undo#upgrade) for both. Before it takes the app out of maintenance, it prints:
@@ -146,7 +145,7 @@ Copy it off this server; an export on the server's own disk does not survive los
 
 <Shot
   name="self-hosting/terminal-db-export"
-  alt="The metis db export command putting the app in maintenance, copying the app and Mastra databases and encrypting the archive, then printing the exported file with its size, release and key, and taking the app out of maintenance"
+  alt="The metis db export command putting the app in maintenance, copying the app database and encrypting the archive, then printing the exported file with its size, release and key, and taking the app out of maintenance"
 />
 
 The line after "Encrypted to" says whether the owner's **Exports** page lists the export. See [What it prints](#what-it-prints) for the other lines it can show.
@@ -227,10 +226,9 @@ The same command brings the app back when the CLI could not. A command says so w
     name with `--version`. If that release is older than the archive's, it stops with
     "This export needs Metis 1.4.0 or later; run sudo metis self-update."
 
-    Before the app starts for the first time, setup loads both databases
-    and prints a faint line for each:
-    `loading the app database from the export` and
-    `loading the Mastra database from the export`. It prints no setup code. At the end, it
+    Before the app starts for the first time, setup loads the database
+    and prints the faint line
+    `loading the app database from the export`. It prints no setup code. At the end, it
     prints, for example, "Sign in at https://mail.example.com with an
     account from the export." Behind your own proxy, the routes your
     proxy needs come right before that line, under "Your proxy or tunnel
@@ -241,14 +239,14 @@ The same command brings the app back when the CLI could not. A command says so w
 
 The restored server keeps the instance's secrets from the archive, such as `METIS_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`, and adds its own database settings. People sign in with their usual accounts, and their connections keep working.
 
-To restore into Turso or another sqld, pass the databases as for [Use Turso or your own database server](/self-hosting/install/install-with-bootstrap#use-turso-or-your-own-database-server). Setup loads the archive into them instead. Both must be empty.
+To restore into Turso or another sqld, pass the database as for [Use Turso or your own database server](/self-hosting/install/install-with-bootstrap#use-turso-or-your-own-database-server). Setup loads the archive into it instead. It must be empty.
 
 At the end, setup can print these notes:
 
 - **When the address changes**, it warns, for example: "BETTER_AUTH_URL changes from https://mail.example.com to http://localhost:3000, so register the Google, Microsoft and Zoho redirect URIs again for the new address, and every MCP client must sign in again." A second warning follows: "Passkeys belong to the address users open, so a new address stops every user's passkeys working: users sign in with their authenticator app or a backup code, add new passkeys, then remove the old ones." Then do the steps in [Move to a new address](#move-to-a-new-address).
 - **When the archive holds the Resend gateway's database**, it prints "The export holds a Resend gateway's database. Setup does not restore it; metis export decrypt writes it as gateway-resend.sqlite."
 
-If the restore fails once setup starts installing, for example while it loads the databases or runs preflight, setup removes what it made and says "Restoring the export failed, so setup removed what it had made; fix the cause and run setup again." Fix the cause and run the same command again.
+If the restore fails once setup starts installing, for example while it loads the database or runs preflight, setup removes what it made and says "Restoring the export failed, so setup removed what it had made; fix the cause and run setup again." Fix the cause and run the same command again.
 
 Setup does not restore:
 
@@ -257,41 +255,36 @@ Setup does not restore:
 - **The files on Server storage.** No export holds them. Copy them yourself.
 - **The Resend gateway's database and its stored messages.** Set up the gateway again. See [Set up the Resend gateway](/self-hosting/mail-gateways/resend).
 
-### Move the databases off the server
+### Move the database off the server
 
-To move a server's two databases to Turso or to a sqld server elsewhere, create two new, empty databases there. Then run:
+To move a server's database to Turso or to a sqld server elsewhere, create a new, empty database there. Then run:
 
 ```bash
 sudo metis db move \
   --to libsql://metis-new-acme.turso.io \
-  --token your-app-db-token \
-  --mastra-url libsql://metis-new-mastra-acme.turso.io \
-  --mastra-token your-mastra-db-token
+  --token your-database-token
 ```
 
-It asks **Move both databases?**: "The app goes into maintenance, both databases are copied to libsql://metis-new-acme.turso.io and libsql://metis-new-mastra-acme.turso.io, and the app comes back on them. The current databases are left as they are." Answer **Yes**, or pass `--yes`. If you answer **No**, it stops with "Nothing changed."
+It asks **Move the database?**: "The app goes into maintenance, its database is copied to libsql://metis-new-acme.turso.io, and the app comes back on it. The current database is left as it is." Answer **Yes**, or pass `--yes`. If you answer **No**, it stops with "Nothing changed."
 
-| Flag             | What it does                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `--to`           | The empty app database: its `libsql://` address on Turso, or its `http://`, `https://`, `ws://` or `wss://` address on a sqld server. |
-| `--token`        | Its token. Required.                                                                                                                  |
-| `--mastra-url`   | The empty AI memory database, in the same form.                                                                                       |
-| `--mastra-token` | Its token. Required.                                                                                                                  |
-| `--yes`          | Go ahead without asking.                                                                                                              |
+| Flag      | What it does                                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--to`    | The empty database. Required. Its `libsql://` address on Turso, or its `http://`, `https://`, `ws://` or `wss://` address on a sqld server. |
+| `--token` | Its token. Required.                                                                                                                        |
+| `--yes`   | Go ahead without asking.                                                                                                                    |
 
-Before it changes anything, it checks the two databases, as [`metis db load` does](#when-loading-stops):
+Before it changes anything, it checks the new database, as [`metis db load` does](#when-loading-stops). It can stop with:
 
 - "`--to`: `"postgres://db"` needs a libsql:// address (Turso) or an http(s):// or ws(s):// address (sqld)."
-- "`--to` and `--mastra-url` must both be Turso (libsql://) or both be sqld (http(s):// or ws(s)://), because the app runs one database driver."
-- "Pass `--token` and `--mastra-token`: the app needs a token for each database."
+- "Pass `--token`: the app needs a token for its database."
 - "`--to`: the target database is not empty", which names something the database already holds
 
-Then it puts the site in maintenance, as `sudo metis db export` does (see [Export the server](#export-the-server)), copies both databases and prints "Copied both databases". It switches the app to the new databases, runs preflight and starts the app on them. When Caddy serves your domain, Caddy keeps giving the maintenance answers until the app answers on the new databases. Then it prints "Metis runs on the new databases". If the old databases were on the server's sqld, it also prints one of these:
+Then it puts the site in maintenance, as `sudo metis db export` does (see [Export the server](#export-the-server)), copies the database (`copying the database`) and prints "Copied the database". It switches the app to the new database, runs preflight and starts the app on it. When Caddy serves your domain, Caddy keeps giving the maintenance answers until the app answers on the new database. Then it prints "Metis runs on the new database". If the old database was on the server's sqld, it also prints one of these:
 
 - "sqld keeps the old copy. Once you are sure, remove it with sudo metis remove sqld `--purge`."
 - "sqld keeps the old copy and still serves the Resend gateway.", when the Resend gateway keeps its database on the server's sqld.
 
-If the copy fails, the app comes out of maintenance and keeps running on the old databases. If a new database is no longer empty, empty it before you try again. If the switch fails after the copy, the error ends ".env already names the new databases; fix the cause, then run sudo metis apply." Fix the cause, then run `sudo metis apply`.
+If the copy fails, the app comes out of maintenance and keeps running on the old database. If the new database is no longer empty, empty it before you try again. If the switch fails after the copy, the error ends ".env already names the new database; fix the cause, then run sudo metis apply." Fix the cause, then run `sudo metis apply`.
 
 ### While an export or a move runs
 
@@ -303,7 +296,7 @@ Upgrades and undo are refused too, with `metis update` and `metis undo`. The mes
 
 On a server the `metis` CLI runs, skip this section and the next two: `sudo metis db export` handles maintenance itself. See [On a server the metis CLI runs](#on-a-server-the-metis-cli-runs).
 
-An export needs the app in maintenance mode, so that nothing changes the databases while the CLI copies them.
+An export needs the app in maintenance mode, so that nothing changes the database while the CLI copies it.
 
 <Steps>
   <Step title="Set METIS_MAINTENANCE">
@@ -319,7 +312,7 @@ An export needs the app in maintenance mode, so that nothing changes the databas
   </Step>
 </Steps>
 
-While the app is in maintenance, people see a maintenance page and nothing is written to the databases.
+While the app is in maintenance, people see a maintenance page and nothing is written to the database.
 
 ## Export
 
@@ -331,9 +324,9 @@ metis db export --env-file production.env --recipient metis-export.pub
 
 The environment file, here `production.env`, has the same variables as the app, one `KEY=value` per line. Blank lines and lines that start with `#` are skipped. If a value is in double or single quotes, the quotes are removed. Inside double quotes, `\n` becomes a line break. Windows line endings are fine. A line that starts with `export`, or any other line that is not `KEY=value`, stops it with, for example, "production.env: line 3 is not KEY=VALUE."
 
-Your computer must be able to reach both databases, with the tokens in the file.
+Your computer must be able to reach the database, with the token in the file.
 
-The export reads the databases over the network, so it works only with databases on a sqld server or on Turso. Databases on `METIS_DB_DRIVER=local`, which keeps them in files, cannot be exported.
+The export reads the database over the network, so it works only with a database on a sqld server or on Turso. A database on `METIS_DB_DRIVER=local`, which keeps it in a file, cannot be exported.
 
 | Flag            | What it does                                                                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -352,11 +345,11 @@ The export reads the databases over the network, so it works only with databases
 
 The export checks these, in order, and stops at the first problem:
 
-1. **The required variables.** `DATABASE_URL`, `MASTRA_DATABASE_URL`, `METIS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and `METIS_OWNER_EMAIL` must each have a value. It names every one that is missing or empty, for example: "The environment lacks METIS_ENCRYPTION_KEY, BETTER_AUTH_SECRET; a platform that hides sensitive values on pull needs them added to the file by hand." If you downloaded the file from your platform, check it, and add any value the platform did not give you.
-2. **The database addresses.** `DATABASE_URL` and `MASTRA_DATABASE_URL` must be the addresses of databases on a sqld server or on Turso. Otherwise it stops with, for example, "DATABASE_URL: `"file:./metis.db"` is not a libSQL URL; use the sqld or Turso URL (libsql://, https:// or http://)." For the AI memory database, the message starts with "MASTRA_DATABASE_URL:" instead.
+1. **The required variables.** `DATABASE_URL`, `METIS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and `METIS_OWNER_EMAIL` must each have a value. It names every one that is missing or empty, for example: "The environment lacks METIS_ENCRYPTION_KEY, BETTER_AUTH_SECRET; a platform that hides sensitive values on pull needs them added to the file by hand." If you downloaded the file from your platform, check it, and add any value the platform did not give you.
+2. **The database address.** `DATABASE_URL` must be the address of a database on a sqld server or on Turso. Otherwise it stops with, for example, "DATABASE_URL: `"file:./metis.db"` is not a libSQL URL; use the sqld or Turso URL (libsql://, https:// or http://)."
 3. **The encryption key.** It must be the key the instance runs with. Otherwise it stops with "METIS_ENCRYPTION_KEY does not open this database's stored settings, so it is not the key this instance runs with; an export made with it could never be read." A key in the wrong format stops it with "METIS_ENCRYPTION_KEY must be 32 bytes, base64-encoded."
 4. **Maintenance.** It asks the app's address whether it is in maintenance. If not, it stops with "The app is not in maintenance. Set METIS_MAINTENANCE on the app and redeploy, then run this again." If you just redeployed, wait for the redeploy to finish and run it again.
-5. **Free space** in the `--out` folder, or in the current folder when you upload to S3. It needs about twice the size of both databases, plus a margin.
+5. **Free space** in the `--out` folder, or in the current folder when you upload to S3. It needs about twice the size of the database, plus a margin.
 6. **Running background work.** It waits for work that was running when maintenance began to finish, for up to 5 minutes. If work is still running after that, it stops with "Work is still running; a worker on another host may be missing METIS_MAINTENANCE." Set the variable on that worker, redeploy it and run the export again.
 
 None of these checks changes anything.
@@ -365,7 +358,7 @@ A variable whose value holds a line break cannot go into the archive. The export
 
 ### What it prints
 
-While it works, it prints `copying the app database`, `copying the Mastra database` and `encrypting the archive`. Then:
+While it works, it prints `copying the app database` and `encrypting the archive`. Then:
 
 ```
 Exported metis-export-20261111T100000Z.tar (48.2 MB) from Metis 1.4.0
@@ -385,7 +378,7 @@ The CLI records every export in the instance, so the owner sees it on the **Expo
 The app stays in maintenance. What you do next depends on why you exported:
 
 - **For a backup**, remove `METIS_MAINTENANCE` from the app and the worker, and redeploy. Keep the archive and your private key in different places.
-- **For a move**, leave the old app in maintenance, so nobody changes data there. Then [load the archive](#load-an-export) into the new databases.
+- **For a move**, leave the old app in maintenance, so nobody changes data there. Then [load the archive](#load-an-export) into the new database.
 
 ### When the app is already down
 
@@ -399,7 +392,7 @@ metis db export \
   --app-version 1.4.0
 ```
 
-Use it only when nothing can write to the databases. `metis export inspect` then shows "Maintenance since not recorded (exported with `--force`)".
+Use it only when nothing can write to the database. `metis export inspect` then shows "Maintenance since not recorded (exported with `--force`)".
 
 ## Upload to S3
 
@@ -455,20 +448,18 @@ With `--keep-local`, the "Exported" line names the local file, and the next line
 
 ## Load an export
 
-Loading puts an archive into two new, empty databases: one for the app and one for the AI memory. For example, create two new databases on Turso. Both must be the same kind: both on Turso, or both on a sqld server. See [Create the databases on Turso](/self-hosting/reference/environment-variables#create-the-databases-on-turso).
+Loading puts an archive into a new, empty database, on Turso or on a sqld server. For example, create a new database on Turso. See [Create the database on Turso](/self-hosting/reference/environment-variables#create-the-database-on-turso).
 
 <Steps>
   <Step title="Load the archive">
     On your computer, run `metis db load` with the archive, your private
-    key and the two new databases:
+    key and the new database:
 
     ```bash
     metis db load metis-export-20261111T100000Z.tar \
       --identity metis-export.key \
       --database-url libsql://metis-new-acme.turso.io \
-      --database-token your-app-db-token \
-      --mastra-url libsql://metis-new-mastra-acme.turso.io \
-      --mastra-token your-mastra-db-token \
+      --database-token your-database-token \
       --write-env production-new.env
     ```
 
@@ -479,15 +470,15 @@ Loading puts an archive into two new, empty databases: one for the app and one f
   </Step>
 
   <Step title="Check the environment">
-    The CLI prints "Loaded both databases". With `--write-env`, it writes
+    While it works, the CLI prints `decrypting the archive` and
+    `loading the app database`, then "Loaded the database". With `--write-env`, it writes
     the environment to deploy with into `production-new.env`, which only
     you can read, and prints "Wrote the environment to
     production-new.env". Without it, it prints the environment.
 
     The environment is the archive's variables, plus the new database
-    variables: `DATABASE_URL`, `DATABASE_AUTH_TOKEN`,
-    `MASTRA_DATABASE_URL`, `MASTRA_DATABASE_AUTH_TOKEN` and
-    `METIS_DB_DRIVER` (`turso` for `libsql://` addresses, `sqld` for the
+    variables: `DATABASE_URL`, `DATABASE_AUTH_TOKEN` and
+    `METIS_DB_DRIVER` (`turso` for a `libsql://` address, `sqld` for the
     others). Add any variable you left out with `--drop-env`.
 
   </Step>
@@ -508,27 +499,25 @@ Loading puts an archive into two new, empty databases: one for the app and one f
 
 The loaded instance starts out of maintenance, because `METIS_MAINTENANCE` is not in the archive.
 
-| Flag               | What it does                                                                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--identity`       | The private key file the archive was encrypted to, such as `metis-export.key`.                                                                  |
-| `--passphrase`     | Ask for the passphrase the archive was encrypted to. Use it instead of `--identity`.                                                            |
-| `--database-url`   | The empty app database: its `libsql://` address on Turso, or its `http://`, `https://`, `ws://` or `wss://` address on a sqld server. Required. |
-| `--database-token` | Its token. Required.                                                                                                                            |
-| `--mastra-url`     | The empty AI memory database, in the same form. Required.                                                                                       |
-| `--mastra-token`   | Its token. Required.                                                                                                                            |
-| `--app-url`        | The new deployment's address, when it differs from the old one. See [Move to a new address](#move-to-a-new-address).                            |
-| `--write-env`      | Write the environment to this file instead of printing it. If the file already exists, the command stops.                                       |
+| Flag               | What it does                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--identity`       | The private key file the archive was encrypted to, such as `metis-export.key`.                                                              |
+| `--passphrase`     | Ask for the passphrase the archive was encrypted to. Use it instead of `--identity`.                                                        |
+| `--database-url`   | The empty database: its `libsql://` address on Turso, or its `http://`, `https://`, `ws://` or `wss://` address on a sqld server. Required. |
+| `--database-token` | Its token. Required.                                                                                                                        |
+| `--app-url`        | The new deployment's address, when it differs from the old one. See [Move to a new address](#move-to-a-new-address).                        |
+| `--write-env`      | Write the environment to this file instead of printing it. If the file already exists, the command stops.                                   |
 
 ### When loading stops
 
-Before it changes anything, the command checks the two databases:
+Before it changes anything, the command checks the new database:
 
-- **Each address must be one the app accepts.** Otherwise it stops with, for example, "`--database-url`: `"postgres://db"` needs a libsql:// address (Turso) or an http(s):// or ws(s):// address (sqld)."
-- **Both must be the same kind.** Otherwise it stops with "`--database-url` and `--mastra-url` must both be Turso (libsql://) or both be sqld (http(s):// or ws(s)://), because the app runs one database driver."
-- **Both tokens are needed.** Otherwise it stops with "Pass `--database-token` and `--mastra-token`: the app needs a token for each database."
-- **Both must be empty.** Otherwise it stops with a message such as "`--database-url`: the target database is not empty", which names something the database already holds.
+- **An address is needed.** Without one, it stops with "Pass `--database-url`: an empty database to load into."
+- **The address must be one the app accepts.** Otherwise it stops with, for example, "`--database-url`: `"postgres://db"` needs a libsql:// address (Turso) or an http(s):// or ws(s):// address (sqld)."
+- **A token is needed.** Without one, it stops with "Pass `--database-token`: the app needs a token for its database."
+- **The database must be empty.** Otherwise it stops with a message such as "`--database-url`: the target database is not empty", which names something the database already holds.
 
-It loads the app database first, then the AI memory database. If loading the AI memory database fails, the app database is already loaded. Empty both databases and run the command again.
+If loading fails partway, the database may no longer be empty. Empty it and run the command again.
 
 Other messages:
 
@@ -547,9 +536,7 @@ To serve the moved instance at another address, pass the new address with `--app
 metis db load metis-export-20261111T100000Z.tar \
   --identity metis-export.key \
   --database-url libsql://metis-new-acme.turso.io \
-  --database-token your-app-db-token \
-  --mastra-url libsql://metis-new-mastra-acme.turso.io \
-  --mastra-token your-mastra-db-token \
+  --database-token your-database-token \
   --app-url https://mail.example.org \
   --write-env production-new.env
 ```
@@ -579,24 +566,23 @@ It needs no key. It prints:
 metis-export-20261111T100000Z.tar
   Created           2026-11-11T10:00:00Z
   Metis version     1.4.0
-  Last migration    0009_mail_signatures
+  Last migration    0021_mastra_threads
   Source            turso
   Maintenance since 2026-11-11T09:50:00Z
-  File              app.sqlite.gz.enc (41.7 MB)
-  File              mastra.sqlite.gz.enc (6.5 MB)
+  File              app.sqlite.gz.enc (48.2 MB)
   File              boot.env.gz.enc (1.2 KB)
   Recipient         3f2a9c0d4b1e8a7f6c5d2e1b0a9f8e7d
   Recipient         a1b2c3d4e5f60718293a4b5c6d7e8f90 (passphrase)
 ```
 
-A recipient marked "(passphrase)" is a passphrase key. Then it prints "All 3 files match their checksums".
+A recipient marked "(passphrase)" is a passphrase key. Then it prints "All 2 files match their checksums".
 
 <Shot
   name="self-hosting/terminal-export-inspect"
-  alt="The metis export inspect command printing the archive name, when it was created, its Metis release and last migration, the source sqld, when maintenance began, three encrypted files with their sizes and one recipient, and ending with All 3 files match their checksums"
+  alt="The metis export inspect command printing the archive name, when it was created, its Metis release and last migration, the source sqld, when maintenance began, two encrypted files with their sizes and one recipient, and ending with All 2 files match their checksums"
 />
 
-An export made on a server that runs the Resend gateway lists a fourth file, `gateway-resend.sqlite.gz.enc`, and ends with "All 4 files match their checksums".
+An export made on a server that runs the Resend gateway lists a third file, `gateway-resend.sqlite.gz.enc`, and ends with "All 3 files match their checksums".
 
 If the archive is damaged, it prints one line for each problem, such as "app.sqlite.gz.enc is missing", and stops with "metis-export-20261111T100000Z.tar is damaged."
 
@@ -615,7 +601,6 @@ Pass `--passphrase` instead of `--identity` for a passphrase key. Without `--out
 It writes these files, which only you can read:
 
 - `app.sqlite`, the app database. It opens in `sqlite3`.
-- `mastra.sqlite`, the AI memory database.
 - `boot.env`, the archived environment.
 - `gateway-resend.sqlite`, the Resend gateway's database, when the archive holds one.
 
@@ -626,7 +611,7 @@ If one of these files already exists in the folder, it stops. If anything fails,
 ## Limits
 
 - **A passphrase key is only as strong as the passphrase.** Anyone with an archive can try passphrases on their own computer, as often as they like. Use a long one.
-- **Plain copies sit on your disk for a short time.** While an export or a load runs, the CLI keeps unencrypted copies of the databases in a hidden folder that only you can read. For an export, the folder is in the `--out` folder, or in the current folder when you upload to S3. For a load, it is beside the archive. On a server, it is in the install folder, in the exports folder, or beside the install folder for a restore with `metis setup`. The CLI removes it when it finishes. If it crashed, the next run removes it.
+- **Plain copies sit on your disk for a short time.** While an export or a load runs, the CLI keeps unencrypted copies of the data in a hidden folder that only you can read. For an export, the folder is in the `--out` folder, or in the current folder when you upload to S3. For a load, it is beside the archive. On a server, it is in the install folder, in the exports folder, or beside the install folder for a restore with `metis setup`. The CLI removes it when it finishes. If it crashed, the next run removes it.
 - **On a server, exports sit on the server's own disk**, in `/opt/metis-suite/exports`, unless you upload them to S3. They are lost with that disk. Copy each one somewhere else.
 - **The Exports page lists where each archive was written, not where it is now.** Metis does not check that a file is still there. If you move or delete an archive, the page still shows the old place.
 - **An archive does not list itself.** The CLI records an export right after it finishes the archive and any upload. So an instance restored or loaded from an archive lists the exports made before that one, with the old address after "From".

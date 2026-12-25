@@ -1,5 +1,5 @@
 import "server-only";
-import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
+import { createTypesafeDecider } from "@tanstack/ai-typesafe";
 
 import type { SystemOneDecisionConfig } from "@/config/schema";
 
@@ -8,9 +8,11 @@ import type { DecisionDriver } from "../types";
 const KEYLESS_PLACEHOLDER = "metis-keyless";
 
 export function createSystemOneDriver(cfg: SystemOneDecisionConfig): DecisionDriver {
-  const provider = createTypeSafeAi({
-    baseURL: cfg.baseURL,
-    apiKey: cfg.apiKey ?? KEYLESS_PLACEHOLDER,
-  });
-  return { kind: "systemone", model: provider.decisionModel(cfg.model) };
+  const endpoint = `${cfg.baseURL.replace(/\/+$/, "")}/systemone`;
+  return {
+    kind: "systemone",
+    adapter: createTypesafeDecider(cfg.model, cfg.apiKey ?? KEYLESS_PLACEHOLDER, {
+      fetch: (_url, init) => fetch(endpoint, init),
+    }),
+  };
 }

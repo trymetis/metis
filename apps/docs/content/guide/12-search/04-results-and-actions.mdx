@@ -83,13 +83,19 @@ The row shows the name of the folder the file is in, and **Filter by folder** ap
 
 ## Chats
 
-Your own Workspace AI conversations. The preview shows the last 6 messages, each marked **You** or **Assistant**.
+Your own Workspace AI conversations, [archived](/guide/assistant/use-workspace-ai#archive-a-conversation) ones too. The preview shows the last 6 messages, each marked **You** or **Assistant**.
 
-| Action     | What it does                                                         |
-| ---------- | -------------------------------------------------------------------- |
-| **Open**   | Opens the conversation in Workspace AI.                              |
-| **Rename** | Asks for a new title.                                                |
-| **Delete** | Asks you to confirm, then deletes the chat and its history for good. |
+| Action      | What it does                                                             | When you see it               |
+| ----------- | ------------------------------------------------------------------------ | ----------------------------- |
+| **Open**    | Opens the conversation in Workspace AI.                                  | Always                        |
+| **Rename**  | Asks for a new title.                                                    | Always                        |
+| **Archive** | Moves the chat to the archive, and unpins it. A message says "Archived". | When the chat is not archived |
+| **Restore** | Moves the chat back to the main list. A message says "Restored".         | When the chat is archived     |
+| **Delete**  | Asks you to confirm, then deletes the chat and its history for good.     | When the chat is archived     |
+
+**Archive** and **Restore** close the search window. To delete a chat that is not archived, archive it first. Then find it in search again and pick **Delete**. **Delete “Invoices”?** opens (with the chat's title). Click **Delete chat**, and you see "Chat deleted".
+
+If an action does not work, a red message says why, or says "That did not work". Try again.
 
 ## Members
 

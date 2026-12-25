@@ -106,17 +106,9 @@ func (fx *fromExport) loader(stk *stack.Stack, env *envfile.File) components.Hoo
 		if err != nil {
 			return err
 		}
-		mastra, err := stackClient(ctx, stk, env.Value("MASTRA_DATABASE_URL"), env.Value("MASTRA_DATABASE_AUTH_TOKEN"))
-		if err != nil {
-			return err
-		}
 		ui.Faint("  loading the app database from the export")
 		if _, err := dbcopy.Load(ctx, fx.files[archive.App], app); err != nil {
 			return fmt.Errorf("loading the app database: %w", err)
-		}
-		ui.Faint("  loading the Mastra database from the export")
-		if _, err := dbcopy.Load(ctx, fx.files[archive.Mastra], mastra); err != nil {
-			return fmt.Errorf("loading the Mastra database: %w", err)
 		}
 		rows, err := app.Query(ctx, "SELECT mail_driver FROM instance_config WHERE is_current = 1")
 		if err == nil && len(rows.Rows) > 0 && rows.Rows[0][0] == "console" {

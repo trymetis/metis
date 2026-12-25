@@ -1,7 +1,7 @@
 import { cn } from "@metis/ui/lib/utils";
 
+import { isMcpToolKey, isSensitiveTool, type McpToolKey } from "@/ai/roster/keys";
 import { recordOf } from "@/lib/records";
-import { isMcpToolKey, isSensitiveTool, type McpToolKey } from "@/mastra/roster/keys";
 import {
   CONSENT_ACCESS,
   CONSENT_BUCKETS,

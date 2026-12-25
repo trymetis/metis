@@ -2,24 +2,19 @@ import "server-only";
 import { recordAiUsage } from "@/ai/usage";
 import { type MailScope, policyForMailbox } from "@/mail/session";
 import { getMessage, listMessages, mailHandleOf } from "@/ops/mail";
-import { decideOne, decisionEnabled, decisionUsageProvider } from "@/services/decision";
+import { decisionEnabled, decisionUsageProvider } from "@/services/decision";
 import { enforceRateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 
-import {
-  type DecisionAnswer,
-  decisionState,
-  nodeQuestions,
-  toDecisionAnswer,
-  wireQuestion,
-} from "./decision";
+import { askDecision } from "./ask";
+import { type DecisionAnswer, decisionState, nodeQuestions } from "./decision";
 import type { GraphNode } from "./schema";
 
 export interface DecisionPreviewItem {
   messageId: string;
   from: string;
   subject: string;
-  answers: Record<string, DecisionAnswer> | null;
+  answers: Record<string, DecisionAnswer | null> | null;
 }
 
 export type DecisionPreview =
@@ -62,40 +57,26 @@ export async function previewDecision(args: {
   const handle = mailHandleOf(mail);
   const listed = await listMessages(handle, { folder: "inbox", limit: args.limit });
   const emails = listed.emails.slice(0, args.limit);
-  const wire = Object.fromEntries(
-    questions.map((question) => [question.id, wireQuestion(question)]),
-  );
 
   const items = await Promise.all(
     emails.map(async (email): Promise<DecisionPreviewItem> => {
       const value = full ? await getMessage(handle, email.id, { summary: email }) : email;
-      const outcome = await decideOne({
-        state: decisionState(value, include),
-        questions: wire,
-      });
-      if (!outcome.refused) {
+      const { answers, model, usage } = await askDecision(questions, decisionState(value, include));
+      if (answers) {
         recordAiUsage({
           userId: mail.userId,
           workspaceId: mail.workspaceId,
           feature: "workflow-decision",
           provider: decisionUsageProvider(),
-          model: outcome.modelId,
-          usage: outcome.usage,
+          model,
+          usage,
         });
       }
-      const answers = outcome.refused
-        ? null
-        : Object.fromEntries(
-            questions.map((question) => [
-              question.id,
-              toDecisionAnswer(Object.fromEntries(Object.entries(outcome.answers))[question.id]),
-            ]),
-          );
       return {
         messageId: email.id,
         from: email.fromName || email.from || "",
         subject: email.subject ?? "",
-        answers,
+        answers: answers && Object.fromEntries(answers),
       };
     }),
   );

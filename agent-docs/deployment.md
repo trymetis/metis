@@ -9,7 +9,7 @@ See also [AGENTS.md](../AGENTS.md), [cli.md](cli.md), [updater.md](updater.md), 
 | Concern                         | Where                                                                                                                                                                                                     |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The server's services           | `apps/cli/internal/catalog/services.yml`, applied by `apps/cli/internal/stack` ([cli.md](cli.md))                                                                                                         |
-| Health endpoints                | `apps/web/src/app/api/livez/route.ts`, `apps/web/src/app/api/readyz/route.ts` · the database probe `apps/web/src/db/readiness.ts` → `databasesReady`                                                      |
+| Health endpoints                | `apps/web/src/app/api/livez/route.ts`, `apps/web/src/app/api/readyz/route.ts` · the database probe `apps/web/src/db/readiness.ts` → `databaseReady`                                                       |
 | Images                          | `Dockerfile` (`runner`, `worker`) · `preflight.Dockerfile` (the preflight image)                                                                                                                          |
 | Publishing                      | `.github/workflows/docker.yml` → jobs `release`, `build`, `publish` · tags `.github/scripts/image-tags.sh` (`IMAGE_NAME` for an image with its own package)                                               |
 | Release notes                   | `releases/` · each track's `CHANGELOG.md` · `packages/releases/src/index.ts` (`releaseFieldsSchema`, `readReleases`, `publishedNotes`) · `packages/releases/src/cli.ts` (`cut`, `check`, `notes`, `meta`) |
@@ -64,7 +64,7 @@ See also [AGENTS.md](../AGENTS.md), [cli.md](cli.md), [updater.md](updater.md), 
 
 - **Health follows the Kubernetes convention and answers with a status code only.**
   - `/api/livez` answers 200 while the process serves requests.
-  - `/api/readyz` answers 200 only when `config` resolved and `select 1` succeeds on both the app and Mastra connections within `PROBE_TIMEOUT_MS`; otherwise 503.
+  - `/api/readyz` answers 200 only when `config` resolved and `select 1` succeeds on the database within `PROBE_TIMEOUT_MS`; otherwise 503.
   - The readiness failure reason goes to the log once per distinct error (`[readyz]`).
   - Both answer as usual in maintenance, while pages show the maintenance page and every other request answers 503 ([configuration.md](configuration.md)).
   - A verbose form sits behind `dashboardSession`.
@@ -75,7 +75,7 @@ See also [AGENTS.md](../AGENTS.md), [cli.md](cli.md), [updater.md](updater.md), 
   - `preflight.Dockerfile` bundles everything else into `preflight.mjs`, including every migration, `@libsql/client`, `ws`, `ssh2` and `ssh2-sftp-client`.
   - `libsql` stays external because it loads its native binding from a target computed at runtime.
   - `cpu-features` stays external because ssh2 loads it, like its own `sshcrypto.node`, inside a `try/catch`; neither addon is built in these images, so ssh2 uses pure-JS crypto.
-  - `preflight.mjs` holds the workflow triggers (`src/workflow/hooks.ts` imports `app-events.ts`, which reaches the feeds) and the operations they call, but never Mastra: a path from them to `@mastra/core` pulls in `posthog-node`, whose `@opentelemetry/api` import fails this build.
+  - `preflight.mjs` holds the workflow triggers (`src/workflow/hooks.ts` imports `app-events.ts`, which reaches the feeds) and the operations they call.
 - **The preflight image installs `libsql` fresh, at the exact version `bun.lock` pins.**
   - The `modules` stage reads the version from the pruned lockfile and installs with `--production --ignore-scripts --linker hoisted`.
   - Only the musl binaries are kept (`rm -rf node_modules/@libsql/*-gnu*`), because the runtime is Alpine.
@@ -91,16 +91,16 @@ See also [AGENTS.md](../AGENTS.md), [cli.md](cli.md), [updater.md](updater.md), 
 - **A Vercel deploy needs `NODE_OPTIONS=--experimental-require-module` in the project's environment.**
   - Next never bundles jsdom (it is on Next's built-in external list), so `isomorphic-dompurify` loads it from `node_modules`, and its `html-encoding-sniffer` `require()`s the ESM-only `@exodus/bytes`.
   - Node allows `require()` of ESM by default and the images' `node:26-alpine` runtime needs no flag, but Vercel turns it off, so every route that sanitizes mail HTML fails with `ERR_REQUIRE_ESM`.
-- **The worker bundle is `workflow-worker.mjs`, with `ssh2`, `ssh2-sftp-client` and `@opentelemetry/api` external.**
+- **The worker bundle is `workflow-worker.mjs`, with `ssh2` and `ssh2-sftp-client` external.**
   - `.mjs` because the standalone `package.json` has no `"type": "module"`.
   - Under the isolated layout `ssh2` resolves only from inside `ssh2-sftp-client`, so both stay external with the native and Redis packages.
-  - `@opentelemetry/api` is not installed: `posthog-node`, which Mastra brings into the worker for the AI steps, imports it as an optional peer with a dynamic `import()` inside a `try/catch`. The bundler fails on the unresolvable specifier, so it stays external, and at run time the import fails and is caught.
 
 ### sqld
 
-- **One sqld holds both databases as namespaces** (`--enable-namespaces`): `app` and `mastra`, each its own SQLite file ([database.md](database.md)).
-  - sqld picks the namespace from the Host subdomain, so the service carries the network aliases `app.sqld`, `mastra.sqld` and `resend.sqld` (the Resend gateway's namespace with `--database stack`).
-  - One JWT key authorizes both.
+- **The app's database is the `app` namespace of one sqld** (`--enable-namespaces`), its own SQLite file beside the Resend gateway's ([database.md](database.md)).
+  - sqld picks the namespace from the Host subdomain, so the service carries the network aliases `app.sqld`, `resend.sqld` (the Resend gateway's namespace with `--database stack`) and `mastra.sqld`.
+  - `mastra.sqld` names a namespace only installs from before `0021_mastra_threads` have; it stays so preflight can read their old chats while it upgrades them.
+  - One JWT key authorizes them all.
 - **sqld's admin API requires `SQLD_ADMIN_KEY` and is published only on `127.0.0.1`, on an ephemeral host port.**
   - It can create and delete namespaces, so without the key any local process could drop a database.
   - The ephemeral port avoids colliding with whatever already uses 9090.

@@ -156,16 +156,14 @@ describe("which tools a client sees", () => {
 
   test("calling a tool the client does not list is an error", async () => {
     const defaults = await session("defaults");
-    const sent = await defaults.call("sendEmail", {});
+    await expect(defaults.call("sendEmail", {})).rejects.toThrow("Tool sendEmail not found");
     await defaults.close();
-    expect(sent.isError).toBe(true);
-    expect(sent.text).toContain("sendEmail");
 
     const member = await McpSession.open(await memberToken());
-    const stats = await member.call("getInstanceStats", {});
+    await expect(member.call("getInstanceStats", {})).rejects.toThrow(
+      "Tool getInstanceStats not found",
+    );
     await member.close();
-    expect(stats.isError).toBe(true);
-    expect(stats.text).toContain("getInstanceStats");
   });
 });
 
@@ -181,7 +179,7 @@ describe.concurrent("every tool", () => {
           for (const tool of mine) {
             if ((tool.inputSchema.required ?? []).length > 0) {
               const empty = await s.call(tool.name, {});
-              if (!empty.isError || !empty.text.includes("validation failed")) {
+              if (!empty.isError || !empty.text.includes("Input validation error")) {
                 failures.push(
                   `${tool.name}: empty arguments were accepted: ${empty.text.slice(0, 200)}`,
                 );

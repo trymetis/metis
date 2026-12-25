@@ -1,39 +1,51 @@
 "use client";
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@metis/ui/components/collapsible";
-import { Spinner } from "@metis/ui/components/spinner";
-import { cn } from "@metis/ui/lib/utils";
-import { type DynamicToolUIPart, isToolUIPart, type ToolUIPart, type UIMessage } from "ai";
+import type { DISCOVERY_TOOL_NAME } from "@tanstack/ai";
+import type { UIMessage } from "@tanstack/ai-react";
 import {
   AlertTriangle,
-  ChevronRight,
+  CircleHelp,
+  CircleSlash,
+  Clock3,
   type LucideIcon,
   ShieldCheck,
   Wrench,
   XCircle,
 } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
 
+import type { Approval, Names } from "@/ai/roster/entry";
+import { isToolKey, toolEntry } from "@/ai/roster/keys";
 import { isOneOf, isRecord, keysOf } from "@/lib/guards";
-import type { Approval, Names } from "@/mastra/roster/entry";
-import { isToolKey, toolEntry } from "@/mastra/roster/keys";
 
 import { namesOf, type ResourceNames, useResourceNames } from "./resource-names";
+import { StepRow } from "./step-row";
+import { ToolCallDetail } from "./tool-call-detail";
 import { TOOL_ICON_COMPONENTS } from "./tool-icons";
 
-export type AnyToolPart = ToolUIPart | DynamicToolUIPart;
+type ToolCallPart = Extract<UIMessage["parts"][number], { type: "tool-call" }>;
+type ToolResultPart = Extract<UIMessage["parts"][number], { type: "tool-result" }>;
+
+export type AnswerState = "asking" | "answered" | "held" | "interrupted";
+
+export interface ToolCallView {
+  id: string;
+  name: string;
+  input: unknown;
+  output: unknown;
+  status: RowStatus;
+  isRunnable: boolean;
+  error?: string;
+  durationMs?: number;
+}
+
 type JsonRecord = Record<string, unknown>;
 
-export type ToolCopy = {
+export interface ToolCopy {
   icon: LucideIcon;
-  loading: ReactNode;
-  success: ReactNode;
+  doing: string;
+  done: string;
   approval?: Approval;
-};
+}
 
 function asRecord(value: unknown): JsonRecord | null {
   return isRecord(value) ? value : null;
@@ -47,41 +59,87 @@ function plural(count: number, singular: string, pluralValue = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralValue}`;
 }
 
-function getToolName(part: AnyToolPart) {
-  return part.type === "dynamic-tool" ? part.toolName : part.type.replace(/^tool-/, "");
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
-function getErrorText(part: AnyToolPart) {
-  const output = asRecord(part.output);
-  return part.errorText ?? asString(output?.error);
+function resultOutput(result: ToolResultPart | undefined): unknown {
+  return typeof result?.content === "string" ? parseJson(result.content) : undefined;
 }
 
-export function toolCopy(part: AnyToolPart, names: Names): ToolCopy {
-  const name = getToolName(part);
+export type RowStatus =
+  | "running"
+  | "approval"
+  | "answered"
+  | "held"
+  | "error"
+  | "denied"
+  | "interrupted"
+  | "unanswered"
+  | "done";
+
+function rowStatus(
+  result: ToolResultPart | undefined,
+  output: unknown,
+  answer: AnswerState | undefined,
+  isRunning: boolean,
+): RowStatus {
+  if (result?.outcome === "denied") return "denied";
+  if (result?.outcome === "cancelled") return "unanswered";
+  if (result?.state === "error" || asString(asRecord(output)?.error)) return "error";
+  if (result) return "done";
+  if (answer === "asking") return "approval";
+  if (answer) return answer;
+  return isRunning ? "running" : "unanswered";
+}
+
+export function toolCallView(
+  part: ToolCallPart,
+  result: ToolResultPart | undefined,
+  answer: AnswerState | undefined,
+  isRunning: boolean,
+): ToolCallView {
+  const output = resultOutput(result);
+  const durationMs = asRecord(result?.metadata ?? part.resultMetadata)?.durationMs;
+  return {
+    id: part.id,
+    name: part.name,
+    input: part.input ?? parseJson(part.arguments),
+    output: output ?? result?.content,
+    status: rowStatus(result, output, answer, isRunning),
+    isRunnable: part.state !== "awaiting-input" && part.state !== "input-streaming",
+    error: asString(asRecord(output)?.error) ?? result?.error,
+    durationMs: typeof durationMs === "number" ? durationMs : undefined,
+  };
+}
+
+export function toolCopy(
+  call: { name: string; input: unknown; output?: unknown },
+  names: Names,
+): ToolCopy {
+  const { name, input, output } = call;
   const present = isToolKey(name) ? toolEntry(name).present : null;
   const label = isToolKey(name) ? toolEntry(name).label : name;
   return {
     icon: present ? TOOL_ICON_COMPONENTS[present.icon] : Wrench,
-    loading: present?.running(part.input) ?? `${label}...`,
-    success: present?.done(part.input, part.output) ?? `${label} finished`,
-    approval: present?.approval(part.input, names) ?? undefined,
+    doing: present?.running(input, names) ?? label,
+    done: present?.done(input, output, names) ?? label,
+    approval: present?.approval(input, names) ?? undefined,
   };
-}
-
-type RowStatus = "running" | "approval" | "error" | "denied" | "done";
-
-function rowStatus(part: AnyToolPart): RowStatus {
-  if (part.state === "approval-requested") return "approval";
-  if (part.state === "output-denied") return "denied";
-  if (part.state === "output-error" || getErrorText(part)) return "error";
-  if (part.state === "output-available") return "done";
-  return "running";
 }
 
 const HIDDEN_FIELDS = /^workspaceId$/;
 const HTML_FIELD = /html/i;
 
+const FIELD_LABELS: Record<string, string> = { bodyHtml: "Message" };
+
 function humanizeKey(key: string): string {
+  const named = FIELD_LABELS[key];
+  if (named) return named;
   const spaced = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
@@ -137,19 +195,29 @@ function describeId(key: string, raw: unknown): { label: string; value: string }
   return null;
 }
 
+const TITLE_FIELDS = new Set(["to", "subject", "name", "title", "label"]);
+
 export function describeFields(
   value: unknown,
   names: ResourceNames,
+  title: string,
 ): { label: string; value: string }[] {
   const record = asRecord(value);
   if (!record) return [];
   const fields: { label: string; value: string }[] = [];
-  for (const [key, raw] of Object.entries(record)) {
+  const isMessage = "to" in record;
+  const entries = Object.entries(record).toSorted(
+    ([a], [b]) => Number(HTML_FIELD.test(a)) - Number(HTML_FIELD.test(b)),
+  );
+  for (const [key, raw] of entries) {
     if (HIDDEN_FIELDS.test(key)) continue;
     if (isOneOf(RESOLVED_ID_KEYS, key)) {
       const { label, names: kind } = RESOLVED_IDS[key];
       const name = typeof raw === "string" ? names[kind][raw] : undefined;
-      if (name) fields.push({ label, value: name });
+      const isSender = isMessage && kind === "mailboxes";
+      if (name && (isSender || !title.includes(name))) {
+        fields.push({ label: isSender ? "From" : label, value: name });
+      }
       continue;
     }
     if (ID_KEY.test(key)) {
@@ -158,138 +226,77 @@ export function describeFields(
       continue;
     }
     const text = describeValue(key, raw);
-    if (text) fields.push({ label: humanizeKey(key), value: text });
+    if (!text || (TITLE_FIELDS.has(key) && title.includes(text))) continue;
+    fields.push({ label: humanizeKey(key), value: text });
   }
   return fields;
 }
 
-export function FieldList({ fields }: { fields: { label: string; value: string }[] }) {
-  if (fields.length === 0) return null;
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
-      {fields.map((field) => (
-        <Fragment key={field.label}>
-          <dt className="text-faint">{field.label}</dt>
-          <dd className="wrap-anywhere text-foreground select-text">{field.value}</dd>
-        </Fragment>
-      ))}
-    </dl>
-  );
-}
-
-function StatusIcon({ status, icon: Icon }: { status: RowStatus; icon: LucideIcon }) {
-  if (status === "running") return <Spinner className="size-3.5 shrink-0" />;
-  if (status === "approval") return <ShieldCheck className="size-3.5 shrink-0" />;
-  if (status === "error") return <AlertTriangle className="size-3.5 shrink-0" />;
-  if (status === "denied") return <XCircle className="size-3.5 shrink-0" />;
-  return <Icon className="size-3.5 shrink-0" />;
-}
-
-function rowText(part: AnyToolPart, copy: ToolCopy, status: RowStatus): ReactNode {
-  if (status === "running") {
-    if (part.state !== "approval-responded") return copy.loading;
-    return part.approval.approved ? "Approved, running..." : "Declined, nothing changed";
-  }
-  if (status === "approval") return "Waiting for your approval";
-  if (status === "error") return getErrorText(part) ?? "That step didn't work";
-  if (status === "denied") return "Declined, nothing changed";
-  return copy.success;
-}
-
-function ToolRow({ part, names }: { part: AnyToolPart; names: ResourceNames }) {
-  const [open, setOpen] = useState(false);
-  const copy = toolCopy(part, namesOf(names));
-  const status = rowStatus(part);
-  const input = describeFields(part.input, names);
-  const output = status === "done" ? describeFields(part.output, names) : [];
-  const hasDetail = input.length > 0 || output.length > 0;
-
-  return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        disabled={!hasDetail}
-        className={cn(
-          "group/row inline-flex max-w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground transition-colors enabled:hover:bg-hover",
-          (status === "error" || status === "denied") && "text-destructive-text",
-        )}
-      >
-        <StatusIcon icon={copy.icon} status={status} />
-        <span className={cn("min-w-0 truncate", status === "running" && "animate-pulse")}>
-          {rowText(part, copy, status)}
-        </span>
-        {hasDetail && (
-          <ChevronRight className="size-3 shrink-0 text-faint transition-transform group-data-panel-open/row:rotate-90" />
-        )}
-      </CollapsibleTrigger>
-      {hasDetail && (
-        <CollapsibleContent>
-          <div className="mt-0.5 mb-1 ml-6 flex max-h-64 flex-col gap-2 overflow-auto rounded-md border border-border-soft bg-panel px-2.5 py-2">
-            {input.length > 0 && <FieldList fields={input} />}
-            {output.length > 0 && (
-              <div className="border-border-soft border-t pt-2">
-                <FieldList fields={output} />
-              </div>
-            )}
-          </div>
-        </CollapsibleContent>
-      )}
-    </Collapsible>
-  );
-}
-
-const INTERNAL_TOOLS = new Set(["search_tools", "load_tool"]);
-
-export function isInternalTool(part: AnyToolPart): boolean {
-  return INTERNAL_TOOLS.has(getToolName(part));
-}
-
-export function AgentToolGroup({ parts }: { parts: AnyToolPart[] }) {
-  const names = useResourceNames();
-  const [open, setOpen] = useState(false);
-  const last = parts.at(-1);
-  if (!last) return null;
-  if (parts.length === 1) {
-    return (
-      <div className="not-prose my-1">
-        <ToolRow names={names} part={last} />
-      </div>
-    );
-  }
-  const running = parts.some((p) => rowStatus(p) === "running");
-  const failed = parts.filter((p) => rowStatus(p) === "error").length;
-
-  return (
-    <div className="not-prose my-1">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="group/group flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-faint transition-colors hover:bg-hover hover:text-muted-foreground">
-          <ChevronRight className="size-3 transition-transform group-data-panel-open/group:rotate-90" />
-          {plural(parts.length, "tool call")}
-          {failed > 0 && <span className="text-destructive-text">· {failed} failed</span>}
-          {running && <Spinner className="size-3" />}
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {parts.slice(0, -1).map((part) => (
-            <ToolRow key={part.toolCallId} names={names} part={part} />
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
-      <ToolRow names={names} part={last} />
-    </div>
-  );
-}
-
-export type PendingApproval = AnyToolPart & {
-  state: "approval-requested";
-  approval: { id: string };
+const STATUS_ICONS: Partial<Record<RowStatus, LucideIcon>> = {
+  approval: ShieldCheck,
+  answered: ShieldCheck,
+  held: Clock3,
+  error: AlertTriangle,
+  denied: XCircle,
+  interrupted: CircleHelp,
+  unanswered: CircleSlash,
 };
 
-export function pendingApproval(messages: readonly UIMessage[]): PendingApproval | null {
-  const last = messages.at(-1);
-  if (!last || last.role !== "assistant") return null;
+const STATUS_TEXT = {
+  approval: "Waiting for your approval",
+  answered: "Answered, waiting for your other answers",
+  held: "Waiting for your answers",
+  denied: "Declined, nothing changed",
+  interrupted: "Stopped, may still have finished",
+  unanswered: "Not run",
+} as const satisfies Partial<Record<RowStatus, string>>;
+
+function inSentence(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+function rowText(call: ToolCallView, copy: ToolCopy): string {
+  switch (call.status) {
+    case "running":
+      return copy.doing;
+    case "done":
+      return copy.done;
+    case "error":
+      return `${copy.doing} didn't work${call.error ? `: ${call.error}` : ""}`;
+    default:
+      return `${STATUS_TEXT[call.status]}: ${inSentence(copy.doing)}`;
+  }
+}
+
+export function ToolRow({ call }: { call: ToolCallView }) {
+  const names = useResourceNames();
+  const copy = toolCopy(call, namesOf(names));
+  const { status } = call;
+  const isRunning = status === "running";
   return (
-    last.parts.find(
-      (part): part is PendingApproval =>
-        isToolUIPart(part) && part.state === "approval-requested" && !!part.approval,
-    ) ?? null
+    <StepRow
+      durationMs={call.durationMs}
+      icon={STATUS_ICONS[status] ?? copy.icon}
+      isFailed={status === "error" || status === "denied"}
+      isRunning={isRunning}
+      isTimed={call.isRunnable}
+      text={rowText(call, copy)}
+    >
+      <ToolCallDetail
+        input={call.input}
+        name={call.name}
+        output={isRunning ? undefined : call.output}
+      />
+    </StepRow>
   );
+}
+
+const TOOL_SEARCH: typeof DISCOVERY_TOOL_NAME = "__lazy__tool__discovery__";
+
+export function isInternalTool(name: string): boolean {
+  return name === TOOL_SEARCH;
+}
+
+export function ranTooEarly(call: ToolCallView): boolean {
+  return call.status === "error" && call.error?.includes(TOOL_SEARCH) === true;
 }

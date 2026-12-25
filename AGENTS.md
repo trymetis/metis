@@ -43,7 +43,8 @@
 - **Microsoft Graph: `@microsoft/microsoft-graph-client` + `@microsoft/microsoft-graph-types`**, never the Kiota `@microsoft/msgraph-sdk-*` packages.
 - **S3: AWS SDK commands only**; never hand-roll the S3 protocol, including the drive relay's SigV4 URLs ([drive.md](agent-docs/drive.md)).
 - **MCP OAuth: `@better-auth/mcp` only.** It is `@better-auth/oauth-provider` preconfigured, so registering both is forbidden.
-- **`ai` and every `@ai-sdk/*` package are pinned exactly and bumped together, to the `@ai-sdk/provider` version `@mastra/core` pins**, so one copy exists ([ai-agents.md](agent-docs/ai-agents.md)).
+- **AI: `@tanstack/ai` and its adapters only.** Bump every `@tanstack/ai*` package in one change, so one copy of `@tanstack/ai` exists ([ai-agents.md](agent-docs/ai-agents.md)).
+  - `apps/docs` has its own `ai` package through Blume; `apps/web` never imports it.
 - **A `better-auth` bump diffs upstream's two-factor and passkey plugins against the version `src/auth/two-factor/` was adapted from and ports what applies** ([auth.md](agent-docs/auth.md)).
 - **UI primitives are shadcn on Base UI (`base-nova`)**, installed with `bunx shadcn@latest add` from the consuming app into `packages/ui` ([ui.md](agent-docs/ui.md)).
 
@@ -74,7 +75,7 @@
 - **A security-relevant change writes an audit event with `recordAuditEvent` in the function every caller shares; no copy calls the log tamper-proof** ([audit.md](agent-docs/audit.md)).
 - **There is one background runtime, `runWorkflowTick()`**; web requests only queue work, and the database owns all workflow state ([workflow-runtime.md](agent-docs/workflow-runtime.md)).
 - **AI is one concept behind one switch:** LLM and decision-model calls are both gated by the workspace and per-resource AI switches ([ai-agents.md](agent-docs/ai-agents.md)).
-- **Every UI route, agent, MCP and workflow operation lives once in `src/ops/`; every agent and MCP tool is one `TOOLS` entry and one `RUN` body in `src/mastra/roster/`, which agents get it is its `allowedAgents`, and a tool key is never renamed** ([ai-agents.md](agent-docs/ai-agents.md)).
+- **Every UI route, agent, MCP and workflow operation lives once in `src/ops/`; every agent and MCP tool is one `TOOLS` entry and one `RUN` body in `src/ai/roster/`, which agents get it is its `allowedAgents`, and a tool key is never renamed** ([ai-agents.md](agent-docs/ai-agents.md)).
 
 ## 6. Tests
 
@@ -103,7 +104,7 @@
 | [drive-preview.md](agent-docs/drive-preview.md)       | browser-only file preview and its cache                                                                                                                      |
 | [search.md](agent-docs/search.md)                     | the workspace search dialog, its query language, provider pushdown, result actions, saved searches, members pages                                            |
 | [shortcuts.md](agent-docs/shortcuts.md)               | keyboard chords, app-wide keys, search dialog keys                                                                                                           |
-| [ai-agents.md](agent-docs/ai-agents.md)               | Mastra agents, the tool roster, workspace and panel scope, references, approvals                                                                             |
+| [ai-agents.md](agent-docs/ai-agents.md)               | the chat and workflow agents, the tool roster, workspace and panel scope, chat storage, references, approvals                                                |
 | [mcp.md](agent-docs/mcp.md)                           | the MCP server, client registration, auth, consent, call scoping                                                                                             |
 | [workflow-runtime.md](agent-docs/workflow-runtime.md) | `runWorkflowTick()`, the three transports, claims, draining, tick budget, what each driver needs                                                             |
 | [workflow-graph.md](agent-docs/workflow-graph.md)     | workflow tables, graphs and expressions, the step registry, triggers and feeds, inbound, waits, AI steps, built-ins                                          |

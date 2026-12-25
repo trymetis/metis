@@ -287,7 +287,6 @@ export function systemDatabase(): DashboardSystemDatabase {
     driver: config.db.driver,
     vendor: databaseVendor(),
     app: databaseUrl(config.db.app.url),
-    mastra: databaseUrl(config.db.mastra.url),
   };
 }
 

@@ -116,7 +116,7 @@ export function PreflightView() {
               <li
                 // oxlint-disable-next-line react/no-array-index-key --messages can repeat
                 key={index}
-                className="py-2 text-[13px] text-foreground first:pt-0 last:pb-0"
+                className="py-2 text-[13px] text-foreground whitespace-pre-line first:pt-0 last:pb-0"
               >
                 {message}
               </li>

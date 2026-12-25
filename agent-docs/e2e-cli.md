@@ -37,7 +37,7 @@ See also [AGENTS.md](../AGENTS.md), [e2e.md](e2e.md) (the black-box rule, the we
 
 - **Compose holds only what is outside a Metis install; the install itself is made by the `metis` CLI on `cli-host`, a Docker-in-Docker server.**
   - The test servers, the three gateways and `replay` are built from `e2e/` unchanged, so a change to one of them reaches both suites.
-  - Every outside database is a namespace on the one compose service `sqld-external`: the two gateways' (`resend`, `ses`, made by `sqld-namespaces` before they start) and the pairs the database tests move to, because a database the server does not run is outside the install.
+  - Every outside database is a namespace on the one compose service `sqld-external`: the two gateways' (`resend`, `ses`, made by `sqld-namespaces` before they start) and the ones the database tests move to, because a database the server does not run is outside the install.
 - **The two suites share `e2e/fakes/` and `e2e/tls/`.** `FAKES` in `e2e-cli/compose.yml` names the stand-ins this stack starts, and every certificate, this suite's included, is a folder of `e2e/tls/` issued by `e2e/tls/generate.sh`.
 - **Both stacks can be up at once.** This stack publishes only `localhost:30050` to `30054` (the app, `replay`, the stand-ins' control, the registry and ttyd), and `E2E_APP_URL` and `E2E_HARNESS_URL` in `e2e-cli/.env.fixture` point the shared helpers (`e2e/clients/harness.ts` → `APP`, `HARNESS`) at them.
   - Everything else the web stack publishes stays inside this stack's network, where the install and the seed reach it under the same names and ports.
@@ -49,7 +49,8 @@ See also [AGENTS.md](../AGENTS.md), [e2e.md](e2e.md) (the black-box rule, the we
   - `previous` is the newest `releases/app-v*.md`; its three published images come from `ghcr.io/trymetis/metis`, so the migration test starts from what servers run and `bun run up` fails when they cannot be pulled.
   - `current`, which the stack installs, is the version in `apps/web/package.json`, or the next patch when that version is already published, so it is always newer than `previous`.
   - `next`, a release whose preflight exits 1, one whose app never listens and one whose `metis.json` needs a newer CLI are derived from `current` (`lib/releases.ts` → `releases`).
-  - `cli` is the newest `releases/cli-v*.md` and `cliNext` its next patch; both are built from `apps/cli`, and the site's `cli/version.txt` names `cliNext`, so `self-update` has a newer CLI to take.
+  - `cli` and `cliNext` are the two patches after the newest `releases/cli-v*.md`; both are built from `apps/cli`, and the site's `cli/version.txt` names `cliNext`, so `self-update` has a newer CLI to take.
+  - `previousCli` is the CLI `previous` names in its release file. `publishedCli` downloads its published binary and checks it against its `SHA256SUMS`, because a new CLI may not install an old server release. It needs no test build: `cli-host` trusts the test CA system-wide.
 - **Only the test build trusts the test CA.** The app, preflight, worker and Resend gateway images get one layer that copies `e2e/tls/ca.crt` in and sets `NODE_EXTRA_CA_CERTS` (`TRUST`); the CLI and the updater trust it through the `-tags e2e` build ([cli.md](cli.md)).
 - **Third-party images reach the install only from the registry stand-in**, which answers as `ghcr.io`, `registry-1.docker.io` and `gcr.io`; every `bun run up` copies the catalog's pinned images into it with `crane copy`, keeping their digests.
 - **The build writes no file outside Docker, and nothing published survives `bun run down`.**
@@ -102,13 +103,14 @@ See also [AGENTS.md](../AGENTS.md), [e2e.md](e2e.md) (the black-box rule, the we
   - `cli/users.ts` runs right after the status checks, on the freshly seeded install: `metis user create` makes Dee, `connect imap` and `connect caldav` reach the test servers as her, `attach` links the calendar, and `handover` emails the console endpoint, whose link the module follows to set a new password before checking the app's 2FA gate; Ana reads the events through `dashboard.audit`. It works out authenticator codes from the printed URI with `totpCode`.
   - The gateway modules check the calls the stand-ins logged and the server entries in `.env`; `domain set` is checked over HTTPS on `cli.localhost` once `cli-host` trusts Caddy's local root (`cli/domain.ts` → `trustCaddy`). `domain set --behind-proxy --listen 0.0.0.0` is checked over plain HTTP on `cli-host`'s own network address, with no Caddy container.
   - Remote mode runs on a machine with only the CLI (`cli/support/remote.ts` → `installCliOnly`), and `gateway token --endpoint` goes to the compose `gateway-resend`.
-  - `db move` goes from the install's sqld to one outside pair and on to a second; `createNamespaces` makes each pair through sqld's admin API, reached as `NAMESPACE.sqld-external:8080`.
-  - The remote export reads the second pair with `db export --env-file --force` on a machine with no install, `db load` fills a third pair, and `fingerprint` compares every table's row count and `sqlite_sequence`.
-  - The migration test installs the published `previous`, updates to `current`, and reads `schema_migration` over the install's sqld before and after, so it sees which migrations preflight applied.
+  - `db move` goes from the install's sqld to one outside database and on to a second; `createNamespaces` makes each one through sqld's admin API, reached as `NAMESPACE.sqld-external:8080`.
+  - The remote export reads the second one with `db export --env-file --force` on a machine with no install, `db load` fills a third, and `fingerprint` compares every table's row count and `sqlite_sequence`.
+  - The migration test installs the published `previous` with `previousCli`, runs `metis self-update`, updates to `current`, and reads `schema_migration` over the install's sqld before and after, so it sees which migrations preflight applied.
+  - Before the update it writes a user, a workspace and one Mastra chat into the old install's databases, then checks that the chat is in the app database and the `mastra` namespace still has it.
   - The last module installs `current` fresh and takes `/setup` through the printed setup code, the owner's account and 2FA enrollment.
 
 ## Deliberate limits
 
 - **The stack builds the CLI for the host's architecture only** (`TARGETARCH` in `artifacts.Dockerfile`), so `bootstrap` on `cli-host` finds only that binary.
-- **`bun run up` needs the network**: the published `previous` images, the catalog's pinned images and the build stages' base images are pulled from their real registries.
+- **`bun run up` needs the network**: the published `previous` images and CLI, the catalog's pinned images and the build stages' base images are pulled from their real registries.
 - **The commands and states the suite does not reach are listed in `e2e/E2E_MISSES.md`.**

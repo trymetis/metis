@@ -5,16 +5,11 @@ import Database from "better-sqlite3";
 
 const APP_ROOT = new URL("../../", import.meta.url).pathname;
 
-export interface ScratchDatabase {
-  app: string;
-  mastra: string;
+function fileIn(dir: string): string {
+  return `${dir}/app.db`;
 }
 
-function pathsIn(dir: string): ScratchDatabase {
-  return { app: `${dir}/app.db`, mastra: `${dir}/mastra.db` };
-}
-
-export async function createScratchDatabase(dir: string, seedSql?: URL): Promise<ScratchDatabase> {
+export async function createScratchDatabase(dir: string, seedSql?: URL): Promise<string> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
 
@@ -27,35 +22,30 @@ export async function createScratchDatabase(dir: string, seedSql?: URL): Promise
   });
   if (exported.status !== 0) throw new Error("drizzle-kit export failed");
 
-  const paths = pathsIn(dir);
-  const sqlite = new Database(paths.app);
+  const file = fileIn(dir);
+  const sqlite = new Database(file);
   sqlite.exec(exported.stdout);
   if (seedSql) sqlite.exec(await readFile(seedSql, "utf8"));
   sqlite.close();
-  return paths;
+  return file;
 }
 
-export async function copyScratchDatabase(
-  source: ScratchDatabase,
-  dir: string,
-): Promise<ScratchDatabase> {
+export async function copyScratchDatabase(source: string, dir: string): Promise<string> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  const paths = pathsIn(dir);
-  await copyFile(source.app, paths.app);
-  return paths;
+  const file = fileIn(dir);
+  await copyFile(source, file);
+  return file;
 }
 
-export function scratchEnv(paths: ScratchDatabase): Record<string, string> {
+export function scratchEnv(file: string): Record<string, string> {
   return {
     METIS_DB_DRIVER: "local",
-    DATABASE_URL: `file:${paths.app}`,
-    MASTRA_DATABASE_URL: `file:${paths.mastra}`,
+    DATABASE_URL: `file:${file}`,
   };
 }
 
-export function applyScratchDatabase(paths: ScratchDatabase): void {
-  Object.assign(process.env, scratchEnv(paths));
+export function applyScratchDatabase(file: string): void {
+  Object.assign(process.env, scratchEnv(file));
   delete process.env.DATABASE_AUTH_TOKEN;
-  delete process.env.MASTRA_DATABASE_AUTH_TOKEN;
 }

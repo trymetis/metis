@@ -57,11 +57,10 @@ export async function createNamespaces(namespaces: string[]): Promise<void> {
   }
 }
 
-export async function installDatabase(namespace: "app" | "mastra"): Promise<Database> {
+export async function installDatabase(namespace = "app"): Promise<Database> {
   const port = await docker("cli-host", ["port", "metis-sqld", "8080/tcp"], { check: true });
   const [address = ""] = port.stdout.trim().split("\n");
-  const key = namespace === "app" ? "DATABASE_AUTH_TOKEN" : "MASTRA_DATABASE_AUTH_TOKEN";
-  const token = await envValue("cli-host", key);
+  const token = await envValue("cli-host", "DATABASE_AUTH_TOKEN");
   if (!address || !token) throw new Error(`[database] the install's sqld has no ${namespace}`);
   return { url: `http://${address}`, token, host: `${namespace}.sqld:8080` };
 }

@@ -1,18 +1,18 @@
 import "server-only";
 import { inArray } from "drizzle-orm";
 
+import { generateObject } from "@/ai/generate";
 import { recordAiUsage } from "@/ai/usage";
 import { db } from "@/db";
 import { mailboxLabel, mailLabel } from "@/db/schema";
-import { classifierAgent } from "@/mastra/agents/classifier";
-import { BUILT_IN_LABELS, type ClassifyItemInput } from "@/server/schema";
+import { BUILT_IN_LABELS, type ClassifyItemInput, classifyResultSchema } from "@/server/schema";
 import { decisionEnabled } from "@/services/decision";
 import { getLlm } from "@/services/llm";
 import { labelsApplied } from "@/workflow/hooks";
 
 import { compositeId } from "./aggregate";
-import { CLASSIFY_GENERATE_OPTIONS, classifyPrompt } from "./classify-prompt";
-import { classifyByDecision, labelsIn, labelTargets } from "./labels";
+import { CLASSIFY_INSTRUCTIONS, classifyPrompt } from "./classify-prompt";
+import { awaitingDecision, classifyByDecision, labelsIn, labelTargets } from "./labels";
 import { type MailSession, mailboxIds, policyForMailbox, scopeMessage } from "./session";
 
 export type LabelMap = Record<string, { label: string; confidence: number }>;
@@ -20,6 +20,7 @@ export type LabelMap = Record<string, { label: string; confidence: number }>;
 export async function classifyMessages(
   mail: MailSession,
   items: ClassifyItemInput[],
+  beforeAsking?: () => Promise<void>,
 ): Promise<LabelMap> {
   if (items.length === 0) return {};
 
@@ -58,10 +59,16 @@ export async function classifyMessages(
   const validLabelKeys = new Set<string>([...BUILT_IN_LABELS, ...customLabels.map((l) => l.key)]);
 
   const allowed = new Set(targets.map((t) => t.id));
-  const toClassify = items.filter((i) => allowed.has(i.id) && !alreadyKnown.has(i.id));
+  const byDecision = decisionEnabled("classifier");
+  const unlabeled = items.filter((i) => allowed.has(i.id) && !alreadyKnown.has(i.id));
+  const toClassify =
+    byDecision && unlabeled.length > 0
+      ? await awaitingDecision(mail, unlabeled, customLabels)
+      : unlabeled;
+  if (toClassify.length > 0) await beforeAsking?.();
   let newClassifications: { id: string; label: string; confidence: number }[] = [];
 
-  if (toClassify.length > 0 && decisionEnabled("classifier")) {
+  if (toClassify.length > 0 && byDecision) {
     try {
       newClassifications = await classifyByDecision(mail, toClassify, customLabels);
     } catch (err) {
@@ -74,21 +81,26 @@ export async function classifyMessages(
     }
 
     try {
-      const result = await classifierAgent.generate(
-        classifyPrompt(toClassify, customLabels),
-        CLASSIFY_GENERATE_OPTIONS,
-      );
+      const { classifier } = getLlm();
+      const result = await generateObject({
+        adapter: classifier,
+        feature: "classify",
+        instructions: CLASSIFY_INSTRUCTIONS,
+        prompt: classifyPrompt(toClassify, customLabels),
+        schema: classifyResultSchema,
+      });
 
       recordAiUsage({
         userId: mail.userId,
         workspaceId: mail.workspaceId,
         feature: "classify",
-        model: getLlm().classifier.modelId,
-        usage: result.totalUsage,
-        steps: result.steps?.length,
-        finishReason: typeof result.finishReason === "string" ? result.finishReason : undefined,
+        model: classifier.model,
+        usage: result.usage,
+        steps: result.calls || 1,
+        finishReason: result.finishReason,
       });
 
+      if (!result.ok) throw result.error;
       const { classifications } = result.object;
       newClassifications = classifications
         .map((c) => {

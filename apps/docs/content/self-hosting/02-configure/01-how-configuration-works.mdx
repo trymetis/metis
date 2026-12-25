@@ -14,7 +14,7 @@ These live only in the environment (the `.env` file) or in the optional config f
 - The first-run settings: `METIS_SETUP_CODE`, `METIS_OWNER_EMAIL`.
 - The source code link: `METIS_SOURCE_URL`.
 - How long the audit log keeps events: `METIS_AUDIT_RETENTION_DAYS`. It cannot be changed in the dashboard.
-- The databases: `METIS_DB_DRIVER`, `DATABASE_URL`, `MASTRA_DATABASE_URL` and their tokens.
+- The database: `METIS_DB_DRIVER`, `DATABASE_URL` and `DATABASE_AUTH_TOKEN`.
 - The drive relay secret: `METIS_DRIVE_RELAY_SECRET`.
 - Changes to the built-in rate limits: `METIS_RATELIMIT_OVERRIDES`. It cannot be set in the dashboard. See [Rate limits](/self-hosting/reference/environment-variables#rate-limits).
 - Maintenance mode: `METIS_MAINTENANCE`. On a server the `metis` CLI runs, upgrades, undo, `sudo metis db export` and `sudo metis db move` turn maintenance on and off on their own. If you set it with `metis config set`, the app stays in maintenance, through every upgrade and undo, until you run `sudo metis config unset METIS_MAINTENANCE`. See [Maintenance mode](/self-hosting/reference/environment-variables#maintenance-mode).
@@ -98,9 +98,9 @@ The command:
 
 1. Updates the file and prints "Updated production.env".
 2. Prints "Set these on the platform that runs Metis:", followed by each `KEY=VALUE` to set and each `remove KEY` to remove. Make those changes on the platform.
-3. Stores the dashboard settings among them once, in the deployment's database. With Docker running on your computer, it runs that release's preflight image once and prints, for example, "Stored GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET in the deployment's database". Your computer must be able to reach the databases.
+3. Stores the dashboard settings among them once, in the deployment's database. With Docker running on your computer, it runs that release's preflight image once and prints, for example, "Stored GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET in the deployment's database". Your computer must be able to reach the database.
 
-Without Docker, it prints "Docker is not running here. Store the dashboard settings once with:" and a command such as this one. Run it once on a machine that has Docker and can reach the databases:
+Without Docker, it prints "Docker is not running here. Store the dashboard settings once with:" and a command such as this one. Run it once on a machine that has Docker and can reach the database:
 
 ```bash
 docker run --rm --env-file production.env -e METIS__UPDATER__FORCE_UPDATE_CONFIG_KEYS=GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET ghcr.io/trymetis/metis:1.2.3-preflight

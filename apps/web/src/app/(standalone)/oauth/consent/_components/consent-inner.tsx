@@ -16,6 +16,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 
+import { isMcpToolEnabled, MCP_TOOL_KEYS, type McpToolKey, mcpToolsFor } from "@/ai/roster/keys";
 import { authClient } from "@/auth/client";
 import { McpPresetIcon } from "@/components/mcp-preset-icon";
 import { McpToolPicker } from "@/components/mcp-tool-picker";
@@ -24,12 +25,6 @@ import { TwoFactorInput } from "@/components/two-factor-input";
 import { useTwoFactorCode } from "@/hooks/use-two-factor-code";
 import { orpc, rpc } from "@/lib/orpc";
 import { recordOf } from "@/lib/records";
-import {
-  isMcpToolEnabled,
-  MCP_TOOL_KEYS,
-  type McpToolKey,
-  mcpToolsFor,
-} from "@/mastra/roster/keys";
 import { namedPresetLabel } from "@/mcp/presets";
 import type { McpAccess, PublicMcpClient } from "@/server/schema";
 

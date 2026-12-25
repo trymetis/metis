@@ -18,7 +18,7 @@ export function DatabaseView() {
     <Sections>
       <HealthCheck
         input={{ kind: "driver", driver: "database" }}
-        hint="Runs select 1 on both databases."
+        hint="Runs select 1 on the database."
       />
 
       <Section
@@ -38,9 +38,6 @@ export function DatabaseView() {
           </Row>
           <Row label="App database">
             <Mono>{database.app}</Mono>
-          </Row>
-          <Row label="Mastra database">
-            <Mono>{database.mastra}</Mono>
           </Row>
         </Rows>
         {local && (

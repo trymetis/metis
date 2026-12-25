@@ -16,6 +16,7 @@ import {
   sum,
 } from "drizzle-orm";
 
+import { isMcpToolEnabled, mcpToolsFor } from "@/ai/roster/keys";
 import { listInstanceAuditEvents } from "@/audit";
 import { activeBan } from "@/auth/ban";
 import { resolveInstanceRole } from "@/auth/instance-role";
@@ -46,7 +47,6 @@ import {
   workspaceMember,
 } from "@/db/schema";
 import { pendingInvite } from "@/invites";
-import { isMcpToolEnabled, mcpToolsFor } from "@/mastra/roster/keys";
 import type {
   AuditPageInput,
   DashboardAudit,

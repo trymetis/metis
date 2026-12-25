@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
+import { assistantThreadTitle, exportAssistantThreads } from "@/ai/threads";
 import { exportUserAuditEvents } from "@/audit";
 import { serverLabel } from "@/connections/connection-store";
 import { db } from "@/db";
@@ -26,7 +27,6 @@ import {
   workspace,
   workspaceMember,
 } from "@/db/schema";
-import { assistantThreadTitle, exportAssistantThreads } from "@/mastra/memory";
 import type { DataExport } from "@/server/schema";
 import { defaultSystemTheme } from "@/theme/system";
 import type { WorkflowGraph } from "@/workflow/schema";
@@ -318,14 +318,7 @@ async function loadWorkflows(userId: string): Promise<DataExport["workflows"]> {
 
 async function loadAssistantThreads(userId: string): Promise<DataExport["assistantThreads"]> {
   const exported = await exportAssistantThreads(userId);
-  const workspaceIds = [
-    ...new Set(
-      exported.flatMap(({ thread }) => {
-        const id = thread.metadata?.workspaceId;
-        return typeof id === "string" ? [id] : [];
-      }),
-    ),
-  ];
+  const workspaceIds = [...new Set(exported.map(({ thread }) => thread.workspaceId))];
   const slugs = new Map<string, string>();
   if (workspaceIds.length > 0) {
     const rows = await db
@@ -335,18 +328,14 @@ async function loadAssistantThreads(userId: string): Promise<DataExport["assista
     for (const row of rows) slugs.set(row.id, row.slug);
   }
 
-  return exported
-    .map(({ thread, messages }) => {
-      const workspaceId = thread.metadata?.workspaceId;
-      return {
-        workspace: typeof workspaceId === "string" ? (slugs.get(workspaceId) ?? null) : null,
-        title: assistantThreadTitle(thread),
-        createdAt: iso(thread.createdAt),
-        updatedAt: iso(thread.updatedAt),
-        messages,
-      };
-    })
-    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return exported.map(({ thread, messages }) => ({
+    workspace: slugs.get(thread.workspaceId) ?? null,
+    title: assistantThreadTitle(thread),
+    archived: thread.archived,
+    createdAt: iso(thread.createdAt),
+    updatedAt: iso(thread.updatedAt),
+    messages,
+  }));
 }
 
 export async function buildDataExport(userId: string): Promise<DataExport> {
@@ -392,7 +381,7 @@ export async function buildDataExport(userId: string): Promise<DataExport> {
 
   return {
     format: "metis-suite-export",
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     notice: NOTICE,
     account: {

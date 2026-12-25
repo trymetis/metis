@@ -19,7 +19,6 @@ import {
   listWorkspaceInvites,
   revokeWorkspaceInvite,
 } from "@/invites";
-import { deleteAssistantThreads } from "@/mastra/memory";
 import { RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
 import type { WorkspaceAiPolicy, WorkspacePhishingDetectionPolicy } from "@/types/workspace";
@@ -140,9 +139,6 @@ export const workspacesRouter = {
         action: "workspace.deleted",
         workspaceName: deleted?.name,
         targetLabel: deleted?.slug ?? null,
-      });
-      await deleteAssistantThreads({
-        metadata: { workspaceId: context.appUser.workspaceId },
       });
       await resolveDefaultWorkspaceSlug(context.appUser.userId);
 

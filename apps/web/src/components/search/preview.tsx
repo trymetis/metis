@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { parseUIMessages } from "@/ai/messages";
+import { withoutTurnText } from "@/ai/turn";
 import { LinkedText } from "@/components/linked-text";
 import { MemberDetails } from "@/components/members/member-details";
 import { ACCOUNT_PROVIDER_META } from "@/components/provider-meta";
@@ -182,12 +182,14 @@ function ChatPreview({
   const query = useQuery({
     queryKey: [...rpc.assistant.threadMessages.queryKey({ input }), "preview"],
     queryFn: async () => {
-      const messages = await parseUIMessages((await orpc.assistant.threadMessages(input)).messages);
-      return (messages ?? [])
+      const { messages } = await orpc.assistant.threadMessages(input);
+      return messages
         .map((m) => ({
           id: m.id,
           role: m.role,
-          text: m.parts.flatMap((p) => (p.type === "text" && p.text ? [p.text] : [])).join(" "),
+          text: m.parts
+            .flatMap((p) => (p.type === "text" ? [withoutTurnText(p.content)] : []))
+            .join(" "),
         }))
         .filter((m) => m.text)
         .slice(-6);

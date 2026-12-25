@@ -1,4 +1,4 @@
-import { TOOL_LABELS } from "@/mastra/roster/keys";
+import { TOOL_LABELS } from "@/ai/roster/keys";
 import type { AuditEvent } from "@/server/schema";
 import { type AuditAction, type AuditResourceKind, AUDIT_RESOURCE_NOUNS } from "@/types/audit";
 

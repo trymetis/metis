@@ -1,16 +1,19 @@
 import "server-only";
-import { createAnthropic } from "@ai-sdk/anthropic";
+import { createModel, extendAdapter } from "@tanstack/ai";
+import { createAnthropicChat } from "@tanstack/ai-anthropic";
 
 import type { AnthropicLLMConfig } from "@/config/schema";
 
 import type { LlmDriver } from "../types";
 
 export function createAnthropicDriver(cfg: AnthropicLLMConfig): LlmDriver {
-  const provider = createAnthropic({ apiKey: cfg.apiKey });
+  const model = (name: string) =>
+    extendAdapter(createAnthropicChat, [createModel(name, ["text", "image"])])(name, cfg.apiKey);
   return {
-    chat: provider(cfg.chatModel),
-    smartReply: provider(cfg.smartReplyModel),
-    classifier: provider(cfg.classifierModel),
-    summary: provider(cfg.summaryModel),
+    chat: model(cfg.chatModel),
+    smartReply: model(cfg.smartReplyModel),
+    classifier: model(cfg.classifierModel),
+    summary: model(cfg.summaryModel),
+    outputLimit: (tokens) => ({ max_tokens: tokens }),
   };
 }

@@ -11,7 +11,7 @@ These always run:
 
 - **The app**: Metis Suite itself. It listens on `127.0.0.1:3000` only, so it is not reachable from the internet on its own. Behind your own proxy, you can choose another listen address (see below).
 - **Preflight**: a one-time check that runs before a new app starts. It applies the release's changes to the database and checks your settings.
-- **sqld**: the database server, unless you choose another database. It holds the app database and the AI memory database, in the `metis-sqld` Docker volume.
+- **sqld**: the database server, unless you choose another database. It holds the app's database, in the `metis-sqld` Docker volume.
 
 These are optional. Each one is a component, a part you can add or remove at any time with `metis add` and `metis remove`:
 
@@ -282,22 +282,20 @@ The "Setup needs" list can then also name:
 
 ## Use Turso or your own database server
 
-The app needs two libSQL databases: the app database and the AI memory database. To keep them on [Turso](https://turso.tech) or on a libSQL server (sqld) you run elsewhere, create both first. For Turso, see [Create the databases on Turso](/self-hosting/reference/environment-variables#create-the-databases-on-turso).
+The app needs one libSQL database. To keep it on [Turso](https://turso.tech) or on a libSQL server (sqld) you run elsewhere, create an empty database there first. For Turso, see [Create the database on Turso](/self-hosting/reference/environment-variables#create-the-database-on-turso).
 
-In the form, choose **A libSQL database elsewhere (Turso or your own sqld)**, then enter the **App database URL**, the **App database token**, the **Agent memory database URL** and the **Agent memory database token**. URLs start with `libsql://` for Turso, and with `http://`, `https://`, `ws://` or `wss://` for sqld.
+In the form, choose **A libSQL database elsewhere (Turso or your own sqld)**, then enter the **Database URL** and the **Database token**. The URL starts with `libsql://` for Turso, and with `http://`, `https://`, `ws://` or `wss://` for sqld.
 
-Without questions, pass the app database with flags and the memory database with `--env`:
+Without questions, pass the database with flags:
 
 ```bash
 sudo sh bootstrap.sh --yes --owner-email alice@example.com \
-  --database-url libsql://metis-app-acme.turso.io --database-token your-app-database-token \
-  --env MASTRA_DATABASE_URL=libsql://metis-memory-acme.turso.io \
-  --env MASTRA_DATABASE_AUTH_TOKEN=your-memory-database-token
+  --database-url libsql://metis-app-acme.turso.io --database-token your-database-token
 ```
 
-Both URLs must be the same kind: both `libsql://`, or both `http(s)://` or `ws(s)://`.
+If the URL starts with anything else, the "Setup needs" list names "`--database-url` and `--database-token` (libsql:// or http(s)://)". Fix the URL and run the command again.
 
-The server then runs no database server of its own. The updater cannot take a snapshot before an upgrade, so an upgrade cannot be undone. Back up your databases before each upgrade. See [Upgrade and undo](/self-hosting/operate/upgrade-and-undo#snapshots-need-the-database-on-your-server).
+The server then runs no database server of its own. The updater cannot take a snapshot before an upgrade, so an upgrade cannot be undone. Back up your database before each upgrade. See [Upgrade and undo](/self-hosting/operate/upgrade-and-undo#snapshots-need-the-database-on-your-server).
 
 ## Which release is installed
 

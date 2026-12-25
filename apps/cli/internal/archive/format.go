@@ -13,7 +13,6 @@ const (
 	Format        = "metis-export/v1"
 	MetadataName  = "metadata.json"
 	App           = "app.sqlite.gz.enc"
-	Mastra        = "mastra.sqlite.gz.enc"
 	BootEnv       = "boot.env.gz.enc"
 	GatewayResend = "gateway-resend.sqlite.gz.enc"
 	entrySuffix   = ".gz.enc"

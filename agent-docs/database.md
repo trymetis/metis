@@ -1,6 +1,6 @@
 # Database — schema, drivers and sqld
 
-Where the schema lives and how it reaches a database through migrations, the one driver with two connections (app + Mastra), what sqld means for code, and Drizzle naming. Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [auth.md](auth.md), [connections.md](connections.md), [deployment.md](deployment.md), [configuration.md](configuration.md).
+Where the schema lives and how it reaches a database through migrations, the driver, what sqld means for code, and Drizzle naming. Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [auth.md](auth.md), [connections.md](connections.md), [deployment.md](deployment.md), [configuration.md](configuration.md).
 
 ## Code map
 
@@ -9,8 +9,8 @@ Where the schema lives and how it reaches a database through migrations, the one
 | Schema, the single source of truth | `src/db/schema.ts` (re-exports Better Auth's tables from `src/db/auth-schema.ts`) · `timestamp` helper                                                                      |
 | App client                         | `src/db/index.ts` → `db`, `Executor`                                                                                                                                        |
 | Column encryption                  | `src/db/crypto.ts` → `encryptedText` ([connections.md](connections.md))                                                                                                     |
-| Mastra's store                     | `src/mastra/storage.ts` → `storage` (`LibSQLStore` over `config.db.mastra`)                                                                                                 |
-| Driver and connection shapes       | `src/config/schema.ts` → `dbConfigSchema`                                                                                                                                   |
+| Assistant threads                  | `src/ai/threads.ts` over `assistant_thread` and `assistant_message` ([ai-agents.md](ai-agents.md))                                                                          |
+| Driver and connection shape        | `src/config/schema.ts` → `dbConfigSchema`                                                                                                                                   |
 | Migrations                         | `migrations/NNNN_name.ts`, each exporting a `Migration`, listed in order in `migrations/index.ts` → `MIGRATIONS`, from `0000_baseline` · applied rows in `schema_migration` |
 | The runner and the interface       | `src/db/migrations.ts` → `migrateDatabase`, `Migration`, `MigrationDb`, `schemaMigration` · run by `scripts/preflight.ts` and `scripts/migrate.ts` (`db:migrate`)           |
 | The drift check                    | `scripts/check-migrations.ts` (`db:check`, run in CI)                                                                                                                       |
@@ -26,6 +26,8 @@ Where the schema lives and how it reaches a database through migrations, the one
 - **Every migration is a TypeScript module with one shape, `{ id, up(db) }`, listed in number order in `migrations/index.ts`.**
   - A schema-only change is `schemaMigration(id, statements)`, one string per statement.
   - A migration that moves data reads with `db.read`, computes the new rows, then calls `db.apply` once with every statement.
+  - Rows too large for one request go through `db.write` first, in batches that a second run may repeat (`INSERT OR IGNORE`); only `db.apply` marks the migration done.
+  - `db.warn` reports something the operator must do by hand. Preflight records it with its other warnings, so the dashboard's Deploy checks show it.
   - `db.apply` runs the statements and the `schema_migration` row as one `client.migrate()` batch with foreign keys off, so a migration commits or rolls back whole. SQLite ignores `PRAGMA foreign_keys` inside an open transaction, so a migration never opens its own.
 - **A migration is frozen: from `src/` it imports only the interface in `src/db/migrations.ts`.** It carries its own copy of every shape it reads or writes, so running it on an old database later behaves as it did when released.
 - **A migration preserves data.** A rename is `ALTER TABLE … RENAME`, never a drop and an add; a backfill is an `UPDATE` in the same file.
@@ -35,10 +37,17 @@ Where the schema lives and how it reaches a database through migrations, the one
 - **The project owner applies migrations to a database, never an agent:** preflight on every deploy, or `bun run db:migrate` from the root.
   - `db:push` serves only a scratch database that never runs preflight; a pushed database has no `schema_migration` rows, so preflight would re-apply what push already changed.
 - **Always give a camelCase property an explicit snake_case column name** (`text("next_due_at", …)`). Drizzle uses the JS name in queries but SQLite keeps the name the column was created with, so a mismatch is a runtime `no such column`.
-- **One `METIS_DB_DRIVER` (`sqld`, `turso` or `local`) fixes the shape of both connections, `app` and `mastra`.**
-  - The URL schemes and the required `authToken` per driver are in `dbConfigSchema`.
-  - Both connections use the same driver; a mixed pair fails validation.
-- **Mastra's database is separate from the app's**, so its writes never contend for the app database's single writer lock and no migration touches its `mastra_*` tables (Mastra creates those itself).
+- **`METIS_DB_DRIVER` (`sqld`, `turso` or `local`) fixes the shape of the connection.** The URL schemes and the required `authToken` per driver are in `dbConfigSchema`.
+- **`0021_mastra_threads` is the one migration that reads another database**: the Mastra database that releases before it kept assistant chats in.
+  - It finds it through `MASTRA_DATABASE_URL`, then `db.mastra` in the config file (`loadConfigFile`), because the app has no such setting.
+  - With no setting, no Mastra tables or no users it is done at once, so a fresh install and `db:check` never open that database. One it cannot reach fails the migration, because going on would lose the chats.
+  - It only reads that database. The operator deletes it, so nothing is lost when a message cannot be copied.
+  - Its schemas are the formats `@mastra/core` 1.79 stored. A chat, message or message part that does not match is left out and named in the preflight warning, and so is a chat whose user or workspace is gone.
+  - A tool call that waited for approval (`pendingToolApprovals` in its message) arrives as not run; any other call without a result arrives as stopped before it finished.
+  - It empties the chat tables first, so a run after a failed one starts over, also when the setting was removed in between.
+- **`0020_assistant_threads` creates the chat tables and converts the workflow data in one transaction.**
+  - It rewrites only an exact match of an old Ask result, wherever a workflow column holds one, because later steps store copies of it. Any other JSON stays as it is.
+  - It clears the saved conversation of an Agent step that was between two rounds, so the step starts over; workflow agents only read, so nothing happens twice.
 - **`local` is dev-only: never deploy it or verify against it.** Anything that tests contention, multiple processes or the workflow runner under load runs on sqld. The reasons are under Deliberate limits.
 - **Keep transactions short and database-only.** sqld serializes writes and rolls back an interactive transaction open for 5 s once another writer is waiting; the holder's commit then fails with `TRANSACTION_TIMEOUT`, and no setting changes this.
 - **Functions that may run inside a transaction take an `Executor`** (`typeof db | Tx`), so the caller decides.
@@ -46,9 +55,9 @@ Where the schema lives and how it reaches a database through migrations, the one
 ## How it works
 
 - **sqld JWT auth.** sqld holds only the Ed25519 public key (`SQLD_AUTH_JWT_KEY`); the app holds an EdDSA JWT with the claim `{"a":"rw"}`.
-  - The key is server-wide, so one token authorizes every namespace; `metis setup` writes it into `DATABASE_AUTH_TOKEN` and `MASTRA_DATABASE_AUTH_TOKEN`.
+  - The key is server-wide, so one token authorizes every namespace; `metis setup` writes it into `DATABASE_AUTH_TOKEN`.
   - The private key is discarded, so rotating means generating a new pair.
-- **Namespaces.** The stack's sqld holds `app` and `mastra` as separate databases, reached at `http://app.sqld:8080` and `http://mastra.sqld:8080` ([deployment.md](deployment.md)).
+- **Namespaces.** The stack's sqld holds the app's database as `app`, reached at `http://app.sqld:8080` ([deployment.md](deployment.md)).
 - **Migrating** (`migrateDatabase`).
   - A database with a `user` table but no `schema_migration` table predates migrations: the runner creates the table and records `0000_baseline` as applied without running it.
   - It refuses a database holding a migration id the release does not ship, because a newer release migrated it; preflight fails and the updater restores its snapshot ([updater.md](updater.md)).

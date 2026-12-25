@@ -20,38 +20,34 @@ import (
 )
 
 type dbMoveFlags struct {
-	appURL      string
-	appToken    string
-	mastraURL   string
-	mastraToken string
-	yes         bool
+	appURL   string
+	appToken string
+	yes      bool
 }
 
 func newDBMoveCommand() *cobra.Command {
 	flags := dbMoveFlags{}
 	cmd := &cobra.Command{
 		Use:   "move",
-		Short: "Move this server's databases to two empty libSQL databases and run on them",
+		Short: "Move this server's database to an empty libSQL database and run on it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runDBMove(cmd.Context(), flags)
 		},
 	}
-	cmd.Flags().StringVar(&flags.appURL, "to", "", "the empty app database (libsql:// for Turso, http(s):// for sqld)")
+	cmd.Flags().StringVar(&flags.appURL, "to", "", "the empty database (libsql:// for Turso, http(s):// for sqld)")
 	cmd.Flags().StringVar(&flags.appToken, "token", "", "its token (required)")
-	cmd.Flags().StringVar(&flags.mastraURL, "mastra-url", "", "the empty Mastra database, the same kind")
-	cmd.Flags().StringVar(&flags.mastraToken, "mastra-token", "", "its token (required)")
 	cmd.Flags().BoolVar(&flags.yes, "yes", false, "go ahead without asking")
 	return needsRoot(modes(cmd, modeServer))
 }
 
 func runDBMove(ctx context.Context, flags dbMoveFlags) (err error) {
-	driver, err := export.CheckTargets(export.TargetFlags{AppURL: "--to", AppToken: "--token", MastraURL: "--mastra-url", MastraToken: "--mastra-token"}, flags.appURL, flags.appToken, flags.mastraURL, flags.mastraToken)
+	driver, err := export.CheckTarget("--to", flags.appURL, "--token", flags.appToken)
 	if err != nil {
 		return err
 	}
 	dir := detected.InstallDir
-	ok, err := ui.Confirm(ctx, "Move both databases?", fmt.Sprintf("The app goes into maintenance, both databases are copied to %s and %s, and the app comes back on them. The current databases are left as they are.", flags.appURL, flags.mastraURL), flags.yes)
+	ok, err := ui.Confirm(ctx, "Move the database?", fmt.Sprintf("The app goes into maintenance, its database is copied to %s, and the app comes back on it. The current database is left as it is.", flags.appURL), flags.yes)
 	if err != nil {
 		return err
 	}
@@ -66,49 +62,36 @@ func runDBMove(ctx context.Context, flags dbMoveFlags) (err error) {
 	if err != nil {
 		return err
 	}
-	targetApp, err := hrana.New(flags.appURL, flags.appToken)
+	target, err := hrana.New(flags.appURL, flags.appToken)
 	if err != nil {
 		return err
 	}
-	targetMastra, err := hrana.New(flags.mastraURL, flags.mastraToken)
-	if err != nil {
-		return err
-	}
-	if err := dbcopy.Empty(ctx, targetApp); err != nil {
+	if err := dbcopy.Empty(ctx, target); err != nil {
 		return fmt.Errorf("--to: %w", err)
-	}
-	if err := dbcopy.Empty(ctx, targetMastra); err != nil {
-		return fmt.Errorf("--mastra-url: %w", err)
 	}
 	env, err := export.ReadEnv(components.EnvPath(dir))
 	if err != nil {
 		return err
 	}
-	sourceApp, err := stackClient(ctx, stk, env.Get("DATABASE_URL"), env.Get("DATABASE_AUTH_TOKEN"))
-	if err != nil {
-		return err
-	}
-	sourceMastra, err := stackClient(ctx, stk, env.Get("MASTRA_DATABASE_URL"), env.Get("MASTRA_DATABASE_AUTH_TOKEN"))
+	source, err := stackClient(ctx, stk, env.Get("DATABASE_URL"), env.Get("DATABASE_AUTH_TOKEN"))
 	if err != nil {
 		return err
 	}
 
-	if err := copyToTargets(ctx, stk, st, dir, [2]*hrana.Client{sourceApp, sourceMastra}, [2]*hrana.Client{targetApp, targetMastra}); err != nil {
+	if err := copyToTarget(ctx, stk, st, dir, source, target); err != nil {
 		return err
 	}
-	ui.Done("Copied both databases")
+	ui.Done("Copied the database")
 	err = change(ctx, true, nil, func(in *components.Install) error {
 		in.Env.Set("METIS_DB_DRIVER", driver)
 		in.Env.Set("DATABASE_URL", flags.appURL)
 		in.Env.Set("DATABASE_AUTH_TOKEN", flags.appToken)
-		in.Env.Set("MASTRA_DATABASE_URL", flags.mastraURL)
-		in.Env.Set("MASTRA_DATABASE_AUTH_TOKEN", flags.mastraToken)
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("%w\n.env already names the new databases; fix the cause, then run sudo metis apply", err)
+		return fmt.Errorf("%w\n.env already names the new database; fix the cause, then run sudo metis apply", err)
 	}
-	ui.Done("Metis runs on the new databases")
+	ui.Done("Metis runs on the new database")
 	if st.Components.Sqld != nil {
 		if _, resend := st.Components.ResendGateway(); resend != nil && resend.Database == "stack" {
 			ui.Info("sqld keeps the old copy and still serves the Resend gateway.")
@@ -119,7 +102,7 @@ func runDBMove(ctx context.Context, flags dbMoveFlags) (err error) {
 	return nil
 }
 
-func copyToTargets(ctx context.Context, stk *stack.Stack, st *state.State, dir string, sources, targets [2]*hrana.Client) (err error) {
+func copyToTarget(ctx context.Context, stk *stack.Stack, st *state.State, dir string, source, target *hrana.Client) (err error) {
 	lock, err := state.Acquire(dir)
 	if err != nil {
 		return err
@@ -147,15 +130,13 @@ func copyToTargets(ctx context.Context, stk *stack.Stack, st *state.State, dir s
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	for index, name := range []string{"app", "mastra"} {
-		file := filepath.Join(tmp, name+".sqlite")
-		ui.Faint("  copying the %s database", name)
-		if _, err := dbcopy.Dump(ctx, sources[index], file); err != nil {
-			return fmt.Errorf("copying the %s database: %w", name, err)
-		}
-		if _, err := dbcopy.Load(ctx, file, targets[index]); err != nil {
-			return fmt.Errorf("loading the %s database: %w", name, err)
-		}
+	file := filepath.Join(tmp, "app.sqlite")
+	ui.Faint("  copying the database")
+	if _, err := dbcopy.Dump(ctx, source, file); err != nil {
+		return fmt.Errorf("copying the database: %w", err)
+	}
+	if _, err := dbcopy.Load(ctx, file, target); err != nil {
+		return fmt.Errorf("loading the database: %w", err)
 	}
 	return nil
 }
