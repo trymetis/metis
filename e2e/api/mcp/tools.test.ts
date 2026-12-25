@@ -581,7 +581,7 @@ const READS: Case[] = [
     run: async (s) => {
       const out = await s.ok<{ appUrl: string; signupDisabled: boolean }>("getSystemInstance", {});
       expect(out).toMatchObject({
-        appUrl: "http://localhost:3000",
+        appUrl: "http://localhost:30020",
         signupDisabled: true,
       });
     },

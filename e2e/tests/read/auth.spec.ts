@@ -52,7 +52,7 @@ test("without a session, app pages redirect to sign-in and the API answers 401",
 }) => {
   for (const path of [mailPath(account), "/settings/account", drivePath(account, "s3")]) {
     await page.goto(path);
-    await expect(page).toHaveURL(/^http:\/\/localhost:3000\/(\?.*)?$/);
+    await expect(page).toHaveURL(/^http:\/\/localhost:30020\/(\?.*)?$/);
   }
   const download = await request.get(
     `/api/drive/download?w=${account.workspaceSlug}&d=${account.driveSlugs.s3}&id=welcome.txt`,

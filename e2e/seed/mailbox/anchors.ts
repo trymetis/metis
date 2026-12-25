@@ -21,7 +21,7 @@ export const REBRAND_REVIEW: EventSpec = {
 export const SHIPMENT_AUTHENTICATION_RESULTS =
   "mx.demo.trymetis.email; spf=pass smtp.mailfrom=brightloom.com; dkim=fail (body hash did not verify) header.d=brightloom.com; dmarc=pass header.from=brightloom.com";
 
-const PIXEL = "http://localhost:8099/pixel";
+const PIXEL = "http://localhost:30021/pixel";
 
 const NEWSLETTER = `<!doctype html>
 <html>

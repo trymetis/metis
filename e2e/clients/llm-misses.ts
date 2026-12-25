@@ -40,6 +40,6 @@ export async function assertNoLlmMisses(): Promise<void> {
   if (misses.length === 0) return;
   const distinct = [...new Map(misses.map((m) => [m.key, m])).values()];
   throw new Error(
-    `${distinct.length} distinct LLM replay miss(es) during the run (GET http://localhost:8099/llm-misses):\n${distinct.map((m) => `  - ${hint(m)}`).join("\n")}`,
+    `${distinct.length} distinct LLM replay miss(es) during the run (GET http://localhost:30021/llm-misses):\n${distinct.map((m) => `  - ${hint(m)}`).join("\n")}`,
   );
 }

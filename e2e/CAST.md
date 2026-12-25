@@ -11,7 +11,7 @@ Paths are from `e2e/`. The names live in `lib/cast.ts`; the seed in `seed/mailbo
   - `mailbox()` refuses any message dated on or after the six anchor messages (21 September 2026).
 - **Outside companies are fictional brands on realistic domains.** No real brand appears.
 - **Nothing in realistic mail is fetched.** Newsletter images are inline (`cid:`) and tracker pixels are stripped before render.
-  - The one remote-content message, "This week at the shop", points every reference at `replay`'s `/pixel/*` on `localhost:8099`, where the privacy tests count hits; the tracker popover shows vendor names, never hosts.
+  - The one remote-content message, "This week at the shop", points every reference at `replay`'s `/pixel/*` on `localhost:30021`, where the privacy tests count hits; the tracker popover shows vendor names, never hosts.
 - **Edge mail (`seed/edge/mail-cases.ts`) is dated before every realistic message and addressed to the owner.** Recordings run with `E2E_EDGE=1` and the screenshot stacks with `E2E_EDGE=0`, and both send the same classify batches for every realistic page.
   - Edge events stay in the seeded week: they exist to load the week view, and only edge stacks show them.
 - **The test CA's key and `tls/generate.sh` are committed** with the certificates it signs, so a renamed host is one script run.

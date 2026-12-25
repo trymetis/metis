@@ -48,6 +48,11 @@ The `metis` CLI's own suite, which reuses this stack's fakes, certificates, test
   - The deep link arrives as a second-instance launch argument, as the OS would deliver it on Linux and Windows.
   - That second launch passes `--no-sandbox`, as Playwright's `_electron.launch` does for the first, because a development copy's `chrome-sandbox` is not root-owned and Chromium aborts without it.
   - Each test gets a fresh `XDG_CONFIG_HOME`, which on Linux holds the shell's `userData`, its autostart entry and its scheme registration.
+- **The web stack publishes only host ports `30000` to `30049`** (`e2e/compose.yml` → `proxy`), and the CLI suite `30050` and up ([e2e-cli.md](e2e-cli.md)). `e2e/README.md` lists each server's port.
+  - `proxy` listens on the published port itself, so a server entry works both in the network and on the host; the test servers keep their own ports behind it.
+  - The app listens on the port in `BETTER_AUTH_URL` (`PORT` in `e2e/compose.yml`), because the MCP route fetches its signing keys from that address inside the app's own container.
+  - `seed.sql` stores calendar URLs with their port and both suites load it, so the server entries in `e2e/.env.fixture` and `e2e-cli/.env.fixture`, and both `haproxy.cfg` files, use the same ports.
+  - A port change needs `bun run generate`, and `bun run generate:record` when the calendar server's port changes, because calendar ids in recorded requests contain it.
 - **A value belongs in `e2e/.env` only if it unlocks something outside the stack** (a paid API, a real account); everything else, including values that look like secrets, is seed data in `e2e/.env.fixture`. Only `generate:record` reads `e2e/.env`, and www's `scripts/shots.ts`, which takes `LLM_UPSTREAM_KEY` alone for the Claude Code shots ([screenshots.md](screenshots.md)).
 
 ### Suites
@@ -139,7 +144,7 @@ The `metis` CLI's own suite, which reuses this stack's fakes, certificates, test
   - A child that fails, times out or crashes fails only its scenario; scenarios whose `from` did not finish are `blocked`.
   - Before exiting, a child waits until none of its requests are pending and it has been quiet for `QUIET_MS`, so fire-and-forget calls land; workspace chats first wait for the thread's title (`steps/chats.ts` → `titled`), which Mastra requests only after saving the turn.
   - At the end `mergeOutputs` writes `llm-seed.json` and `llm-manifest.json` atomically, a fragment per finished scenario, and rewrites the journal down to what the seed file does not hold. Ctrl-C kills the children and still merges.
-- **`test:desktop`** runs its own Playwright config, separate from `test:browser`, against the stack at `http://localhost:3000`.
+- **`test:desktop`** runs its own Playwright config, separate from `test:browser`, against the stack at `http://localhost:30020`.
   - Setup rejects an address with no Metis server and accepts the app; "App settings" opens the Settings window.
   - Sign-in captures `/native/login`, signs Ana in over HTTP as the API suite's global setup does, posts `/api/auth/native/code` and delivers `metis-suite://auth?…`.
   - Device pairing signs Ana in the same way, posts `/api/auth/native/pair` with a TOTP and types the code, or pastes the QR text, into the shell's pair page.

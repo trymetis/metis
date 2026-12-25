@@ -53,10 +53,10 @@ console.log(
   JSON.stringify(
     {
       ready: `http://0.0.0.0:${PORT}`,
-      signIn: "http://localhost:3000",
+      signIn: "http://localhost:30020",
       email: enrollment.email,
       password: enrollment.password,
-      totp: "curl -s http://localhost:8099/totp",
+      totp: "curl -s http://localhost:30021/totp",
       llmSeeds: llmSeedCount(),
       mail: `/w/${enrollment.workspaceSlug}/m/${enrollment.mailboxSlug}/inbox`,
       calendar: `/w/${enrollment.workspaceSlug}/c/${enrollment.calendarSlug}`,

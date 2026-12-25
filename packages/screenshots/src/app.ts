@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import { contextOptions } from "./browser.ts";
 
-export const APP_URL = process.env.DOCS_APP_URL ?? "http://localhost:3000";
-export const HARNESS_URL = process.env.DOCS_HARNESS_URL ?? "http://localhost:8099";
+export const APP_URL = process.env.DOCS_APP_URL ?? "http://localhost:30020";
+export const HARNESS_URL = process.env.DOCS_HARNESS_URL ?? "http://localhost:30021";
 export const CLOCK = new Date(process.env.DOCS_CLOCK ?? "2026-10-08T12:00:00Z");
 
 export const accountSchema = z.object({

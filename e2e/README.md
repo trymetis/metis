@@ -32,7 +32,7 @@ Only eight images come from elsewhere, each pinned by digest: sqld (`ghcr.io/tur
 The `fakes` service is one static Go binary (`fakes/`, module `github.com/trymetis/metis/e2e/fakes`) in a `scratch` image, `metis-e2e-fakes`, running `serve` (`fakes/standin.go` → `runServe`). `FAKES` names the stand-ins it starts; this stack runs `resend`, `ses`, `mcp-client`, `updater` and `cron`, and the CLI suite in `e2e-cli/` runs the same image with its own list.
 
 - **One `:443` for every stand-in.** The TLS certificate is picked by the name the client asks for (SNI) from `/tls/NAME/`, and the request goes to the stand-in that answers for its host name; each host name is a network alias of the service.
-- **One control port, `:8080`, with a path per stand-in** (`/resend/…`, `/ses/…`, `/mcp-client/…`, `/updater/…`), published as `localhost:8090`.
+- **One control port, `:8080`, with a path per stand-in** (`/resend/…`, `/ses/…`, `/mcp-client/…`, `/updater/…`), published as `localhost:30022`.
 - **The SES function URL is a second listener, `:8081`**, and the cron ticks and the updater's Unix socket run in the same process.
 - The image has no shell, so the healthcheck runs the binary's `health` command with a URL, and the `sqld-namespaces` service runs its `namespaces` command once to create sqld's namespaces before preflight and the gateways start.
 - The fake updater registers the handler generated in `apps/cli/gen` (a `replace` directive points the module at `../../apps/cli`), so it serves exactly the protocol the Go updater serves.
@@ -96,20 +96,20 @@ The `mcp-client` stand-in (`fakes/mcpclient.go`) serves Client ID Metadata Docum
 - `?cache=<value>` sets the response's `Cache-Control`.
 - Broken documents under fixed names: `broken-mismatch`, `broken-oversize`, `broken-redirect`, `broken-slow`, `broken-content-type`, `broken-secret`, and `foreign-redirect` (a redirect URI on another host, which the consent page must name).
 - `https://mcp-private.quillmate.app/clients/<name>.json` is the same service on the `default` network, at a private address, which the app must refuse.
-- `GET http://localhost:8090/mcp-client/hits` lists `{ path, at }` for every document fetch; `DELETE` clears it.
+- `GET http://localhost:30022/mcp-client/hits` lists `{ path, at }` for every document fetch; `DELETE` clears it.
 
-Start an authorization at the app's `authorization_endpoint` (from `/.well-known/oauth-authorization-server/api/auth`) with a document URL as `client_id`, PKCE and `resource=http://localhost:3000/api/mcp`.
+Start an authorization at the app's `authorization_endpoint` (from `/.well-known/oauth-authorization-server/api/auth`) with a document URL as `client_id`, PKCE and `resource=http://localhost:30020/api/mcp`.
 
 No container needs the internet for this. The app fetches the document itself, through a fetcher that accepts only HTTPS and only hostnames that resolve to public addresses, so the app and `fakes` share a third network, `cimd`: it is `internal` like `default`, but its subnet (`11.73.0.0/24`, legacy DoD space in IANA's registry) is outside every special-use range. The network has no route out, so the subnet's real owner is never reached; on the host, the bridge shadows that /24 while the stack runs. There is no public range nobody owns, and an app-side allowlist would bypass the fetcher's SSRF guard.
 
-The client half is not in a container because the issuer and the token audience are `http://localhost:3000/…`, which inside a container is the container itself, and the loopback redirect lands where the browser runs.
+The client half is not in a container because the issuer and the token audience are `http://localhost:30020/…`, which inside a container is the container itself, and the loopback redirect lands where the browser runs.
 
 ## Updater
 
 The `updater` stand-in (`fakes/updater.go`) is a fake updater: it serves the real updater protocol (`metis.updater.v1.UpdaterService`, through the handler generated in `apps/cli/gen`) on `/run/metis-updater/updater.sock`, in the `updater-socket` volume, the stack's only volume, which the app mounts read-only with `METIS_UPDATER_SOCKET` set, so the dashboard's Updates page and its procedures run unchanged. It moves no containers and copies no database: it keeps the running version, the release list and notes, the undo target, whether the install has snapshots and the last upgrade in memory, and steps an upgrade through pull, snapshot (with snapshots), preflight, switch and ready, and an undo through pull, restore, switch and ready, one step every `stepMs`, answering with the same codes and messages as the Go updater.
 
 - Defaults come from the image: the running version is `apps/web/package.json`'s, the releases are the next minor (with fixed notes) plus every `app-v<x.y.z>.md` file in `releases/` up to the running version, the undo target is the release before it, snapshots on, `stepMs` `1000`. The fakes image copies `package.json` and `releases/` in (`fakes/Dockerfile.dockerignore` lets them through the root ignore list), so the suite and the screenshots never hard-code a version.
-- `POST http://localhost:8090/updater/reset` restores them; a JSON body overrides any of `current`, `releases`, `notes`, `rollback`, `snapshots`, `stepMs` and `outcome`, which decides how the next upgrade ends (`succeed`, `preflight-fails` (switched back with snapshots, never installed without), `never-ready` (switched back) or `restore-fails` (needs attention)) and then returns to `succeed`; an undo always succeeds. `minCli` maps a release to the server CLI version it needs, and an upgrade to a listed release is refused with the updater's self-update message (no `minCli` by default). Reset also brings the socket back up.
+- `POST http://localhost:30022/updater/reset` restores them; a JSON body overrides any of `current`, `releases`, `notes`, `rollback`, `snapshots`, `stepMs` and `outcome`, which decides how the next upgrade ends (`succeed`, `preflight-fails` (switched back with snapshots, never installed without), `never-ready` (switched back) or `restore-fails` (needs attention)) and then returns to `succeed`; an undo always succeeds. `minCli` maps a release to the server CLI version it needs, and an upgrade to a listed release is refused with the updater's self-update message (no `minCli` by default). Reset also brings the socket back up.
 - `POST /updater/hold` leaves an upgrade running that never advances, so a second request is refused; `POST /updater/down` and `/updater/up` remove and recreate the socket; `GET /updater/state` returns everything.
 
 Both suites drive it through `clients/updater.ts` and reset it before every test. `tests/write/updates.spec.ts` covers what the Updates page shows; `api/system/updates.test.ts` covers the updater's refusals as oRPC errors. Each upgrade or undo costs one TOTP code and `instance-update` allows 10 per user per 5 minutes, so the coded calls go through `withTotp` (`clients/totp.ts`), which waits out the limit.
@@ -118,8 +118,8 @@ Both suites drive it through `clients/updater.ts` and reset it before every test
 
 The `gateway-cloudflare` service runs `apps/gateway-cloudflare` under `wrangler dev` with no network access: D1, R2 and `send_email` are wrangler's local simulations, on tmpfs, and `start.sh` applies `schema.sql` to the local D1 before serving. `e2e/gateway-cloudflare/wrangler.jsonc` replaces the deployment's config; `MAIL_DOMAIN` (`inbound.demo.trymetis.email`) and the admin `API_TOKEN` come from `E2E_GATEWAY_DOMAIN` and `E2E_GATEWAY_ADMIN_TOKEN`.
 
-- It serves HTTPS with `tls/gateway-cloudflare/`, because a gateway server entry must be `https://`. The app reaches it as `https://gateway.localhost:8787` (`METIS_GATEWAY_SERVERS`); preflight checks it like any gateway (a 401 from `/v1/health`).
-- Mail arrives through wrangler's `POST /cdn-cgi/local/email?from=…&to=…` with a raw message that has a `Message-ID`, which runs the Worker's `email` handler. That endpoint answers only to `localhost`, so the suite calls it at `https://localhost:8787` (`E2E_GATEWAY_URL`), which the certificate also names.
+- It serves HTTPS with `tls/gateway-cloudflare/`, because a gateway server entry must be `https://`. The app reaches it as `https://gateway.localhost:30032` (`METIS_GATEWAY_SERVERS`); preflight checks it like any gateway (a 401 from `/v1/health`).
+- Mail arrives through wrangler's `POST /cdn-cgi/local/email?from=…&to=…` with a raw message that has a `Message-ID`, which runs the Worker's `email` handler. That endpoint answers only to `localhost`, so the suite calls it at `https://localhost:30032` (`E2E_GATEWAY_URL`), which the certificate also names.
 - Nothing is sent: `env.EMAIL.send()` is logged by wrangler and the gateway stores the message in its `sent` folder, which is what the suite checks.
 - No address token is seeded. `api/gateway/cloudflare.test.ts` mints tokens through `/v1/tokens` with the admin token and connects a mailbox through the app's own `connections.createCredential`, deleting both afterwards.
 
@@ -129,8 +129,8 @@ The `gateway-resend` service runs `apps/gateway-resend` against sqld's `resend` 
 
 - The fake answers as `api.resend.com`: it is that name's network alias and serves HTTPS with `tls/resend/`, which the e2e CA signed. The gateway, the app's `resend` mailer driver (the `resend` SDK) and the dashboard's Resend check all call `https://api.resend.com` unchanged.
 - It implements what those callers use: `POST /emails` (recorded), `GET /domains` and `GET /domains/:id` (one verified domain, `E2E_RESEND_DOMAIN`), and `GET /emails/receiving`, `GET /emails/receiving/:id` and the raw download for inbound mail. Every API call needs `E2E_RESEND_API_KEY`.
-- Control, under `http://localhost:8090/resend`: `POST /inbound` with `{ from, to, subject, text }` stores an inbound message and delivers the `email.received` webhook to the gateway, signed with `E2E_RESEND_WEBHOOK_SECRET` the way Resend signs it (svix), and answers with the webhook's status. `GET /sent` lists every `POST /emails`; `DELETE` clears it.
-- The gateway serves plain HTTP, so HAProxy terminates TLS for it: the app reaches it as `https://resend-gateway.localhost:8788` (`METIS_GATEWAY_SERVERS`), and the suite as `https://localhost:8788` (`E2E_RESEND_GATEWAY_URL`). `api/gateway/resend.test.ts` mints address tokens with the admin token and connects a mailbox through `connections.createCredential`, deleting both afterwards.
+- Control, under `http://localhost:30022/resend`: `POST /inbound` with `{ from, to, subject, text }` stores an inbound message and delivers the `email.received` webhook to the gateway, signed with `E2E_RESEND_WEBHOOK_SECRET` the way Resend signs it (svix), and answers with the webhook's status. `GET /sent` lists every `POST /emails`; `DELETE` clears it.
+- The gateway serves plain HTTP, so HAProxy terminates TLS for it: the app reaches it as `https://resend-gateway.localhost:30033` (`METIS_GATEWAY_SERVERS`), and the suite as `https://localhost:30033` (`E2E_RESEND_GATEWAY_URL`). `api/gateway/resend.test.ts` mints address tokens with the admin token and connects a mailbox through `connections.createCredential`, deleting both afterwards.
 
 ## Amazon SES gateway
 
@@ -138,16 +138,16 @@ The `gateway-ses` service runs `apps/gateway-ses`'s Lambda bundle (`dist/index.m
 
 - The gateway keeps AWS's real endpoints. HAProxy answers as `s3.us-east-1.amazonaws.com` on 443 with `tls/s3-amazonaws/` and forwards to RustFS, which takes the path-style requests signed with RustFS's key; the fake SES (the `ses` stand-in, `fakes/ses.go`) answers as `email.us-east-1.amazonaws.com` with `tls/ses/`. The gateway trusts both through `NODE_EXTRA_CA_CERTS`.
 - The fake SES records every SESv2 `SendEmail` (`POST /v2/email/outbound-emails`), refuses a From address off `E2E_SES_DOMAIN`, and answers with a message id.
-- It is also the function URL: HAProxy terminates TLS on `8789` (`tls/ses-gateway/`) and forwards to the fake's `:8081`, which turns each request into a function URL event, invokes the emulator one call at a time (the emulator runs one invoke at once), and unpacks the streamed reply's JSON prelude into the HTTP response. The app reaches it as `https://ses-gateway.localhost:8789` (`METIS_GATEWAY_SERVERS`), the suite as `https://localhost:8789` (`E2E_SES_GATEWAY_URL`).
-- Control, under `http://localhost:8090/ses`: `POST /inbound` with `{ from, to: [...], subject, text, spam?, virus?, attachment? }` builds a raw message, puts it in the bucket under a new SES message id and invokes the function with the receipt event SES would send for those recipients, answering with the message id and the function's outcomes. `GET /objects?prefix=` lists the bucket's keys. `GET /sent` lists every `SendEmail`; `DELETE` clears it.
+- It is also the function URL: HAProxy terminates TLS on `30034` (`tls/ses-gateway/`) and forwards to the fake's `:8081`, which turns each request into a function URL event, invokes the emulator one call at a time (the emulator runs one invoke at once), and unpacks the streamed reply's JSON prelude into the HTTP response. The app reaches it as `https://ses-gateway.localhost:30034` (`METIS_GATEWAY_SERVERS`), the suite as `https://localhost:30034` (`E2E_SES_GATEWAY_URL`).
+- Control, under `http://localhost:30022/ses`: `POST /inbound` with `{ from, to: [...], subject, text, spam?, virus?, attachment? }` builds a raw message, puts it in the bucket under a new SES message id and invokes the function with the receipt event SES would send for those recipients, answering with the message id and the function's outcomes. `GET /objects?prefix=` lists the bucket's keys. `GET /sent` lists every `SendEmail`; `DELETE` clears it.
 - `api/gateway/ses.test.ts` mints address tokens with the admin token, checks the row per claimed recipient, the dropped unclaimed address, the shared raw message's deletion with its last row, the Spam folder for a spam verdict and sending, and connects a mailbox through `connections.createCredential`, deleting it and the tokens afterwards.
 
 ## Cache, runner and mailer drivers
 
-- `redis` (with `noeviction`) backs both the `redis` cache driver and the BullMQ runner; `srh` puts the Upstash REST API in front of it, so the `upstash` cache driver reaches the same Redis as `http://srh:80`. The suite reads Redis through SRH at `http://localhost:8079` with `E2E_UPSTASH_TOKEN`.
+- `redis` (with `noeviction`) backs both the `redis` cache driver and the BullMQ runner; `srh` puts the Upstash REST API in front of it, so the `upstash` cache driver reaches the same Redis as `http://srh:80`. The suite reads Redis through SRH at `http://localhost:30023` with `E2E_UPSTASH_TOKEN`.
 - `worker` is the published BullMQ worker. It loads the stored config, polls it, and stays idle until the runner driver is `bullmq`, so it is the one process in the stack that only learns of a change through the config poll.
 - `api/system/` switches each driver through the dashboard's own procedures (`dashboard.system.form` and `update`, one TOTP code each; `instance-config` allows 10 per user per 5 minutes, and `api/support/config.ts` → `setSection` waits out a 429): the cache `memory` → `redis` → `upstash` → `memory`, the runner `internal` → `cron` → `bullmq` → `internal`, and the mailer `log` → `smtp` → `console` → `resend` → `noop` → `log`. Each step checks that the new driver is the one in use, and every chain ends on the stack's default. `api/system/sign-in-alerts.test.ts` switches the mailer to `console` and back to `log` around Cy's sign-ins, so the alert is read from the harness's `/console-mail-hits`.
-- The `console` mailer driver posts to `replay`: `POST http://replay:8080/console-mail` with `E2E_CONSOLE_MAIL_TOKEN`, listed at `GET http://localhost:8099/console-mail-hits`.
+- The `console` mailer driver posts to `replay`: `POST http://replay:8080/console-mail` with `E2E_CONSOLE_MAIL_TOKEN`, listed at `GET http://localhost:30021/console-mail-hits`.
 
 ## Mail delivery
 
@@ -164,7 +164,7 @@ The `cron` stand-in (`fakes/cron.go`) POSTs `/api/workflows/tick` with `X-Metis-
 
 The desktop shell has its own smoke suite, `bun run test:desktop` (`desktop.config.ts`, `desktop/`), which `bun run test` does not run. It launches the built shell with the `electron` binary against the stack, so run `bun run --cwd apps/desktop build` and `bun run up` first. It needs a display; run it as `xvfb-run -a bun run test:desktop` even on a desktop, so the test windows stay off your screen and your typing cannot land in them. The suite launches Electron with `--ozone-platform=x11`, so this holds in a Wayland session too and, on Ubuntu 24.04 and later, the Chromium sandbox setup `apps/desktop/README.md` points to. Each test gets its own `XDG_CONFIG_HOME`, so it never touches your installed app's settings.
 
-The Android shell has a [Maestro](https://maestro.mobile.dev) flow for setup and the sign-in screen, run by hand: install a development build on an emulator (`bun run --cwd apps/mobile android`), run `adb reverse tcp:3000 tcp:3000` with the stack up, then `maestro test mobile/setup.yaml`.
+The Android shell has a [Maestro](https://maestro.mobile.dev) flow for setup and the sign-in screen, run by hand: install a development build on an emulator (`bun run --cwd apps/mobile android`), run `adb reverse tcp:30020 tcp:30020` with the stack up, then `maestro test mobile/setup.yaml`.
 
 The `metis` CLI has its own suite and stack in `e2e-cli/` (see `e2e-cli/README.md`). That stack publishes only ports from 30050 up, so both stacks can be up at once; it shares this folder's `fakes/`, `tls/`, test servers and harness image.
 
@@ -179,16 +179,16 @@ Playwright:
 
 Every test server has one address that works inside the compose network and on the host, so the app, `seed` and the host-run generators all use the same server entries. `proxy` (HAProxy, TCP mode) is the only container on both networks. Inside the network every `*.localhost` name is one of its aliases; on the host `*.localhost` resolves to loopback, where it publishes the same ports.
 
-| Server                                         | Address                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------- |
-| IMAP · submission                              | `imap.localhost:31143` · `imap.localhost:31587`                           |
-| CalDAV · S3 · WebDAV                           | `caldav.localhost:5232` · `s3.localhost:9000` · `webdav.localhost:6065`   |
-| FTP and explicit FTPS                          | `ftp.localhost:2121`, passive `30000–30009`                               |
-| Implicit FTPS                                  | `ftp.localhost:2990`, passive `30010–30019`                               |
-| SFTP                                           | `sftp.localhost:2222`                                                     |
-| Cloudflare gateway (`/v1` · local mail ingest) | `https://gateway.localhost:8787` · `https://localhost:8787`               |
-| Resend gateway (`/v1`, TLS at the proxy)       | `https://resend-gateway.localhost:8788` · `https://localhost:8788`        |
-| App · replay · stand-in control · SRH          | `localhost:3000` · `localhost:8099` · `localhost:8090` · `localhost:8079` |
-| App for gateway pushes (TLS at the proxy)      | `https://metis.demo.trymetis.email:3443`, inside the network only         |
+| Server                                         | Address                                                                       |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| IMAP · submission                              | `imap.localhost:30024` · `imap.localhost:30025`                               |
+| CalDAV · S3 · WebDAV                           | `caldav.localhost:30026` · `s3.localhost:30027` · `webdav.localhost:30028`    |
+| FTP and explicit FTPS                          | `ftp.localhost:30029`, passive `30000–30009`                                  |
+| Implicit FTPS                                  | `ftp.localhost:30030`, passive `30010–30019`                                  |
+| SFTP                                           | `sftp.localhost:30031`                                                        |
+| Cloudflare gateway (`/v1` · local mail ingest) | `https://gateway.localhost:30032` · `https://localhost:30032`                 |
+| Resend gateway (`/v1`, TLS at the proxy)       | `https://resend-gateway.localhost:30033` · `https://localhost:30033`          |
+| App · replay · stand-in control · SRH          | `localhost:30020` · `localhost:30021` · `localhost:30022` · `localhost:30023` |
+| App for gateway pushes (TLS at the proxy)      | `https://metis.demo.trymetis.email:3443`, inside the network only             |
 
 FTP data connections go to the control connection's host (EPSV), so the proxy forwards each passive range on the same port numbers, and each vsftpd process has its own range. Every FTP client arrives from the proxy's address, which is why vsftpd allows 6 connections per IP: the explicit process serves the app's FTPS and FTP pools (2 + 1) plus a host-run recorder's.

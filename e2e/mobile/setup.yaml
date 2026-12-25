@@ -4,18 +4,18 @@ name: Setup and the sign-in screen
 - clearState
 - launchApp
 - assertVisible: "Connect to your Metis Suite server"
-- inputText: "localhost:8099"
+- inputText: "localhost:30021"
 - tapOn: "Continue"
-- assertVisible: "No Metis server answered at https://localhost:8099."
+- assertVisible: "No Metis server answered at https://localhost:30021."
 - eraseText: 40
-- inputText: "http://localhost:3000"
+- inputText: "http://localhost:30020"
 - tapOn: "Continue"
 - assertVisible: "Sign in with browser, then come back here"
-- assertVisible: "http://localhost:3000"
+- assertVisible: "http://localhost:30020"
 - assertVisible: "Sign in with browser"
 - tapOn: "Settings"
 - assertVisible: "Settings"
-- assertVisible: "http://localhost:3000"
+- assertVisible: "http://localhost:30020"
 - tapOn: "Close settings"
 - assertVisible: "Sign in with browser"
 - tapOn: "Sign in with another device"

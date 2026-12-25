@@ -56,7 +56,7 @@ How the docs site (`apps/docs`) and the marketing site (`apps/www`) capture scre
   - At the end it reads the whole session from ttyd's xterm buffer as text with its colors (scrolled-off lines included, empty lines at both ends dropped, runs of empty lines kept as one) and writes it into `@wterm/dom` on a local page once per theme asked for, so a command with side effects never runs twice.
   - The picture is as tall as the session: the replay page is one window whose terminal has exactly as many rows as the session has lines, so nothing is cut off and no empty rows are drawn. `rows` only sizes the live grid.
   - A step that fails saves the live screen to the temp folder and names the file in the error.
-- **The Claude Code shots run in `metis-claude-code`**, on the host network so Claude Code reaches the app on `localhost:3000` and the browser reaches its sign-in callback.
+- **The Claude Code shots run in `metis-claude-code`**, on the host network so Claude Code reaches the app on `localhost:30020` and the browser reaches its sign-in callback.
   - Before the prompt shots, www registers a Claude Code MCP client on `/settings/mcp`, runs Claude Code's `/mcp` sign-in in a live terminal and approves it in the browser (`mcp/consent` is that approval page), then hides the `Studio` workspace from the client for `mcp/refuses-access`.
   - Claude Code runs with its `light` theme, and `CLAUDE_MODEL` (from `MCP_SHOTS_MODEL`) becomes every model `.bashrc` sets for it through OpenRouter.
   - `bun run shots --smoke` (`--smoke=<line>`, `--smoke-wait=<text>`, `--smoke-press=<key>`, `--model`) runs a throwaway session and writes it to the temp folder.

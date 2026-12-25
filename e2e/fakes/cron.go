@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const defaultTickURL = "http://app:3000/api/workflows/tick"
+const defaultTickURL = "http://app:30020/api/workflows/tick"
 
 func runCron() error {
 	env, err := requireEnv("CRON_SECRET")
