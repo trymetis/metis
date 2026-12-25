@@ -7,13 +7,13 @@ import {
   listEventsAcross,
   type ResolvedCalendar,
 } from "@/calendar/aggregate";
+import { type InvitationImport, readInvitation } from "@/calendar/invitation";
 import {
   type CalendarProvider,
   type ConnectionAuthRow,
   type ProviderCalendar,
   resolveConnectionAuth,
 } from "@/connections";
-import { parseCalendarInvite } from "@/mail/attachment-data";
 import type {
   AttendeeResponse,
   CalendarEvent,
@@ -232,38 +232,19 @@ export async function freeSlots(
   return slots;
 }
 
+export type IcsImport =
+  | { event: EventValue; outcome: InvitationImport["outcome"] }
+  | { skipped: string };
+
 export async function importIcs(
   account: ResolvedCalendar,
   calendarId: string | undefined,
   ics: string,
-): Promise<EventValue> {
-  const [invite] = parseCalendarInvite(ics);
-  if (!invite || typeof invite !== "object" || Array.isArray(invite)) {
-    throw new Error("That file holds no calendar event");
-  }
-  const text = (key: string) => {
-    const value = invite[key];
-    return typeof value === "string" ? value : undefined;
-  };
-  const start = text("start");
-  const end = text("end") ?? start;
-  if (!start || !end) throw new Error("That invitation has no start time");
-  const attendees = Array.isArray(invite.attendees)
-    ? invite.attendees.flatMap((a) => {
-        if (typeof a !== "string") return [];
-        const match = /<([^>]+)>/.exec(a);
-        return [match?.[1] ?? a];
-      })
-    : [];
-  return createEvent(account, {
-    calendarId,
-    title: text("summary") ?? "(no title)",
-    description: text("description"),
-    location: text("location"),
-    start,
-    end,
-    allDay: invite.allDay === true,
-    attendees: attendees.length > 0 ? attendees : undefined,
-    timeZone: text("timeZone"),
-  });
+): Promise<IcsImport> {
+  const file = readInvitation(ics);
+  if ("skipped" in file) return file;
+  if (calendarId) assertWritable(account, calendarId);
+  const adapter = await adapterForCalendar(account);
+  const { event, outcome } = await adapter.importInvitation(calendarId, file.invitation);
+  return { event: eventValue(account, event), outcome };
 }

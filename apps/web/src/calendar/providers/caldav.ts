@@ -20,6 +20,7 @@ import type {
 
 import type { CalendarAdapter, CalendarChangeSignal } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
+import type { Invitation, InvitationImport } from "../invitation";
 import { textEventSearch } from "../text-search";
 
 export function caldavCalendar(credentials: CaldavCredentials, selfEmail: string): CalendarAdapter {
@@ -29,6 +30,7 @@ export function caldavCalendar(credentials: CaldavCredentials, selfEmail: string
       listEvents: (c, opts) => listEvents(c, opts, selfEmail),
       getEvent: (c, cal, e) => getEvent(c, cal, e, selfEmail),
       createEvent: (c, draft) => createEvent(c, draft, selfEmail),
+      importInvitation: (c, cal, invitation) => importInvitation(c, cal, invitation, selfEmail),
       updateEvent: (c, cal, e, patch) => updateEvent(c, cal, e, patch, selfEmail),
       deleteEvent,
       respondToEvent: (c, cal, e, r) => respondToEvent(c, cal, e, r, selfEmail),
@@ -683,6 +685,114 @@ async function createEvent(
   return writtenEvent(vevent, calendar, `${base}${filename}`, selfEmail);
 }
 
+async function findByUid(
+  credentials: CaldavCredentials,
+  calendar: DAVCalendar,
+  uid: string,
+): Promise<DAVCalendarObject | undefined> {
+  const client = await getClient(credentials);
+  const objects = await client.fetchCalendarObjects({
+    calendar,
+    filters: [
+      {
+        "comp-filter": {
+          _attributes: { name: "VCALENDAR" },
+          "comp-filter": {
+            _attributes: { name: "VEVENT" },
+            "prop-filter": {
+              _attributes: { name: "UID" },
+              "text-match": { _attributes: { collation: "i;octet" }, _text: uid },
+            },
+          },
+        },
+      },
+    ],
+    urlFilter: () => true,
+    fetchOptions: fetchOptions(credentials),
+  });
+  return objects.find((object) => {
+    const [component] = parseObject(object).root.getAllSubcomponents("vevent");
+    return component?.getFirstPropertyValue("uid") === uid;
+  });
+}
+
+function sequenceOf(components: ICAL.Component[]): number {
+  return Math.max(
+    0,
+    ...components.map((component) => Number(component.getFirstPropertyValue("sequence") ?? 0) || 0),
+  );
+}
+
+function keepServerQuiet(root: ICAL.Component, invitation: Invitation, selfEmail: string) {
+  const host = invitation.organizer?.email.toLowerCase();
+  if (host && host !== selfEmail.toLowerCase()) return;
+  for (const component of root.getAllSubcomponents("vevent")) {
+    for (const property of component.getAllProperties("attendee")) {
+      property.setParameter("schedule-agent", "NONE");
+    }
+  }
+}
+
+async function importInvitation(
+  credentials: CaldavCredentials,
+  calendarId: string | undefined,
+  invitation: Invitation,
+  selfEmail: string,
+): Promise<InvitationImport> {
+  const client = await getClient(credentials);
+  const calendar = calendarId
+    ? await resolveCalendar(credentials, calendarId)
+    : (await davCalendars(credentials))[0];
+  if (!calendar) throw new Error("No writable calendar on this server");
+
+  const incoming = new ICAL.Component(ICAL.parse(invitation.ics));
+  keepServerQuiet(incoming, invitation, selfEmail);
+  registerTimezones(incoming);
+  const written = (component: ICAL.Component | null, url: string) => {
+    if (!component) throw new Error("Event not found");
+    return writtenEvent(component, calendar, url, selfEmail);
+  };
+
+  const existing = await findByUid(credentials, calendar, invitation.uid);
+  if (existing) {
+    const { root, masters } = parseObject(existing);
+    const held = root.getAllSubcomponents("vevent");
+    const current = masters[0] ?? held[0] ?? null;
+    if (invitation.sequence <= sequenceOf(held)) {
+      return { event: written(current, existing.url), outcome: "unchanged" };
+    }
+    const replacing = incoming.getAllSubcomponents("vevent");
+    const replaced = new Set(replacing.map(recurrenceKeyOf));
+    for (const component of held) {
+      if (invitation.series || replaced.has(recurrenceKeyOf(component))) {
+        root.removeSubcomponent(component);
+      }
+    }
+    const zones = new Set(
+      root.getAllSubcomponents("vtimezone").map((zone) => zone.getFirstPropertyValue("tzid")),
+    );
+    for (const zone of incoming.getAllSubcomponents("vtimezone")) {
+      if (!zones.has(zone.getFirstPropertyValue("tzid"))) root.addSubcomponent(zone);
+    }
+    for (const component of replacing) root.addSubcomponent(component);
+    await putObject(credentials, existing, root, "update");
+    const [first] = replacing;
+    return { event: written(first ?? current, existing.url), outcome: "updated" };
+  }
+
+  const filename = `${crypto.randomUUID()}.ics`;
+  const response = await client.createCalendarObject({
+    calendar,
+    filename,
+    iCalString: incoming.toString(),
+    fetchOptions: fetchOptions(credentials),
+  });
+  if (!response.ok) throw new Error(`CalDAV rejected the new event (${response.status})`);
+  const base = calendar.url.endsWith("/") ? calendar.url : `${calendar.url}/`;
+  const main = parseObjectRoot(incoming).masters[0] ?? incoming.getFirstSubcomponent("vevent");
+  return { event: written(main, `${base}${filename}`), outcome: "added" };
+}
+
 function cloneOccurrence(master: ICAL.Component, time: ICAL.Time): ICAL.Component {
   const clone = new ICAL.Component(structuredClone(master.toJSON()));
   for (const name of ["rrule", "rdate", "exdate"]) {
@@ -730,7 +840,10 @@ function parseObject(object: DAVCalendarObject): ParsedObject {
   const data = typeof object.data === "string" ? object.data : "";
   const root = new ICAL.Component(ICAL.parse(data));
   registerTimezones(root);
+  return parseObjectRoot(root);
+}
 
+function parseObjectRoot(root: ICAL.Component): ParsedObject {
   const components = root.getAllSubcomponents("vevent");
   const overrides = new Map<string, ICAL.Component>();
   for (const component of components) {

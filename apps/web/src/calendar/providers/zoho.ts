@@ -23,6 +23,15 @@ import type {
 import type { CalendarAdapter } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
 import { eventDescription } from "../description";
+import {
+  assertFewChanges,
+  type Invitation,
+  type InvitationImport,
+  InvitationRefusedError,
+  ownCopyDraft,
+  repeats,
+  standalone,
+} from "../invitation";
 import { textEventSearch } from "../text-search";
 
 export function zohoCalendar(accessToken: string, selfEmail: string): CalendarAdapter {
@@ -32,6 +41,7 @@ export function zohoCalendar(accessToken: string, selfEmail: string): CalendarAd
       listEvents: (token, opts) => listEvents(token, opts, selfEmail),
       getEvent: (token, c, e) => getEvent(token, c, e, selfEmail),
       createEvent: (token, draft) => createEvent(token, draft, selfEmail),
+      importInvitation: (token, c, invitation) => importInvitation(token, c, invitation, selfEmail),
       updateEvent: (token, c, e, patch) => updateEvent(token, c, e, patch, selfEmail),
       deleteEvent,
       respondToEvent,
@@ -557,12 +567,13 @@ async function createEvent(
   accessToken: string,
   draft: EventDraft,
   selfEmail: string,
+  rrule?: string,
 ): Promise<CalendarEvent> {
   const calendarId =
     draft.calendarId ?? (await listCalendars(accessToken)).find((c) => c.primary)?.id;
   if (!calendarId) throw new Error("No Zoho calendar to write to");
 
-  const body = toZohoBody(draft);
+  const body = { ...toZohoBody(draft), ...(rrule ? { rrule } : {}) };
   const data = await call(
     zohoEventsSchema,
     accessToken,
@@ -572,6 +583,101 @@ async function createEvent(
   const created = data?.events?.[0];
   const id = created?.uid ?? created?.eventid ?? "";
   return toEvent(created ?? zohoEventSchema.parse(body), calendarId, undefined, selfEmail, id);
+}
+
+const ZOHO_RULE_PARTS = new Set(["BYDAY", "BYSETPOS", "BYMONTHDAY", "BYMONTH"]);
+const ZOHO_FREQUENCIES = new Set(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]);
+
+function zohoRule(invitation: Invitation, title: string): string | undefined {
+  if (!repeats(invitation)) return undefined;
+  const { rrule } = invitation;
+  const plain =
+    rrule &&
+    invitation.added.length === 0 &&
+    ZOHO_FREQUENCIES.has(rrule.freq) &&
+    Object.entries(rrule.parts).every(
+      ([name, values]) => ZOHO_RULE_PARTS.has(name) || (values ?? []).length === 0,
+    );
+  if (!plain) {
+    throw new InvitationRefusedError(
+      `Zoho Calendar can't repeat "${title}" the way its invitation does, so it was not added`,
+    );
+  }
+  return rrule
+    .toString()
+    .split(";")
+    .filter((part) => !part.startsWith("WKST="))
+    .join(";");
+}
+
+async function changeOccurrences(
+  accessToken: string,
+  calendarId: string,
+  uid: string,
+  invitation: Invitation,
+  selfEmail: string,
+) {
+  const allDay = invitation.series?.allDay === true;
+  const idOf = (original: string) =>
+    encodeEventId({ uid, recurrenceId: toZohoTime(original, allDay) });
+  /* oxlint-disable eslint/no-await-in-loop -- each write needs the etag the one before it left */
+  for (const original of invitation.skipped) {
+    await deleteEvent(accessToken, calendarId, idOf(original));
+  }
+  for (const moved of invitation.moved) {
+    const id = idOf(moved.original);
+    if (moved.cancelled) await deleteEvent(accessToken, calendarId, id);
+    else {
+      const patch = ownCopyDraft(invitation, moved, undefined);
+      await updateEvent(accessToken, calendarId, id, patch, selfEmail);
+    }
+  }
+  /* oxlint-enable eslint/no-await-in-loop */
+}
+
+async function importInvitation(
+  accessToken: string,
+  wantedCalendarId: string | undefined,
+  invitation: Invitation,
+  selfEmail: string,
+): Promise<InvitationImport> {
+  assertFewChanges(invitation, invitation.moved.length + invitation.skipped.length);
+  const { series } = standalone(invitation);
+  if (!series) throw new InvitationRefusedError("That file holds no calendar event");
+  const calendarId =
+    wantedCalendarId ?? (await listCalendars(accessToken)).find((c) => c.primary)?.id;
+  if (!calendarId) throw new Error("No Zoho calendar to write to");
+
+  const start = Date.parse(series.start);
+  const near = await listEvents(
+    accessToken,
+    {
+      calendarIds: [calendarId],
+      timeMin: new Date(start - 60_000).toISOString(),
+      timeMax: new Date(Math.max(Date.parse(series.end), start + 60_000)).toISOString(),
+    },
+    selfEmail,
+  );
+  const held = near.events.find(
+    (event) => event.title === series.title && Date.parse(event.start) === start,
+  );
+  if (held) return { event: held, outcome: "unchanged" };
+
+  const event = await createEvent(
+    accessToken,
+    ownCopyDraft(invitation, series, calendarId),
+    selfEmail,
+    zohoRule(invitation, series.title),
+  );
+  if (repeats(invitation)) {
+    try {
+      await changeOccurrences(accessToken, calendarId, event.id, invitation, selfEmail);
+    } catch (err) {
+      await deleteEvent(accessToken, calendarId, event.id).catch(() => {});
+      throw err;
+    }
+  }
+  return { event, outcome: "added" };
 }
 
 async function updateEvent(

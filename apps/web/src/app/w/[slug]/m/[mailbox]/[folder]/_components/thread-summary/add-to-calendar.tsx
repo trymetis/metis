@@ -29,20 +29,6 @@ interface WritableCalendar {
   accountName: string;
 }
 
-const EMAIL = /[^\s<>(),;"]+@[^\s<>(),;"]+\.[^\s<>(),;"]+/;
-
-function attendeeEmails(attendees: readonly string[]): string[] | undefined {
-  const emails = [
-    ...new Set(
-      attendees.flatMap((attendee) => {
-        const match = EMAIL.exec(attendee);
-        return match ? [match[0].toLowerCase()] : [];
-      }),
-    ),
-  ];
-  return emails.length > 0 ? emails : undefined;
-}
-
 function eventTimes(props: SummaryCardProps<"Meeting">): {
   start: string;
   end: string;
@@ -124,7 +110,6 @@ export function AddToCalendar({
         end: times.end,
         allDay: times.allDay,
         timeZone: props.timeZone ?? viewerTimeZone(),
-        attendees: attendeeEmails(props.attendees),
       });
       toast.success(`Added to ${target.name}`);
     } catch {

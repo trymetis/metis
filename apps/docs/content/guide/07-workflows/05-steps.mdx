@@ -80,6 +80,33 @@ What the other steps pass on:
 - **Update an event** passes on the event as the provider returns it after the change, with its calendar name (`calendarName`).
 - **Respond to an invitation** passes on the event as the provider returns it after your answer, with its calendar name. If the provider returns no event, it passes on the event it was given, with `myResponse` set to your answer.
 - **Delete an event** passes on the event it was given, with `status` set to `cancelled`.
+- **Add an invitation file** passes on the event it added or updated, or the event that was already there.
+
+### Add an invitation file
+
+This step never emails anyone. What the event holds depends on the calendar:
+
+- **Google Calendar and CalDAV:** the event keeps the original organizer and guests.
+- **Outlook and Zoho Calendar:** the event has no guests. Its description names the organizer and the guests.
+
+The same meeting is added only once:
+
+- **Already in the calendar:** the step changes nothing and says, for example, "Design review is already in the calendar".
+- **A newer version of the invitation:** the step updates the event. On Google Calendar, the guest list does not change. On Outlook, it updates only an event that this step added.
+- **On Zoho Calendar:** the step never updates an event. If a newer version has another time or title, it is added as a second event.
+
+A file that cancels a meeting, holds a guest's reply or proposes a new time is skipped. The step changes nothing, passes nothing on and says why, for example "this file cancels a meeting, so nothing was added". The run still completes.
+
+A repeating meeting keeps its repeats, its skipped dates and its moved dates. When a file holds several different meetings, only the first is added.
+
+#### When an invitation is blocked
+
+Some meetings cannot be added. The step's badge then reads "blocked" with the reason:
+
+- **Outlook or Zoho Calendar cannot repeat the meeting the same way.** The reason is, for example, "Outlook can't repeat "Design review" the way its invitation does, so it was not added".
+- **The meeting has too many changed dates.** The limit is 100 moved dates on Google Calendar, and 100 moved and skipped dates together on Outlook and Zoho Calendar. The reason is the meeting's title, then "has more than 100 moved or skipped dates, so it was not added".
+
+Nothing is added. The step shows **blocked**, and the run shows **blocked**, or **partial** when other steps finished. Trying again gives the same result, so add the meeting to your calendar by hand.
 
 ## Drive
 

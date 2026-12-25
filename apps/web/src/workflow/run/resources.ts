@@ -1,5 +1,6 @@
 import "server-only";
 import { pruneAuditEvents } from "@/audit/prune";
+import { InvitationRefusedError } from "@/calendar/invitation";
 import { getInstanceConfig } from "@/config/runtime";
 import { emptyDraft, withDisplayName } from "@/contacts/fields";
 import { isOneOf } from "@/lib/guards";
@@ -53,6 +54,7 @@ import {
   boolOf,
   dateOf,
   emit,
+  nothing,
   list,
   numberOf,
   type Params,
@@ -357,10 +359,18 @@ const calendarImport: Runner = {
   async run(ctx, params) {
     const ics = await sourceText(ctx, record(params.source));
     const account = await ctx.calendar(text(params, "calendar"));
-    const created = await importIcs(account, text(params, "calendarId") || undefined, ics);
-    return emit(created, `added ${created.title}`, {
+    const result = await importIcs(account, text(params, "calendarId") || undefined, ics).catch(
+      (err: unknown) => {
+        if (err instanceof InvitationRefusedError) throw new BlockedError(err.message);
+        throw err;
+      },
+    );
+    if ("skipped" in result) return nothing(result.skipped);
+    const { event, outcome } = result;
+    if (outcome === "unchanged") return emit(event, `${event.title} is already in the calendar`);
+    return emit(event, `${outcome} ${event.title}`, {
       operation: "create-event",
-      providerMessageId: created.id,
+      providerMessageId: event.id,
       resourceId: account.accountId,
     });
   },

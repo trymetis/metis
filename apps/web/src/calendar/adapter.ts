@@ -14,6 +14,7 @@ import type {
   ListEventsOptions,
 } from "@/types/calendar";
 
+import type { Invitation, InvitationImport } from "./invitation";
 import { caldavCalendar } from "./providers/caldav";
 import { googleCalendar } from "./providers/google";
 import { microsoftCalendar } from "./providers/microsoft";
@@ -31,6 +32,10 @@ export interface CalendarAdapter {
   listEvents(opts: ListEventsOptions): Promise<EventsResponse>;
   getEvent(calendarId: string, eventId: string): Promise<CalendarEvent>;
   createEvent(draft: EventDraft): Promise<CalendarEvent>;
+  importInvitation(
+    calendarId: string | undefined,
+    invitation: Invitation,
+  ): Promise<InvitationImport>;
   updateEvent(calendarId: string, eventId: string, patch: EventPatch): Promise<CalendarEvent>;
   deleteEvent(calendarId: string, eventId: string): Promise<void>;
   respondToEvent(

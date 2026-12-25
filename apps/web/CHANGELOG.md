@@ -44,6 +44,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Fixed
 
+- Adding someone else's invitation no longer makes you its organizer and emails its guests again. The **Add an invitation file** workflow step keeps the original organizer and guests on Google Calendar and CalDAV, and names them in the description on Outlook and Zoho Calendar. **Add to calendar** on a meeting card adds the meeting without inviting anyone, and the card asks **Going?** only for an event with guests that someone else organizes.
+- The **Add an invitation file** step adds a meeting once and updates it when a newer invitation arrives (Zoho Calendar events are never updated: a meeting whose title or time changed is added again), skips cancellations and guests' replies instead of adding them as events, and keeps the repeats, skipped dates and moved dates of a repeating meeting. When Outlook or Zoho Calendar cannot repeat a meeting the way its invitation does, the step is blocked and says why.
 - A muted conversation no longer shows for a moment when the Inbox loads and then disappears, moving the messages under it.
 - **All inboxes** no longer cuts off the date of a message in a narrow list. A long mailbox address is shortened instead.
 - **All inboxes** and long folders stay in date order. When the list checked for new mail, older messages could land above newer ones until you reloaded the page: after a mailbox that failed to load answered again, after a mailbox was added to the workspace, or after mail left the inbox in another app.

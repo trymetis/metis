@@ -21,6 +21,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { invitesYou } from "@/calendar/answer";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
@@ -131,7 +132,7 @@ export function MeetingCard({ props }: { props: SummaryCardProps<"Meeting"> }) {
           ) : null}
           {!cancelled &&
             (onCalendar ? (
-              <Rsvp event={onCalendar} />
+              invitesYou(onCalendar, onCalendar.accountEmail) && <Rsvp event={onCalendar} />
             ) : (
               <AddToCalendar props={props} intent="primary" />
             ))}

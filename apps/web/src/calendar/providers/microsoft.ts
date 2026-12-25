@@ -2,8 +2,14 @@ import { Client } from "@microsoft/microsoft-graph-client";
 import type {
   Attendee,
   Calendar as GraphCalendar,
+  DayOfWeek,
   Event as GraphEvent,
+  PatternedRecurrence,
+  RecurrencePattern,
+  RecurrenceRange,
+  WeekIndex,
 } from "@microsoft/microsoft-graph-types";
+import type ICAL from "ical.js";
 
 import type { ProviderCalendar } from "@/connections";
 import { bind } from "@/lib/bind";
@@ -21,6 +27,17 @@ import type {
 import type { CalendarAdapter, CalendarChangeSignal } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
 import { htmlToPlainText } from "../description";
+import {
+  assertFewChanges,
+  type Invitation,
+  type InvitationDetails,
+  type InvitationImport,
+  InvitationRefusedError,
+  ownCopyDraft,
+  repeats,
+  standalone,
+  wallIn,
+} from "../invitation";
 import { textEventSearch } from "../text-search";
 
 export function microsoftCalendar(accessToken: string): CalendarAdapter {
@@ -30,6 +47,7 @@ export function microsoftCalendar(accessToken: string): CalendarAdapter {
       listEvents,
       getEvent,
       createEvent,
+      importInvitation,
       updateEvent,
       deleteEvent,
       respondToEvent,
@@ -303,6 +321,219 @@ async function createEvent(accessToken: string, draft: EventDraft): Promise<Cale
 
   const created: GraphEvent = await getGraphClient(accessToken).api(path).post(body);
   return toEvent(created, draft.calendarId ?? "");
+}
+
+const INVITATION_UID = "String {5d3a1c52-8f0e-4f6b-9a37-3f0c7d1b6e42} Name MetisInvitationUid";
+const INVITATION_SEQUENCE =
+  "String {5d3a1c52-8f0e-4f6b-9a37-3f0c7d1b6e42} Name MetisInvitationSequence";
+
+const DAY_NAMES: Record<string, DayOfWeek> = {
+  SU: "sunday",
+  MO: "monday",
+  TU: "tuesday",
+  WE: "wednesday",
+  TH: "thursday",
+  FR: "friday",
+  SA: "saturday",
+};
+const WEEK: DayOfWeek[] = Object.values(DAY_NAMES);
+
+const WEEK_INDEXES: Record<number, WeekIndex> = {
+  1: "first",
+  2: "second",
+  3: "third",
+  4: "fourth",
+  [-1]: "last",
+};
+
+const GRAPH_RULE_PARTS = new Set(["BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS"]);
+
+function graphPattern(rule: ICAL.Recur, start: Date): RecurrencePattern | null {
+  const parts = Object.entries(rule.parts).filter(([, values]) => (values ?? []).length > 0);
+  if (parts.some(([name]) => !GRAPH_RULE_PARTS.has(name))) return null;
+  const monthDays = rule.parts.BYMONTHDAY ?? [];
+  const months = rule.parts.BYMONTH ?? [];
+  const positions = rule.parts.BYSETPOS ?? [];
+  const days = (rule.parts.BYDAY ?? []).map((value) => {
+    const match = /^([+-]?\d+)?([A-Z]{2})$/.exec(value);
+    return { position: match?.[1] ? Number(match[1]) : 0, day: DAY_NAMES[match?.[2] ?? ""] };
+  });
+  const daysOfWeek = days.flatMap(({ day }) => day ?? []);
+  if (daysOfWeek.length !== days.length || months.length > 1) return null;
+  const { interval } = rule;
+
+  if (rule.freq === "DAILY" || rule.freq === "WEEKLY") {
+    if (monthDays.length > 0 || months.length > 0 || positions.length > 0) return null;
+    if (days.some(({ position }) => position !== 0)) return null;
+    if (rule.freq === "DAILY" && daysOfWeek.length === 0) return { type: "daily", interval };
+    if (rule.freq === "DAILY" && interval !== 1) return null;
+    return {
+      type: "weekly",
+      interval,
+      daysOfWeek: daysOfWeek.length > 0 ? daysOfWeek : [WEEK[start.getUTCDay()] ?? "monday"],
+      firstDayOfWeek: WEEK[(rule.wkst ?? 2) - 1] ?? "monday",
+    };
+  }
+
+  if (rule.freq !== "MONTHLY" && rule.freq !== "YEARLY") return null;
+  const yearly = rule.freq === "YEARLY";
+  if (!yearly && months.length > 0) return null;
+  const month = yearly ? { month: months[0] ?? start.getUTCMonth() + 1 } : {};
+  if (days.length > 0) {
+    if (monthDays.length > 0 || (yearly && months.length === 0)) return null;
+    const own = days[0]?.position ?? 0;
+    const single = days.length === 1 && own !== 0 && positions.length === 0;
+    const grouped = days.every(({ position }) => position === 0) && positions.length === 1;
+    const index = WEEK_INDEXES[single ? own : grouped ? (positions[0] ?? 0) : 0];
+    if (!index) return null;
+    const type = yearly ? "relativeYearly" : "relativeMonthly";
+    return { type, interval, daysOfWeek, index, ...month };
+  }
+  const dayOfMonth = monthDays[0] ?? start.getUTCDate();
+  if (monthDays.length > 1 || dayOfMonth < 1 || positions.length > 0) return null;
+  return { type: yearly ? "absoluteYearly" : "absoluteMonthly", interval, dayOfMonth, ...month };
+}
+
+function graphRecurrence(invitation: Invitation, series: InvitationDetails): PatternedRecurrence {
+  const { rrule } = invitation;
+  const pattern =
+    rrule && invitation.added.length === 0
+      ? graphPattern(rrule, new Date(`${series.wallStart}Z`))
+      : null;
+  if (!rrule || !pattern) {
+    throw new InvitationRefusedError(
+      `Outlook can't repeat "${series.title}" the way its invitation does, so it was not added`,
+    );
+  }
+  const startDate = series.wallStart.slice(0, 10);
+  const until = rrule.until
+    ? rrule.until.isDate
+      ? rrule.until.toString()
+      : wallIn(rrule.until.toJSDate().toISOString(), series.timeZone).slice(0, 10)
+    : null;
+  const range: RecurrenceRange = rrule.count
+    ? { type: "numbered", startDate, numberOfOccurrences: rrule.count }
+    : until
+      ? { type: "endDate", startDate, endDate: until }
+      : { type: "noEnd", startDate };
+  return { pattern, range: { ...range, recurrenceTimeZone: series.timeZone } };
+}
+
+function copyBody(invitation: Invitation, details: InvitationDetails) {
+  return {
+    ...toGraphBody(ownCopyDraft(invitation, details, undefined)),
+    start: { dateTime: details.wallStart, timeZone: details.timeZone },
+    end: { dateTime: details.wallEnd, timeZone: details.timeZone },
+  };
+}
+
+async function changeOccurrences(client: Client, eventId: string, invitation: Invitation) {
+  const series = invitation.series;
+  const planned = [
+    ...invitation.skipped.map((original) => ({ original, moved: null })),
+    ...invitation.moved.map((moved) => ({
+      original: moved.original,
+      moved: moved.cancelled ? null : moved,
+    })),
+  ];
+  /* oxlint-disable eslint/no-await-in-loop -- one occurrence at a time stays inside Graph's per-mailbox throttling */
+  for (const { original, moved } of planned) {
+    const at = Date.parse(original);
+    const listed: ListPage = await client
+      .api(`/me/events/${eventId}/instances`)
+      .query({
+        startDateTime: new Date(at - 60_000).toISOString(),
+        endDateTime: new Date(at + 60_000).toISOString(),
+      })
+      .select(["id", "start"])
+      .get();
+    const instance = (listed.value ?? []).find((item) =>
+      series?.allDay
+        ? item.start?.dateTime?.slice(0, 10) === original.slice(0, 10)
+        : Date.parse(withZone(item.start?.dateTime, item.start?.timeZone)) === at,
+    );
+    if (!instance?.id) continue;
+    const path = `/me/events/${instance.id}`;
+    if (moved) await client.api(path).patch(copyBody(invitation, moved));
+    else await client.api(path).delete();
+  }
+  /* oxlint-enable eslint/no-await-in-loop */
+}
+
+async function findInvitation(client: Client, uid: string) {
+  const value = encodeURIComponent(uid.replaceAll("'", "''"));
+  const own: ListPage = await client
+    .api("/me/events")
+    .filter(
+      `singleValueExtendedProperties/Any(ep: ep/id eq '${INVITATION_UID}' and ep/value eq '${value}')`,
+    )
+    .expand(`singleValueExtendedProperties($filter=id eq '${INVITATION_SEQUENCE}')`)
+    .top(1)
+    .get();
+  const copy = own.value?.[0];
+  if (copy) {
+    return { event: copy, sequence: Number(copy.singleValueExtendedProperties?.[0]?.value ?? 0) };
+  }
+  const received: ListPage = await client
+    .api("/me/events")
+    .filter(`iCalUId eq '${value}'`)
+    .top(1)
+    .get();
+  const event = received.value?.[0];
+  return event ? { event, sequence: null } : null;
+}
+
+async function importInvitation(
+  accessToken: string,
+  calendarId: string | undefined,
+  invitation: Invitation,
+): Promise<InvitationImport> {
+  const client = getGraphClient(accessToken);
+  assertFewChanges(invitation, invitation.moved.length + invitation.skipped.length);
+
+  const found = await findInvitation(client, invitation.uid);
+  if (found && (found.sequence === null || invitation.sequence <= found.sequence)) {
+    return { event: toEvent(found.event, calendarId ?? ""), outcome: "unchanged" };
+  }
+  if (found?.event.id && !invitation.series) {
+    await changeOccurrences(client, found.event.id, invitation);
+    await client.api(`/me/events/${found.event.id}`).patch({
+      singleValueExtendedProperties: [
+        { id: INVITATION_SEQUENCE, value: String(invitation.sequence) },
+      ],
+    });
+    return { event: toEvent(found.event, calendarId ?? ""), outcome: "updated" };
+  }
+
+  const { series } = standalone(invitation);
+  if (!series) throw new InvitationRefusedError("That file holds no calendar event");
+  const recurring = repeats(invitation);
+  const created: GraphEvent = await client
+    .api(calendarId ? `/me/calendars/${calendarId}/events` : "/me/events")
+    .post({
+      ...copyBody(invitation, series),
+      ...(recurring ? { recurrence: graphRecurrence(invitation, series) } : {}),
+      singleValueExtendedProperties: [
+        { id: INVITATION_UID, value: invitation.uid },
+        { id: INVITATION_SEQUENCE, value: String(invitation.sequence) },
+      ],
+    });
+  if (created.id && recurring) {
+    try {
+      await changeOccurrences(client, created.id, invitation);
+    } catch (err) {
+      await client
+        .api(`/me/events/${created.id}`)
+        .delete()
+        .catch(() => {});
+      throw err;
+    }
+  }
+  if (found?.event.id) await client.api(`/me/events/${found.event.id}`).delete();
+  return {
+    event: toEvent(created, calendarId ?? ""),
+    outcome: found ? "updated" : "added",
+  };
 }
 
 async function updateEvent(

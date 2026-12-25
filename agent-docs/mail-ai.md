@@ -77,7 +77,7 @@ See also [AGENTS.md](../AGENTS.md), [ai-agents.md](ai-agents.md), [mail.md](mail
   - The title is a `CompactTitle` and the value people look for (amount, code, arrival) a `CompactValue`: in the mail list (`CompactInListContext`) both are smaller and the title is grey at normal weight, so the subject above it leads.
   - Lesser details sit in `CompactOptional`, shown from the container's `sm` or `xl` width; `keep` shows an alert badge (overdue, expired, failed) at every width.
   - Inside `CompactShell` a labelled `CardAction` collapses to its icon below `lg`, keeping its label for screen readers and as a tooltip (`CompactRowContext`).
-- **"Add to calendar" carries the Meeting card's attendees**, passing the email addresses in `attendees` to `calendarEvents.create`.
+- **"Add to calendar" adds the meeting without its guests**, because Google and Outlook mail every guest of a created event ([calendar.md](calendar.md)); the card asks **Going?** only when the event invites you (`src/calendar/answer.ts` → `invitesYou`).
 - **The Contact card saves to an address book or downloads a `.vcf`.** Save contact opens the address-book picker with the card's fields, or Open contact when `contacts.lookup` finds one of its emails; Download keeps the `.vcf`; the card schema is unchanged ([contacts.md](contacts.md)).
 - **Summary output is capped (`maxOutputTokens`)**, because without a cap an OpenAI-compatible endpoint such as OpenRouter reserves the model's full maximum against the account's credit.
 - **Bump `SUMMARY_FORMAT` when the card format changes after a release**; it is the suffix of the cached `model` (`#cards-v<n>`), so old rows rebuild. Changes between two releases share one bump, since only released rows need rebuilding.

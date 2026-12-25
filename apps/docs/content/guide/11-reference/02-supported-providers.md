@@ -47,7 +47,7 @@ Some things to know:
 
 ## Calendar
 
-- **Google Calendar** sends updates to every guest when you create, change or delete an event, or answer an invitation.
+- **Google Calendar** sends updates to every guest when you create, change or delete an event, or answer an invitation. The workflow step [Add an invitation file](/guide/workflows/steps#add-an-invitation-file) emails nobody.
 - **CalDAV** calendars do not send invitations. Your answer to an invitation changes only your own copy of the event.
 - **Repeating events on Google and Microsoft.** When you change one event in a repeating series, the change applies to that one occurrence.
 - **Read-only calendars**, such as holiday calendars, show a **Read-only** badge. You cannot save new events to them.

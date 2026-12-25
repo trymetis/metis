@@ -18,6 +18,15 @@ import type {
 import type { CalendarAdapter, CalendarChangeSignal } from "../adapter";
 import { compactConference, conferenceName } from "../conference";
 import { eventDescription } from "../description";
+import {
+  assertFewChanges,
+  type Invitation,
+  type InvitationDetails,
+  type InvitationImport,
+  InvitationRefusedError,
+  repeats,
+  standalone,
+} from "../invitation";
 import { textEventSearch } from "../text-search";
 
 export function googleCalendar(accessToken: string, selfEmail: string): CalendarAdapter {
@@ -27,6 +36,7 @@ export function googleCalendar(accessToken: string, selfEmail: string): Calendar
       listEvents,
       getEvent,
       createEvent,
+      importInvitation,
       updateEvent,
       deleteEvent,
       respondToEvent: (token, c, e, r) => respondToEvent(token, c, e, r, selfEmail),
@@ -291,6 +301,133 @@ async function createEvent(accessToken: string, draft: EventDraft): Promise<Cale
     requestBody,
   });
   return toEvent(res.data, calendarId);
+}
+
+function detailsBody(details: InvitationDetails): calendar_v3.Schema$Event {
+  return toGoogleBody({
+    title: details.title,
+    description: details.description ?? "",
+    location: details.location ?? "",
+    start: details.start,
+    end: details.end,
+    allDay: details.allDay,
+    timeZone: details.timeZone,
+  });
+}
+
+function dateLine(name: "EXDATE" | "RDATE", value: string): string {
+  const compact = value.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  return compact.length === 8 ? `${name};VALUE=DATE:${compact}` : `${name}:${compact}`;
+}
+
+function recurrenceLines(invitation: Invitation): string[] {
+  return [
+    ...(invitation.rrule ? [`RRULE:${invitation.rrule.toString()}`] : []),
+    ...invitation.added.map((value) => dateLine("RDATE", value)),
+    ...invitation.skipped.map((value) => dateLine("EXDATE", value)),
+  ];
+}
+
+async function moveOccurrences(
+  client: calendar_v3.Calendar,
+  calendarId: string,
+  eventId: string,
+  invitation: Invitation,
+) {
+  /* oxlint-disable eslint/no-await-in-loop -- one occurrence at a time stays inside Google's per-user quota */
+  for (const occurrence of invitation.moved) {
+    const found = await client.events.instances({
+      calendarId,
+      eventId,
+      originalStart: occurrence.original,
+      maxResults: 1,
+    });
+    const instanceId = found.data.items?.[0]?.id;
+    if (!instanceId) continue;
+    await client.events.patch({
+      calendarId,
+      eventId: instanceId,
+      sendUpdates: "none",
+      requestBody: occurrence.cancelled ? { status: "cancelled" } : detailsBody(occurrence),
+    });
+  }
+  /* oxlint-enable eslint/no-await-in-loop */
+}
+
+async function importInvitation(
+  accessToken: string,
+  wantedCalendarId: string | undefined,
+  invitation: Invitation,
+): Promise<InvitationImport> {
+  const client = getCalendarClient(accessToken);
+  const calendarId = wantedCalendarId ?? "primary";
+  assertFewChanges(invitation, invitation.moved.length);
+
+  const known = await client.events.list({ calendarId, iCalUID: invitation.uid, maxResults: 50 });
+  const held = (known.data.items ?? []).filter((item) => item.status !== "cancelled");
+  const existing = held.find((item) => !item.recurringEventId) ?? held[0];
+
+  if (existing?.id) {
+    const seriesId = existing.recurringEventId ?? existing.id;
+    const newer = invitation.sequence > (existing.sequence ?? 0);
+    if (!newer) return { event: toEvent(existing, calendarId), outcome: "unchanged" };
+    let updated = existing;
+    if (invitation.series) {
+      const res = await client.events.patch({
+        calendarId,
+        eventId: seriesId,
+        sendUpdates: "none",
+        requestBody: {
+          ...detailsBody(invitation.series),
+          recurrence: recurrenceLines(invitation),
+        },
+      });
+      updated = res.data;
+    }
+    await moveOccurrences(client, calendarId, seriesId, invitation);
+    await client.events.patch({
+      calendarId,
+      eventId: seriesId,
+      sendUpdates: "none",
+      requestBody: { sequence: invitation.sequence },
+    });
+    return { event: toEvent(updated, calendarId), outcome: "updated" };
+  }
+
+  const { series, moved } = standalone(invitation);
+  if (!series) throw new InvitationRefusedError("That file holds no calendar event");
+  const { organizer } = invitation;
+  const recurrence = repeats(invitation) ? recurrenceLines(invitation) : [];
+  const res = await client.events.import({
+    calendarId,
+    requestBody: {
+      ...detailsBody(series),
+      iCalUID: invitation.uid,
+      sequence: invitation.sequence,
+      ...(recurrence.length > 0 ? { recurrence } : {}),
+      ...(organizer
+        ? {
+            organizer: { email: organizer.email, displayName: organizer.name },
+            attendees: invitation.attendees.map((person) => ({
+              email: person.email,
+              displayName: person.name,
+              responseStatus: person.response,
+              optional: person.optional,
+            })),
+          }
+        : {}),
+    },
+  });
+  const id = res.data.id;
+  if (id && repeats(invitation) && moved.length > 0) {
+    try {
+      await moveOccurrences(client, calendarId, id, invitation);
+    } catch (err) {
+      await client.events.delete({ calendarId, eventId: id, sendUpdates: "none" }).catch(() => {});
+      throw err;
+    }
+  }
+  return { event: toEvent(res.data, calendarId), outcome: "added" };
 }
 
 async function updateEvent(

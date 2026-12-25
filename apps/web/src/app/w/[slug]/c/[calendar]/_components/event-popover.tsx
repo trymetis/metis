@@ -37,6 +37,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { invitesYou } from "@/calendar/answer";
 import { meetingAddress } from "@/calendar/conference";
 import { eventEnd, eventStart, formatEventTime } from "@/calendar/layout";
 import { CopyButton } from "@/components/copy-button";
@@ -82,9 +83,8 @@ export function EventPopover() {
   const source = calendars.find(
     (c) => c.id === event.calendarId && c.accountId === event.accountId,
   );
-  const ownEmail = (event.accountEmail ?? source?.accountEmail)?.toLowerCase();
-  const organizing = Boolean(ownEmail) && event.organizer?.email.toLowerCase() === ownEmail;
-  const canRespond = !organizing && source?.provider !== "zoho";
+  const canRespond =
+    source?.provider !== "zoho" && invitesYou(event, event.accountEmail ?? source?.accountEmail);
 
   async function run(fn: () => Promise<unknown>, failure: string) {
     setBusy(true);
@@ -327,7 +327,7 @@ export function EventPopover() {
           </div>
         </div>
 
-        {event.attendees && event.attendees.length > 0 && canRespond && (
+        {canRespond && (
           <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border px-5 py-3">
             <span className="text-[13px] text-muted-foreground">Going?</span>
             {RESPONSES.map(({ key, label }) => {
