@@ -34,6 +34,7 @@ import {
   ChevronDown,
   Clock,
   HardDrive,
+  HardDriveDownload,
   Link2,
   Paperclip,
   Send,
@@ -46,10 +47,12 @@ import { toast } from "sonner";
 
 import { AccountOption } from "@/components/account-option";
 import {
+  ATTACH_FROM_DRIVE_PROVIDERS,
   type DrivePick,
   DrivePickerDialog,
   SHARE_LINK_PROVIDERS,
 } from "@/components/drive-picker-dialog";
+import { driveDownloadUrl } from "@/components/drive-preview/use-drive-preview";
 import { EmailFrame } from "@/components/email-frame";
 import { IconButton } from "@/components/icon-button";
 import { PickTimeDialog } from "@/components/pick-time-dialog";
@@ -330,10 +333,15 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
       (scope.mailboxSlug === ALL_MAILBOXES_SLUG ? fromMailboxSlug : scope.mailboxSlug),
   );
   const [drivePickerOpen, setDrivePickerOpen] = useState(false);
+  const [attachPickerOpen, setAttachPickerOpen] = useState(false);
+  const [attachingFromDrive, setAttachingFromDrive] = useState(false);
+  const workspaceDrives = useQuery(
+    rpc.workspaceDrives.list.queryOptions({ input: { workspaceSlug: scope.workspaceSlug } }),
+  ).data?.drives;
   const canLinkFromDrive =
-    useQuery(
-      rpc.workspaceDrives.list.queryOptions({ input: { workspaceSlug: scope.workspaceSlug } }),
-    ).data?.drives.some((d) => SHARE_LINK_PROVIDERS.includes(d.provider)) ?? false;
+    workspaceDrives?.some((d) => SHARE_LINK_PROVIDERS.includes(d.provider)) ?? false;
+  const canAttachFromDrive =
+    workspaceDrives?.some((d) => ATTACH_FROM_DRIVE_PROVIDERS.includes(d.provider)) ?? false;
   const signatureKind: MailSignatureKind | null =
     session.kind === "draft" ? null : session.kind === "new" ? "new" : "reply";
   const signatures = useQuery({
@@ -377,12 +385,11 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
     if (hasSignature(editor) || appliedSignature.auto) setSignature(editor, preferred);
   }, [editor, signatures, signatureKind, fromMailboxSlug, appliedSignature, markSignature]);
 
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  async function addFiles(files: File[]) {
     const accepted: File[] = [];
     let runningTotal = attachments.reduce((a, f) => a + f.size, 0);
 
-    for (const file of Array.from(files)) {
+    for (const file of files) {
       if (file.size > MAX_ATTACHMENT_BYTES) {
         setError(`"${file.name}" exceeds 25 MB`);
         continue;
@@ -405,7 +412,69 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
     );
 
     if (next.length > 0) addAttachments(next);
+  }
+
+  async function handleFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    await addFiles(Array.from(files));
     if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function attachDriveFile(pick: DrivePick) {
+    setAttachPickerOpen(false);
+    if (attachingFromDrive) return;
+    setAttachingFromDrive(true);
+    try {
+      const entry = await orpc.drive.get({
+        workspaceSlug: scope.workspaceSlug,
+        driveSlug: ALL_DRIVES_SLUG,
+        fileId: pick.folderId,
+      });
+      if (entry.kind !== "file") {
+        setError("Pick a file, not a folder");
+        return;
+      }
+      if (entry.size !== null && entry.size > MAX_ATTACHMENT_BYTES) {
+        setError(`"${entry.name}" exceeds 25 MB`);
+        return;
+      }
+      const currentTotal = attachments.reduce((a, f) => a + f.size, 0);
+      if (entry.size !== null && currentTotal + entry.size > MAX_TOTAL_BYTES) {
+        setError("Total attachments exceed 25 MB");
+        return;
+      }
+      const res = await fetch(driveDownloadUrl(scope.workspaceSlug, ALL_DRIVES_SLUG, entry.id));
+      if (!res.ok || !res.body) {
+        setError("Could not read that file");
+        return;
+      }
+      const reader = res.body.getReader();
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      let total = 0;
+      /* oxlint-disable eslint/no-await-in-loop -- a stream yields its chunks one read at a time */
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_ATTACHMENT_BYTES) {
+          await reader.cancel().catch(() => {});
+          setError(`"${entry.name}" exceeds 25 MB`);
+          return;
+        }
+        chunks.push(value);
+      }
+      /* oxlint-enable eslint/no-await-in-loop */
+      if (currentTotal + total > MAX_TOTAL_BYTES) {
+        setError("Total attachments exceed 25 MB");
+        return;
+      }
+      const mime = entry.mimeType || res.headers.get("content-type") || "application/octet-stream";
+      await addFiles([new File(chunks, entry.name, { type: mime })]);
+    } catch {
+      setError("Could not read that file");
+    } finally {
+      setAttachingFromDrive(false);
+    }
   }
 
   async function linkDriveFile(pick: DrivePick) {
@@ -713,10 +782,15 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
             )}
           </div>
         )}
-        {(attachments.length > 0 || session.attaching !== null) && (
+        {(attachments.length > 0 || session.attaching !== null || attachingFromDrive) && (
           <div className="mt-4 flex flex-wrap gap-2 border-t pt-3 border-border-soft">
             {session.attaching !== null && (
               <p className="flex items-center px-1 text-[12px] text-faint">{session.attaching}</p>
+            )}
+            {attachingFromDrive && (
+              <p className="flex items-center px-1 text-[12px] text-faint">
+                Loading file from Drive…
+              </p>
             )}
             {attachments.map((file) => (
               <div
@@ -756,6 +830,15 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
           <FmtBtn title="Attach files" onClick={() => fileInputRef.current?.click()}>
             <Paperclip className="h-3 w-3" />
           </FmtBtn>
+          {canAttachFromDrive && (
+            <FmtBtn
+              title="Attach files from Drive"
+              disabled={attachingFromDrive}
+              onClick={() => setAttachPickerOpen(true)}
+            >
+              <HardDriveDownload className="h-3 w-3" />
+            </FmtBtn>
+          )}
           {canLinkFromDrive && (
             <FmtBtn title="Link a file from Drive" onClick={() => setDrivePickerOpen(true)}>
               <HardDrive className="h-3 w-3" />
@@ -896,6 +979,17 @@ function ComposeForm({ session, defaultFrom }: { session: ComposeSession; defaul
         providers={SHARE_LINK_PROVIDERS}
         onPick={linkDriveFile}
       />
+
+      <DrivePickerDialog
+        open={attachPickerOpen}
+        onOpenChange={setAttachPickerOpen}
+        title="Attach files from Drive"
+        description="Pick a file from a drive. It is downloaded and attached to this message."
+        confirmLabel="Attach"
+        mode="file"
+        providers={ATTACH_FROM_DRIVE_PROVIDERS}
+        onPick={attachDriveFile}
+      />
     </>
   );
 }
@@ -916,16 +1010,19 @@ function FmtBtn({
   onClick,
   active,
   title,
+  disabled,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   active?: boolean;
   title: string;
+  disabled?: boolean;
 }) {
   return (
     <Button
       variant="ghost"
       size="icon-sm"
+      disabled={disabled}
       onClick={onClick}
       aria-label={title}
       title={title}

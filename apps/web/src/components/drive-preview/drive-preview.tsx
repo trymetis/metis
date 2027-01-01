@@ -25,6 +25,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { DriveIcon } from "@/components/drive-icon";
 import { IconButton } from "@/components/icon-button";
+import { isOfficeFileName } from "@/drive/office";
 import { formatBytes } from "@/lib/utils";
 import type { DriveEntryRow } from "@/server/schema";
 
@@ -129,7 +130,14 @@ export function DrivePreview({
 
   const webUrl = entry.webUrl;
   const openAtProvider = webUrl ? () => window.open(webUrl, "_blank") : null;
-  const openLabel = providerLabel ? `Open in ${providerLabel}` : "Open";
+  const nextcloud = webUrl !== null && /\/apps\/(?:onlyoffice|files)\//.test(webUrl);
+  const openLabel = nextcloud
+    ? isOfficeFileName(entry.name)
+      ? "Open in OnlyOffice"
+      : "Open in Nextcloud"
+    : providerLabel
+      ? `Open in ${providerLabel}`
+      : "Open";
 
   const fallbackActions = (
     <>
