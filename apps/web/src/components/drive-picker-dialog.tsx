@@ -33,6 +33,9 @@ export interface DrivePick {
 
 export const SHARE_LINK_PROVIDERS: readonly DriveProvider[] = ["google", "microsoft"];
 
+/** Drives whose files Metis can download and attach to a message. */
+export const ATTACH_FROM_DRIVE_PROVIDERS: readonly DriveProvider[] = ["webdav", "ftp", "sftp"];
+
 export function DrivePickerDialog({
   open,
   onOpenChange,

@@ -4,6 +4,7 @@ import { Agent } from "undici";
 import type { WebdavCredentials } from "@/connections/types";
 import type { DriveAdapter } from "@/drive/adapter";
 import { mimeFromName } from "@/drive/mime";
+import { isOfficeFileName } from "@/drive/office";
 import { topOfPath } from "@/drive/path-ids";
 import { type RelayScope, relayDownloadTarget, relayUploadSession } from "@/drive/relay";
 import { afterSearchChange, cachedFolderListing } from "@/drive/search-cache";
@@ -142,6 +143,104 @@ function nameOf(id: string): string {
   return trimmed.slice(trimmed.lastIndexOf("/") + 1);
 }
 
+interface NextcloudInfo {
+  origin: string;
+  /** Path inside the user's files root that the drive points at (no slashes at the ends). */
+  prefix: string;
+}
+
+/** Recognises a Nextcloud WebDAV URL such as https://host/remote.php/dav/files/alice/. */
+function nextcloudInfo(credentials: WebdavCredentials): NextcloudInfo | null {
+  let url: URL;
+  try {
+    url = new URL(credentials.url);
+  } catch {
+    return null;
+  }
+  const marker = "/remote.php/dav/files/";
+  const at = url.pathname.toLowerCase().indexOf(marker);
+  if (at === -1) return null;
+  const rest = url.pathname.slice(at + marker.length);
+  const user = rest.split("/")[0];
+  if (!user) return null;
+  const prefix = [rest.slice(user.length), credentials.root ?? ""]
+    .map((part) => part.replace(/^\/+|\/+$/g, ""))
+    .filter(Boolean)
+    .join("/");
+  return { origin: url.origin, prefix };
+}
+
+function nextcloudWebUrl(info: NextcloudInfo, id: string, fileId: string): string {
+  if (isOfficeFileName(nameOf(id))) {
+    return `${info.origin}/index.php/apps/onlyoffice/${encodeURIComponent(fileId)}`;
+  }
+  const clean = id.replace(/\/+$/g, "");
+  const rel = info.prefix ? `${info.prefix}/${clean}` : clean;
+  const cut = rel.lastIndexOf("/");
+  const dir = cut === -1 ? "" : rel.slice(0, cut);
+  return `${info.origin}/index.php/apps/files/?dir=${encodeURIComponent(`/${dir}`)}&openfile=${encodeURIComponent(fileId)}`;
+}
+
+const NEXTCLOUD_FILEID_BODY = `<?xml version="1.0"?>
+<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:fileid /></d:prop></d:propfind>`;
+
+/** Nextcloud file ids by drive-relative id. Other servers and errors give an empty map. */
+async function nextcloudFileIds(
+  credentials: WebdavCredentials,
+  folderId: string | null,
+  depth: "0" | "1",
+): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+  if (!nextcloudInfo(credentials)) return ids;
+  const target = urlFor(credentials, folderId);
+  let xml: string;
+  try {
+    const res = await fetch(target, {
+      method: "PROPFIND",
+      headers: {
+        authorization: authHeader(credentials),
+        Depth: depth,
+        "Content-Type": "application/xml; charset=utf-8",
+      },
+      body: NEXTCLOUD_FILEID_BODY,
+      redirect: "manual",
+      ...dispatcherOptions(credentials),
+    });
+    if (!res.ok) return ids;
+    xml = await res.text();
+  } catch {
+    return ids;
+  }
+  const driveRoot = decodePath(urlFor(credentials, null).pathname);
+  const blocks = xml.match(/<(?:[\w-]+:)?response[\s>][\s\S]*?<\/(?:[\w-]+:)?response>/g) ?? [];
+  for (const block of blocks) {
+    const href = block.match(/<(?:[\w-]+:)?href>([^<]+)<\/(?:[\w-]+:)?href>/)?.[1];
+    const fileId = block.match(/<(?:[\w-]+:)?fileid>(\d+)<\/(?:[\w-]+:)?fileid>/)?.[1];
+    if (!href || !fileId) continue;
+    let path: string;
+    try {
+      path = decodePath(new URL(href, target).pathname);
+    } catch {
+      continue;
+    }
+    if (!path.startsWith(driveRoot)) continue;
+    const id = path.slice(driveRoot.length).replace(/\/+$/g, "");
+    if (id) ids.set(id, fileId);
+  }
+  return ids;
+}
+
+async function nextcloudEntryUrl(
+  credentials: WebdavCredentials,
+  entry: DriveEntry,
+): Promise<string | null> {
+  const info = nextcloudInfo(credentials);
+  if (!info || entry.kind !== "file") return null;
+  const ids = await nextcloudFileIds(credentials, entry.id, "0");
+  const fileId = ids.get(entry.id.replace(/\/+$/g, ""));
+  return fileId ? nextcloudWebUrl(info, entry.id, fileId) : null;
+}
+
 function topAncestor(_credentials: WebdavCredentials, fileId: string): string {
   return topOfPath(checkId(fileId));
 }
@@ -272,10 +371,21 @@ async function listFolder(
   parentId: string | null,
 ): Promise<DriveListing> {
   const prefix = folderPrefix(parentId);
-  const found = await find(credentials, prefix || null, "1");
+  const [found, fileIds] = await Promise.all([
+    find(credentials, prefix || null, "1"),
+    nextcloudFileIds(credentials, prefix || null, "1"),
+  ]);
+  const info = nextcloudInfo(credentials);
   const entries = found
     .filter((item) => item.id && item.id !== prefix)
-    .map((item) => toEntry(item.id, item.props));
+    .map((item) => {
+      const entry = toEntry(item.id, item.props);
+      if (info && entry.kind === "file") {
+        const fileId = fileIds.get(entry.id.replace(/\/+$/g, ""));
+        if (fileId) entry.webUrl = nextcloudWebUrl(info, entry.id, fileId);
+      }
+      return entry;
+    });
   return { entries, cursor: null };
 }
 
@@ -312,7 +422,9 @@ async function getEntry(credentials: WebdavCredentials, fileId: string): Promise
 
   const folder = isCollection(found.props);
   const clean = id.replace(/\/+$/, "");
-  return toEntry(folder ? `${clean}/` : clean, found.props);
+  const entry = toEntry(folder ? `${clean}/` : clean, found.props);
+  if (!folder) entry.webUrl = await nextcloudEntryUrl(credentials, entry);
+  return entry;
 }
 
 async function getDownloadTarget(
